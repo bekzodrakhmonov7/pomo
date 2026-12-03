@@ -1,0 +1,219 @@
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <memory>
+
+#include "backend.h"
+#include "theme.h"
+#include "translator.h"
+
+// A fake clock and notifier, so a 25-minute phase passes instantly.
+struct Rig {
+    QTemporaryDir dir;
+    qint64 now = 1000000;
+    QStringList notes;
+    bool notifierWorks = true;
+    std::unique_ptr<Backend> backend;
+    Rig() {
+        backend = std::make_unique<Backend>(dir.filePath("pomo.conf"), [this] { return now; },
+            [this](const QString &title, const QString &) { notes << title; return notifierWorks; });
+    }
+    void pass(qint64 ms) { now += ms; backend->tick(); }
+};
+
+class PomoTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void startsWithAPausedFocusPhase()
+    {
+        Rig rig;
+        QCOMPARE(rig.backend->phase(), int(Backend::Focus));
+        QCOMPARE(rig.backend->remaining(), 25 * 60);
+        QVERIFY(!rig.backend->running());
+        rig.pass(60000);
+        QCOMPARE(rig.backend->remaining(), 25 * 60);
+    }
+
+    void countsDownWhileRunningAndHoldsWhilePaused()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(90500);
+        QCOMPARE(rig.backend->remaining(), 25 * 60 - 90);
+        rig.backend->toggle();
+        rig.pass(600000);
+        QCOMPARE(rig.backend->remaining(), 25 * 60 - 90);
+        QVERIFY(rig.backend->progress() > 0.05 && rig.backend->progress() < 0.07);
+    }
+
+    void finishedFocusNotifiesAndQueuesABreak()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QCOMPARE(rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(rig.backend->completed(), 1);
+        QVERIFY(!rig.backend->running());
+        QCOMPARE(rig.backend->remaining(), 5 * 60);
+        QCOMPARE(rig.notes, QStringList{"Time for a break"});
+
+        rig.backend->toggle();
+        rig.pass(5 * 60000);
+        QCOMPARE(rig.backend->phase(), int(Backend::Focus));
+        QCOMPARE(rig.notes.last(), QString("Time to focus"));
+    }
+
+    void everyFourthBreakIsLong()
+    {
+        Rig rig;
+        for (int i = 0; i < 4; ++i) {
+            rig.backend->toggle();
+            rig.pass(25 * 60000);
+            if (i < 3) { rig.backend->toggle(); rig.pass(5 * 60000); }
+        }
+        QCOMPARE(rig.backend->phase(), int(Backend::LongBreak));
+        QCOMPARE(rig.backend->remaining(), 15 * 60);
+        QCOMPARE(rig.backend->completed(), 4);
+    }
+
+    void skippingFocusDoesNotCountIt()
+    {
+        Rig rig;
+        rig.backend->skip();
+        QCOMPARE(rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(rig.backend->completed(), 0);
+        rig.backend->skip();
+        QCOMPARE(rig.backend->phase(), int(Backend::Focus));
+        QVERIFY(rig.notes.isEmpty());
+    }
+
+    void undoBringsBackAnAccidentalReset()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(10 * 60000);
+        rig.backend->reset();
+        QCOMPARE(rig.backend->remaining(), 25 * 60);
+        QVERIFY(rig.backend->canUndo());
+        rig.backend->undo();
+        QCOMPARE(rig.backend->remaining(), 15 * 60);
+        rig.backend->redo();
+        QCOMPARE(rig.backend->remaining(), 25 * 60);
+    }
+
+    void adjustKeepsElapsedTimeAndIsRemembered()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(5 * 60000);
+        rig.backend->adjust(5);
+        QCOMPARE(rig.backend->total(), 30 * 60);
+        QCOMPARE(rig.backend->remaining(), 25 * 60);
+        rig.backend->adjust(-100);
+        QCOMPARE(rig.backend->total(), 60);
+        QCOMPARE(rig.backend->remaining(), 1);
+
+        Backend reopened(rig.dir.filePath("pomo.conf"), [] { return qint64(0); }, [](auto &, auto &) { return true; });
+        QCOMPARE(reopened.lengthMinutes(Backend::Focus), 1);
+        QCOMPARE(reopened.remaining(), 60);
+    }
+
+    void reportsAMissingNotifier()
+    {
+        Rig rig;
+        rig.notifierWorks = false;
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QVERIFY(!rig.backend->error().isEmpty());
+    }
+
+    void themeFallsBack()
+    {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QString("#FFD60A"));
+        QCOMPARE(theme.accentForeground(), QString("black"));
+    }
+
+    void themeReadsAccent()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("theme");
+        QFile colors(dir.path() + "/theme/colors.toml");
+        QVERIFY(colors.open(QIODevice::WriteOnly));
+        colors.write("accent = \"#112233\"\n");
+        colors.close();
+
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QString("#112233"));
+        QCOMPARE(theme.accentForeground(), QString("white"));
+    }
+
+    void themeFollowsHyprlandRounding()
+    {
+        QTemporaryDir dir;
+        const QString response = dir.filePath("response.json"), command = dir.filePath("hyprctl");
+        auto write = [](const QString &path, const QByteArray &data) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+        };
+        QVERIFY(write(command, "#!/bin/sh\ncat '" + response.toUtf8() + "'\n"));
+        QVERIFY(QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QVERIFY(write(response, "{\"int\":0}"));
+
+        Theme theme(dir.path(), nullptr, command);
+        QCOMPARE(theme.radius(), 0);
+        QVERIFY(write(response, "{\"int\":6}"));
+        QTRY_COMPARE(theme.radius(), 6);
+    }
+
+    void translatorFallsBackToEnglish()
+    {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.language(), QString("en"));
+        QVERIFY(translator.translate("Main", "Save").isNull());
+    }
+
+    void translatorFollowsTheLanguageFile()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/language", "pt-BR\n");
+        write(dir.path() + "/pt.json", R"({"Save": "Guardar", "Open": "Abrir"})");
+        write(dir.path() + "/pt-BR.json", R"({"Save": "Salvar"})");
+
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.language(), QString("pt-BR"));
+        QCOMPARE(translator.translate("Main", "Save"), QString("Salvar"));
+        QCOMPARE(translator.translate("Main", "Open"), QString("Abrir"));
+        QVERIFY(translator.translate("Main", "Quit").isNull());
+    }
+
+    void translatorPicksPluralForms()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/language", "ru\n");
+        write(dir.path() + "/en.json", R"({"%n clips": {"one": "%n clip", "other": "%n clips"}})");
+        write(dir.path() + "/ru.json", R"({"%n clips": {"one": "%n клип", "few": "%n клипа", "many": "%n клипов", "other": "%n клипа"}})");
+
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.translate("Main", "%n clips", nullptr, 21), QString("%n клип"));
+        QCOMPARE(translator.translate("Main", "%n clips", nullptr, 22), QString("%n клипа"));
+        QCOMPARE(translator.translate("Main", "%n clips", nullptr, 25), QString("%n клипов"));
+        QCOMPARE(Translator::pluralCategory("ar", 11), QString("many"));
+        QCOMPARE(Translator::pluralCategory("ja", 1), QString("other"));
+    }
+
+private:
+    static void write(const QString &path, const QByteArray &contents)
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(contents);
+    }
+};
+
+QTEST_MAIN(PomoTests)
+#include "pomo_tests.moc"

@@ -1,0 +1,104 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <QTimer>
+#include <QVector>
+#include <functional>
+
+// The timer itself: which phase it is in, how long is left, and what comes
+// next. Time comes from an injected clock and notifications go through an
+// injected notifier, so tests can run a whole cycle without waiting.
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(int phase READ phase NOTIFY stateChanged)
+    Q_PROPERTY(QString phaseName READ phaseName NOTIFY stateChanged)
+    Q_PROPERTY(bool running READ running NOTIFY stateChanged)
+    Q_PROPERTY(int remaining READ remaining NOTIFY remainingChanged)
+    Q_PROPERTY(int total READ total NOTIFY stateChanged)
+    Q_PROPERTY(double progress READ progress NOTIFY remainingChanged)
+    Q_PROPERTY(int completed READ completed NOTIFY stateChanged)
+    Q_PROPERTY(int cyclePosition READ cyclePosition NOTIFY stateChanged)
+    Q_PROPERTY(int cycleLength READ cycleLength CONSTANT)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY stateChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY stateChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+
+public:
+    enum Phase { Focus, ShortBreak, LongBreak };
+    Q_ENUM(Phase)
+
+    using Clock = std::function<qint64()>;
+    using Notifier = std::function<bool(const QString &title, const QString &body)>;
+
+    explicit Backend(const QString &settingsFile = {}, Clock clock = {}, Notifier notifier = {},
+                     QObject *parent = nullptr);
+
+    int phase() const { return m_phase; }
+    QString phaseName() const;
+    bool running() const { return m_running; }
+    int remaining() const;
+    int total() const { return m_totalMs / 1000; }
+    double progress() const;
+    int completed() const { return m_completed; }
+    int cyclePosition() const { return m_completed % CycleLength + 1; }
+    int cycleLength() const { return CycleLength; }
+    bool canUndo() const { return !m_undo.isEmpty(); }
+    bool canRedo() const { return !m_redo.isEmpty(); }
+    QString error() const { return m_error; }
+
+    int lengthMinutes(Phase phase) const { return m_lengths[phase] / 60000; }
+
+    Q_INVOKABLE void toggle();
+    Q_INVOKABLE void skip();
+    Q_INVOKABLE void reset();
+    Q_INVOKABLE void adjust(int minutes);
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+
+    // Checks the clock; the window's timer calls it a few times a second.
+    void tick();
+
+    static constexpr int CycleLength = 4;
+
+signals:
+    void stateChanged();
+    void remainingChanged();
+    void errorChanged();
+    void phaseFinished(int phase);
+
+private:
+    struct Snapshot {
+        Phase phase;
+        qint64 remainingMs, totalMs;
+        int completed;
+        bool running;
+        int lengths[3];
+    };
+
+    Snapshot snapshot() const;
+    void restore(const Snapshot &s);
+    void remember();
+    void advance();
+    void startPhase(Phase phase);
+    qint64 remainingMs() const;
+    void saveLengths();
+    void notify(const QString &title, const QString &body);
+    void changed();
+
+    QString m_settingsFile;
+    Clock m_clock;
+    Notifier m_notifier;
+    QTimer m_ticker;
+
+    Phase m_phase = Focus;
+    bool m_running = false;
+    qint64 m_endMs = 0;        // Clock time the phase ends, while running.
+    qint64 m_remainingMs = 0;  // Time left, while paused.
+    qint64 m_totalMs = 0;
+    int m_completed = 0;
+    int m_lengths[3] = {25 * 60000, 5 * 60000, 15 * 60000};
+    int m_lastSecond = -1;
+    QString m_error;
+    QVector<Snapshot> m_undo, m_redo;
+};

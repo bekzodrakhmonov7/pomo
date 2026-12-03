@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Pomo
+Comment=Focus timer with work and break cycles
+Comment[da]=Fokustimer med arbejds- og pauseperioder
+Comment[de]=Fokus-Timer mit Arbeits- und Pausenphasen
+Comment[es_MX]=Temporizador de enfoque con ciclos de trabajo y descanso
+Comment[fr]=Minuteur de concentration avec cycles de travail et de pause
+Comment[ru]=Таймер фокуса с циклами работы и перерывов
+Exec=pomo
+Icon=pomo
+Terminal=false
+Categories=Utility;
+Keywords=pomodoro;timer;focus;
+StartupWMClass=pomo

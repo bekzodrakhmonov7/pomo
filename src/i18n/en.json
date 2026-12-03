@@ -1,0 +1,4 @@
+{
+  "%n sessions done": { "one": "%n session done", "other": "%n sessions done" },
+  "Focus session done. Take %n minutes off.": { "one": "Focus session done. Take %n minute off.", "other": "Focus session done. Take %n minutes off." }
+}

@@ -1,0 +1,280 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import QtQuick.Shapes
+
+ApplicationWindow {
+    id: win
+    width: 460
+    height: 600
+    minimumWidth: 360
+    minimumHeight: 480
+    visible: true
+    title: "Pomo"
+    color: "#0e0e10"
+
+    Material.theme: Material.Dark
+    Material.accent: theme.accent
+    Material.roundedScale: theme.radius
+
+    property bool helpVisible: false
+
+    // Breaks use a softer ring so the phase reads at a glance.
+    readonly property color ringColor: backend.phase === 0
+        ? theme.accent : Qt.rgba(Qt.color(theme.accent).r, Qt.color(theme.accent).g, Qt.color(theme.accent).b, 0.55)
+
+    // mm:ss in the language's digits; reads translator.language so it
+    // re-renders on a language switch.
+    function clock(seconds) {
+        translator.language
+        const loc = Qt.locale()
+        const m = Math.floor(seconds / 60), s = seconds % 60
+        return m.toLocaleString(loc, 'f', 0) + ":" + (s < 10 ? loc.zeroDigit : "") + s.toLocaleString(loc, 'f', 0)
+    }
+
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: win.helpVisible = false }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.toggle() }
+    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; onActivated: backend.skip() }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: backend.reset() }
+    Shortcut { sequences: ["+", "=", "Up"]; context: Qt.ApplicationShortcut; onActivated: backend.adjust(1) }
+    Shortcut { sequences: ["-", "Down"]; context: Qt.ApplicationShortcut; onActivated: backend.adjust(-1) }
+    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; onActivated: backend.undo() }
+    Shortcut { sequences: [StandardKey.Redo, "Ctrl+Shift+Z"]; context: Qt.ApplicationShortcut; onActivated: backend.redo() }
+
+    // Right-to-left languages mirror the window; the Translator sets the
+    // application's layout direction.
+    Item {
+        anchors.fill: parent
+        LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+        LayoutMirroring.childrenInherit: true
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 28
+            spacing: 18
+
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: backend.phaseName
+                font.pixelSize: 22
+                font.weight: Font.DemiBold
+                color: win.ringColor
+            }
+
+            Item {
+                id: ringBox
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                readonly property real size: Math.min(width, height)
+                readonly property real stroke: Math.max(8, size * 0.045)
+
+                Shape {
+                    id: ring
+                    width: ringBox.size
+                    height: ringBox.size
+                    anchors.centerIn: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    readonly property real r: (width - ringBox.stroke) / 2
+
+                    ShapePath {
+                        strokeColor: "#24242a"
+                        strokeWidth: ringBox.stroke
+                        fillColor: "transparent"
+                        PathAngleArc {
+                            centerX: ring.width / 2; centerY: ring.height / 2
+                            radiusX: ring.r; radiusY: ring.r
+                            startAngle: 0; sweepAngle: 360
+                        }
+                    }
+                    ShapePath {
+                        strokeColor: win.ringColor
+                        strokeWidth: ringBox.stroke
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathAngleArc {
+                            centerX: ring.width / 2; centerY: ring.height / 2
+                            radiusX: ring.r; radiusY: ring.r
+                            startAngle: -90
+                            // Mirrored languages fill counter-clockwise.
+                            sweepAngle: (Qt.application.layoutDirection === Qt.RightToLeft ? -360 : 360)
+                                        * Math.max(0.0001, backend.progress)
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: win.clock(backend.remaining)
+                        font.pixelSize: Math.max(28, Math.round(ringBox.size * 0.2))
+                        font.weight: Font.Light
+                        font.features: { "tnum": 1 }
+                        color: "#f2f2f2"
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: { translator.language; return qsTr("Session %1 of %2")
+                                .arg(backend.cyclePosition.toLocaleString(Qt.locale(), 'f', 0))
+                                .arg(backend.cycleLength.toLocaleString(Qt.locale(), 'f', 0)) }
+                        color: "#9a9aa2"
+                        font.pixelSize: 14
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("%n sessions done", "", backend.completed)
+                        color: "#6c6c74"
+                        font.pixelSize: 13
+                    }
+                }
+
+                TapHandler { onTapped: backend.toggle() }
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 10
+
+                Button {
+                    text: qsTr("Reset")
+                    flat: true
+                    focusPolicy: Qt.NoFocus
+                    onClicked: backend.reset()
+                }
+                Button {
+                    text: backend.running ? qsTr("Pause")
+                        : backend.progress > 0 ? qsTr("Resume") : qsTr("Start")
+                    id: mainButton
+                    focusPolicy: Qt.NoFocus
+                    Layout.minimumWidth: 128
+                    onClicked: backend.toggle()
+                    // Drawn by hand so it is always the accent, whatever the
+                    // Material variant does with highlighted buttons.
+                    background: Rectangle {
+                        implicitHeight: 44
+                        radius: Math.min(22, theme.radius)
+                        color: mainButton.down ? Qt.darker(theme.accent, 1.2)
+                             : mainButton.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
+                    }
+                    contentItem: Label {
+                        text: mainButton.text
+                        color: theme.accentForeground
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+                Button {
+                    text: qsTr("Skip")
+                    flat: true
+                    focusPolicy: Qt.NoFocus
+                    onClicked: backend.skip()
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                visible: backend.error !== ""
+                implicitHeight: errorLabel.implicitHeight + 16
+                radius: Math.min(4, theme.radius)
+                color: "#3a1d1d"
+                Label {
+                    id: errorLabel
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    text: backend.error
+                    color: "#ffb4ab"
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: qsTr("Press ? for shortcuts")
+                color: "#55555c"
+                font.pixelSize: 12
+            }
+        }
+
+        // Every shortcut, toggled with ?.
+        Rectangle {
+            anchors.fill: parent
+            visible: win.helpVisible
+            color: "#e6000000"
+
+            TapHandler { onTapped: win.helpVisible = false }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 32, helpGrid.implicitWidth + 48)
+                height: helpColumn.implicitHeight + 40
+                radius: theme.radius
+                color: "#18181c"
+                border.color: "#2c2c32"
+
+                ColumnLayout {
+                    id: helpColumn
+                    anchors.fill: parent
+                    anchors.margins: 20
+                    spacing: 14
+
+                    Label {
+                        text: qsTr("Keyboard shortcuts")
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                    }
+
+                    GridLayout {
+                        id: helpGrid
+                        columns: 2
+                        columnSpacing: 18
+                        rowSpacing: 8
+
+                        Repeater {
+                            model: ["Space", "S", "R", "+ / ↑", "- / ↓", "Ctrl+Z", "Ctrl+Shift+Z", "?", "Q"]
+                            delegate: Item {
+                                required property var modelData
+                                required property int index
+                                Layout.row: index
+                                Layout.column: 0
+                                implicitWidth: keyLabel.implicitWidth + 14
+                                implicitHeight: keyLabel.implicitHeight + 6
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: Math.min(4, theme.radius)
+                                    color: "#26262c"
+                                }
+                                Label {
+                                    id: keyLabel
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    font.family: "monospace"
+                                    font.pixelSize: 13
+                                    color: theme.accent
+                                }
+                            }
+                        }
+                        Repeater {
+                            model: [qsTr("Start or pause"), qsTr("Skip to the next phase"), qsTr("Restart this phase"),
+                                    qsTr("One minute longer"), qsTr("One minute shorter"), qsTr("Undo"), qsTr("Redo"),
+                                    qsTr("Show or hide shortcuts"), qsTr("Quit")]
+                            delegate: Label {
+                                required property var modelData
+                                required property int index
+                                Layout.row: index
+                                Layout.column: 1
+                                text: modelData
+                                color: "#d0d0d6"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
