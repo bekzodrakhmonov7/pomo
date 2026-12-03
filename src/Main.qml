@@ -12,13 +12,21 @@ ApplicationWindow {
     minimumHeight: 480
     visible: true
     title: "Pomo"
-    color: "#0e0e10"
+    color: theme.background
 
-    Material.theme: Material.Dark
+    Material.theme: theme.dark ? Material.Dark : Material.Light
+    Material.foreground: theme.foreground
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
 
     property bool helpVisible: false
+
+    // Text and surfaces are the theme's foreground at lower strengths, so
+    // they read on any background, light or dark.
+    function ink(alpha) {
+        const c = Qt.color(theme.foreground)
+        return Qt.rgba(c.r, c.g, c.b, alpha)
+    }
 
     // Breaks use a softer ring so the phase reads at a glance.
     readonly property color ringColor: backend.phase === 0
@@ -80,7 +88,7 @@ ApplicationWindow {
                     readonly property real r: (width - ringBox.stroke) / 2
 
                     ShapePath {
-                        strokeColor: "#24242a"
+                        strokeColor: win.ink(0.1)
                         strokeWidth: ringBox.stroke
                         fillColor: "transparent"
                         PathAngleArc {
@@ -115,20 +123,20 @@ ApplicationWindow {
                         font.pixelSize: Math.max(28, Math.round(ringBox.size * 0.2))
                         font.weight: Font.Light
                         font.features: { "tnum": 1 }
-                        color: "#f2f2f2"
+                        color: theme.foreground
                     }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
                         text: { translator.language; return qsTr("Session %1 of %2")
                                 .arg(backend.cyclePosition.toLocaleString(Qt.locale(), 'f', 0))
                                 .arg(backend.cycleLength.toLocaleString(Qt.locale(), 'f', 0)) }
-                        color: "#9a9aa2"
+                        color: win.ink(0.6)
                         font.pixelSize: 14
                     }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
                         text: qsTr("%n sessions done", "", backend.completed)
-                        color: "#6c6c74"
+                        color: win.ink(0.42)
                         font.pixelSize: 13
                     }
                 }
@@ -196,7 +204,7 @@ ApplicationWindow {
             Label {
                 Layout.alignment: Qt.AlignHCenter
                 text: qsTr("Press ? for shortcuts")
-                color: "#55555c"
+                color: win.ink(0.35)
                 font.pixelSize: 12
             }
         }
@@ -205,7 +213,7 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent
             visible: win.helpVisible
-            color: "#e6000000"
+            color: Qt.rgba(Qt.color(theme.background).r, Qt.color(theme.background).g, Qt.color(theme.background).b, 0.92)
 
             TapHandler { onTapped: win.helpVisible = false }
 
@@ -214,8 +222,8 @@ ApplicationWindow {
                 width: Math.min(parent.width - 32, helpGrid.implicitWidth + 48)
                 height: helpColumn.implicitHeight + 40
                 radius: theme.radius
-                color: "#18181c"
-                border.color: "#2c2c32"
+                color: theme.background
+                border.color: win.ink(0.15)
 
                 ColumnLayout {
                     id: helpColumn
@@ -247,7 +255,7 @@ ApplicationWindow {
                                 Rectangle {
                                     anchors.fill: parent
                                     radius: Math.min(4, theme.radius)
-                                    color: "#26262c"
+                                    color: win.ink(0.08)
                                 }
                                 Label {
                                     id: keyLabel
@@ -269,7 +277,7 @@ ApplicationWindow {
                                 Layout.row: index
                                 Layout.column: 1
                                 text: modelData
-                                color: "#d0d0d6"
+                                color: win.ink(0.85)
                             }
                         }
                     }

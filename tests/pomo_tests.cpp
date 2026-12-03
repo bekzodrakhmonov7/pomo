@@ -151,6 +151,30 @@ private slots:
         QCOMPARE(theme.accentForeground(), QString("white"));
     }
 
+    void themeFollowsTheTerminalBackground()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("theme");
+        write(dir.path() + "/theme/colors.toml",
+              "mode = \"light\"\naccent = \"#112233\"\nbackground = \"#fafafa\"\nforeground = \"#222222\"\n");
+        Theme theme(dir.path());
+        QCOMPARE(theme.background(), QString("#fafafa"));
+        QCOMPARE(theme.foreground(), QString("#222222"));
+        QVERIFY(!theme.dark());
+
+        write(dir.path() + "/theme/colors.toml", "accent = \"#112233\"\nbackground = \"#0c0b0c\"\n");
+        QTRY_COMPARE(theme.background(), QString("#0c0b0c"));
+        QVERIFY(theme.dark());
+    }
+
+    void themeFallsBackToADarkBackground()
+    {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QCOMPARE(theme.background(), QString("#0e0e10"));
+        QVERIFY(theme.dark());
+    }
+
     void themeFollowsHyprlandRounding()
     {
         QTemporaryDir dir;
