@@ -47,6 +47,9 @@ public:
     bool canRedo() const { return !m_redo.isEmpty(); }
     QString error() const { return m_error; }
 
+    // Clock time the phase ends while running, or 0 while paused.
+    qint64 endsAt() const { return m_running ? m_endMs : 0; }
+
     int lengthMinutes(Phase phase) const { return m_lengths[phase] / 60000; }
 
     Q_INVOKABLE void toggle();

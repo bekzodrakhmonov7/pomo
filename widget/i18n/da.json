@@ -1,0 +1,7 @@
+{
+  "phase.focus": "Fokus",
+  "phase.shortBreak": "Kort pause",
+  "phase.longBreak": "Lang pause",
+  "tooltip.running": "%1 · periode %2 af %3\nKlik for pause · midterklik for at springe over · højreklik for at åbne",
+  "tooltip.paused": "%1 · sat på pause · periode %2 af %3\nKlik for at starte · midterklik for at springe over · højreklik for at åbne"
+}

@@ -7,5 +7,13 @@
         <file alias="i18n/es-MX.json">i18n/es-MX.json</file>
         <file alias="i18n/fr.json">i18n/fr.json</file>
         <file alias="i18n/ru.json">i18n/ru.json</file>
+        <file alias="widget/manifest.json">../widget/manifest.json</file>
+        <file alias="widget/BarWidget.qml">../widget/BarWidget.qml</file>
+        <file alias="widget/i18n/da.json">../widget/i18n/da.json</file>
+        <file alias="widget/i18n/de.json">../widget/i18n/de.json</file>
+        <file alias="widget/i18n/en.json">../widget/i18n/en.json</file>
+        <file alias="widget/i18n/es-MX.json">../widget/i18n/es-MX.json</file>
+        <file alias="widget/i18n/fr.json">../widget/i18n/fr.json</file>
+        <file alias="widget/i18n/ru.json">../widget/i18n/ru.json</file>
     </qresource>
 </RCC>

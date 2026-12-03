@@ -11,6 +11,22 @@ Pomo follows the Omarchy theme accent, window rounding, and language live.
 Phase lengths start at 25, 5, and 15 minutes; change the current one with
 `+` and `-`, and Pomo remembers it in `~/.config/pomo/pomo.conf`.
 
+## In the bar
+
+```sh
+pomo widget install
+```
+
+puts the running timer in the Omarchy bar, beside the clock. It shows the
+time left with an hourglass during focus and a cup during breaks, dimmed
+while paused, and hides when Pomo is closed. Left click starts or pauses,
+middle click skips, and right click brings Pomo forward. After upgrading
+Pomo, run `pomo widget install` again, then `omarchy restart shell`.
+
+Pomo also takes commands from scripts and keybindings while it's open:
+`pomo toggle`, `pomo skip`, and `pomo reset`. It writes its state to
+`$XDG_RUNTIME_DIR/pomo/state.json` for anything else that wants to show it.
+
 ## Shortcuts
 
 | Key | Action |
@@ -29,7 +45,7 @@ Phase lengths start at 25, 5, and 15 minutes; change the current one with
 
 ```sh
 bin/build      # build/pomo
-bin/test       # backend, theme, and translation tests, offscreen
+bin/test       # backend, control, theme, and translation tests, offscreen
 bin/install    # makepkg -fsi, so Pomo shows up in the app launcher
 ```
 

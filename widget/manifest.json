@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "pomo.timer",
+  "name": "Pomo",
+  "version": "0.2.0",
+  "author": "Pomo",
+  "description": "Shows the running Pomo focus timer in the bar",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Pomo",
+    "description": "Shows the running Pomo focus timer",
+    "category": "Productivity",
+    "allowMultiple": false
+  }
+}

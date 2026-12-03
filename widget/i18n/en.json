@@ -1,0 +1,7 @@
+{
+  "phase.focus": "Focus",
+  "phase.shortBreak": "Short break",
+  "phase.longBreak": "Long break",
+  "tooltip.running": "%1 · session %2 of %3\nClick to pause · middle click to skip · right click to open",
+  "tooltip.paused": "%1 · paused · session %2 of %3\nClick to start · middle click to skip · right click to open"
+}

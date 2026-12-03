@@ -1,0 +1,7 @@
+{
+  "phase.focus": "Fokus",
+  "phase.shortBreak": "Kurze Pause",
+  "phase.longBreak": "Lange Pause",
+  "tooltip.running": "%1 · Einheit %2 von %3\nKlick pausiert · Mittelklick überspringt · Rechtsklick öffnet",
+  "tooltip.paused": "%1 · pausiert · Einheit %2 von %3\nKlick startet · Mittelklick überspringt · Rechtsklick öffnet"
+}

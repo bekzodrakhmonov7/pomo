@@ -2,9 +2,13 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <QtConcurrent>
 #include <memory>
 
 #include "backend.h"
+#include "control.h"
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "theme.h"
 #include "translator.h"
 
@@ -118,6 +122,49 @@ private slots:
         Backend reopened(rig.dir.filePath("pomo.conf"), [] { return qint64(0); }, [](auto &, auto &) { return true; });
         QCOMPARE(reopened.lengthMinutes(Backend::Focus), 1);
         QCOMPARE(reopened.remaining(), 60);
+    }
+
+    void controlPublishesStateForTheBar()
+    {
+        Rig rig;
+        QTemporaryDir runtime;
+        QString path;
+        {
+            Control control(rig.backend.get(), runtime.path());
+            path = control.statePath();
+            auto read = [&] {
+                QFile file(path);
+                return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
+            };
+            QCOMPARE(read().value("phase").toString(), QString("focus"));
+            QCOMPARE(read().value("running").toBool(), false);
+            QCOMPARE(read().value("remaining").toInt(), 25 * 60);
+            QCOMPARE(qint64(read().value("pid").toDouble()), QCoreApplication::applicationPid());
+
+            QVERIFY(control.handle("toggle"));
+            QCOMPARE(read().value("running").toBool(), true);
+            QCOMPARE(qint64(read().value("endsAt").toDouble()), rig.now + 25 * 60000);
+
+            QVERIFY(control.handle("skip"));
+            QCOMPARE(read().value("phase").toString(), QString("short_break"));
+            QVERIFY(!control.handle("rm -rf"));
+        }
+        QVERIFY(!QFile::exists(path));
+    }
+
+    void controlAnswersOverTheSocket()
+    {
+        Rig rig;
+        QTemporaryDir runtime;
+        Control control(rig.backend.get(), runtime.path());
+        QVERIFY(control.listening());
+
+        // send() blocks, so the server side needs the event loop running.
+        QFuture<bool> sent = QtConcurrent::run([&] { return Control::send("toggle", runtime.path()); });
+        QTRY_VERIFY(sent.isFinished());
+        QVERIFY(sent.result());
+        QVERIFY(rig.backend->running());
+        QVERIFY(!Control::send("toggle", runtime.path() + "/nowhere"));
     }
 
     void reportsAMissingNotifier()

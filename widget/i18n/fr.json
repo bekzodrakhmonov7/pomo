@@ -1,0 +1,7 @@
+{
+  "phase.focus": "Concentration",
+  "phase.shortBreak": "Pause courte",
+  "phase.longBreak": "Pause longue",
+  "tooltip.running": "%1 · session %2 sur %3\nClic pour mettre en pause · clic du milieu pour passer · clic droit pour ouvrir",
+  "tooltip.paused": "%1 · en pause · session %2 sur %3\nClic pour démarrer · clic du milieu pour passer · clic droit pour ouvrir"
+}
