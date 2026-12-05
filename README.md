@@ -7,11 +7,15 @@ Space, so a break never starts while you're away.
 
 ![Pomo in a focus session](screenshots/focus.png)
 
-Pomo follows the Omarchy theme accent, window rounding, and language live.
+| A break | Shortcuts (`?`) |
+| --- | --- |
+| ![A short break running](screenshots/break.png) | ![The keyboard shortcuts overlay](screenshots/shortcuts.png) |
 
-| A break | Shortcuts (`?`) | A light theme |
-| --- | --- | --- |
-| ![A short break running](screenshots/break.png) | ![The keyboard shortcuts overlay](screenshots/shortcuts.png) | ![Pomo in Catppuccin Latte](screenshots/light.png) |
+Pomo follows the Omarchy theme live, light or dark: its background, text,
+and accent come from the theme's own colors, and its corners match the
+window rounding. It follows the Omarchy language too.
+
+![Pomo in Tokyo Night, Ristretto, Gruvbox, Nord, Rose Pine, Everforest, Kanagawa, and Flexoki Light](screenshots/themes.png)
 
 Phase lengths start at 25, 5, and 15 minutes; change the current one with
 `+` and `-`, and Pomo remembers it in `~/.config/pomo/pomo.conf`.
