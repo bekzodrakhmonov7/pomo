@@ -116,6 +116,11 @@ int main(int argc, char *argv[]) {
     app.setDesktopFileName("pomo");
     app.setWindowIcon(QIcon::fromTheme("pomo"));
 
+    // Closing the window while a phase runs keeps Pomo in the background, so
+    // the phase still ends with its notification and stays in the bar; the
+    // window decides when to quit (see onClosing in Main.qml).
+    app.setQuitOnLastWindowClosed(false);
+
     QQuickStyle::setStyle("Material");
 
     // Installed before anything is translated, and every qsTr() binding is

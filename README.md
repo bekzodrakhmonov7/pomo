@@ -11,6 +11,13 @@ Pomo follows the Omarchy theme accent, window rounding, and language live.
 Phase lengths start at 25, 5, and 15 minutes; change the current one with
 `+` and `-`, and Pomo remembers it in `~/.config/pomo/pomo.conf`.
 
+Closing Pomo loses nothing. Close the window while a phase runs and Pomo
+keeps going in the background, still in the bar, and notifies you when the
+phase ends; open Pomo again to bring the window back. The timer and your
+finished sessions are also saved to `~/.local/state/pomo/timer.json`, so even
+after a crash or a reboot Pomo picks up where it was, counting any phase that
+ran out in the meantime.
+
 ## In the bar
 
 ```sh

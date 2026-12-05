@@ -21,6 +21,11 @@ ApplicationWindow {
 
     property bool helpVisible: false
 
+    // A running timer outlives the window: Pomo keeps going in the background
+    // and `pomo` or the bar brings the window back. A paused one just quits;
+    // its state is saved either way.
+    onClosing: if (!backend.running) Qt.quit()
+
     // Text and surfaces are the theme's foreground at lower strengths, so
     // they read on any background, light or dark.
     function ink(alpha) {
@@ -43,7 +48,7 @@ ApplicationWindow {
 
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: win.helpVisible = false }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: win.close() }
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.toggle() }
     Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; onActivated: backend.skip() }
     Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: backend.reset() }
