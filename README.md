@@ -5,9 +5,14 @@ break after each one and a long break after every fourth, with a desktop
 notification each time a phase ends. The next phase waits for you to press
 Space, so a break never starts while you're away.
 
-![Pomo](screenshot.png)
+![Pomo in a focus session](screenshots/focus.png)
 
 Pomo follows the Omarchy theme accent, window rounding, and language live.
+
+| A break | Shortcuts (`?`) | A light theme |
+| --- | --- | --- |
+| ![A short break running](screenshots/break.png) | ![The keyboard shortcuts overlay](screenshots/shortcuts.png) | ![Pomo in Catppuccin Latte](screenshots/light.png) |
+
 Phase lengths start at 25, 5, and 15 minutes; change the current one with
 `+` and `-`, and Pomo remembers it in `~/.config/pomo/pomo.conf`.
 
@@ -24,9 +29,12 @@ ran out in the meantime.
 pomo widget install
 ```
 
-puts the running timer in the Omarchy bar, beside the clock. It shows the
-time left with an hourglass during focus and a cup during breaks, dimmed
-while paused, and hides when Pomo is closed. Left click starts or pauses,
+puts the running timer in the Omarchy bar, beside the clock.
+
+![The timer in the Omarchy bar](screenshots/bar.png)
+
+It shows the time left with an hourglass during focus and a cup during
+breaks, dimmed while paused, and hides when Pomo is closed. Left click starts or pauses,
 middle click skips, and right click brings Pomo forward. After upgrading
 Pomo, run `pomo widget install` again, then `omarchy restart shell`.
 
