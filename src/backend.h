@@ -9,6 +9,10 @@
 // The timer itself: which phase it is in, how long is left, and what comes
 // next. Time comes from an injected clock and notifications go through an
 // injected notifier, so tests can run a whole cycle without waiting.
+//
+// The timer is saved to disk on every change and picked up again at start,
+// so closing or crashing Pomo loses nothing: a running phase keeps counting
+// toward the same end time, and finished sessions stay counted.
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(int phase READ phase NOTIFY stateChanged)
@@ -51,6 +55,7 @@ public:
     qint64 endsAt() const { return m_running ? m_endMs : 0; }
 
     int lengthMinutes(Phase phase) const { return m_lengths[phase] / 60000; }
+    QString stateFile() const { return m_stateFile; }
 
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void skip();
@@ -82,14 +87,17 @@ private:
     Snapshot snapshot() const;
     void restore(const Snapshot &s);
     void remember();
-    void advance();
+    void advance(bool notifyUser = true);
     void startPhase(Phase phase);
     qint64 remainingMs() const;
     void saveLengths();
+    void loadState();
+    void saveState();
     void notify(const QString &title, const QString &body);
     void changed();
 
     QString m_settingsFile;
+    QString m_stateFile;
     Clock m_clock;
     Notifier m_notifier;
     QTimer m_ticker;

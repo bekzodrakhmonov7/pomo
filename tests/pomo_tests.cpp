@@ -24,6 +24,14 @@ struct Rig {
             [this](const QString &title, const QString &) { notes << title; return notifierWorks; });
     }
     void pass(qint64 ms) { now += ms; backend->tick(); }
+
+    // A new Pomo started on the same files and clock.
+    struct Reopen : std::unique_ptr<Backend> {
+        explicit Reopen(Rig &rig)
+            : std::unique_ptr<Backend>(std::make_unique<Backend>(rig.dir.filePath("pomo.conf"),
+                  [&rig] { return rig.now; },
+                  [&rig](const QString &title, const QString &) { rig.notes << title; return true; })) {}
+    };
 };
 
 class PomoTests : public QObject {
@@ -122,6 +130,79 @@ private slots:
         Backend reopened(rig.dir.filePath("pomo.conf"), [] { return qint64(0); }, [](auto &, auto &) { return true; });
         QCOMPARE(reopened.lengthMinutes(Backend::Focus), 1);
         QCOMPARE(reopened.remaining(), 60);
+    }
+
+    void aRunningPhaseKeepsCountingWhilePomoIsClosed()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(10 * 60000);
+        rig.backend.reset();  // Closed, or crashed.
+
+        rig.now += 5 * 60000;
+        Rig::Reopen reopened(rig);
+        QVERIFY(reopened->running());
+        QCOMPARE(reopened->phase(), int(Backend::Focus));
+        QCOMPARE(reopened->remaining(), 10 * 60);
+
+        rig.now += 10 * 60000;
+        reopened->tick();
+        QCOMPARE(reopened->phase(), int(Backend::ShortBreak));
+        QCOMPARE(reopened->completed(), 1);
+        QCOMPARE(rig.notes, QStringList{"Time for a break"});
+    }
+
+    void aPhaseThatEndedWhilePomoWasClosedCounts()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(60000);
+        rig.backend.reset();
+
+        rig.now += 3 * 3600000;
+        Rig::Reopen reopened(rig);
+        QCOMPARE(reopened->phase(), int(Backend::ShortBreak));
+        QCOMPARE(reopened->completed(), 1);
+        QVERIFY(!reopened->running());
+        QCOMPARE(reopened->remaining(), 5 * 60);
+        // Hours late, a notification would only be noise.
+        QVERIFY(rig.notes.isEmpty());
+    }
+
+    void sessionsAndPausedTimeSurviveARestart()
+    {
+        Rig rig;
+        for (int i = 0; i < 2; ++i) {
+            rig.backend->toggle();
+            rig.pass(25 * 60000);
+            rig.backend->toggle();
+            rig.pass(5 * 60000);
+        }
+        rig.backend->toggle();
+        rig.pass(7 * 60000);
+        rig.backend->toggle();
+        rig.backend.reset();
+
+        rig.now += 3600000;
+        Rig::Reopen reopened(rig);
+        QCOMPARE(reopened->completed(), 2);
+        QCOMPARE(reopened->cyclePosition(), 3);
+        QVERIFY(!reopened->running());
+        QCOMPARE(reopened->remaining(), 18 * 60);
+    }
+
+    void aDamagedStateFileStartsFresh()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        const QString path = rig.backend->stateFile();
+        rig.backend.reset();
+        write(path, "{\"phase\": 7, \"totalMs\": -1}");
+
+        Rig::Reopen reopened(rig);
+        QCOMPARE(reopened->phase(), int(Backend::Focus));
+        QVERIFY(!reopened->running());
+        QCOMPARE(reopened->remaining(), 25 * 60);
     }
 
     void controlPublishesStateForTheBar()

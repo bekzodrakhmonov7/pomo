@@ -2,7 +2,12 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <cmath>
@@ -18,12 +23,24 @@ bool sendNotification(const QString &title, const QString &body) {
     return QProcess::startDetached(notifySend, {"--app-name=Pomo", "--icon=pomo", title, body});
 }
 
+// Where the timer survives a restart: $XDG_STATE_HOME/pomo, or beside the
+// settings file when one is given, so tests keep theirs in a temporary folder.
+QString stateFileFor(const QString &settingsFile) {
+    if (!settingsFile.isEmpty())
+        return QFileInfo(settingsFile).absolutePath() + "/timer.json";
+    QString base = qEnvironmentVariable("XDG_STATE_HOME");
+    if (base.isEmpty())
+        base = QDir::homePath() + "/.local/state";
+    return base + "/pomo/timer.json";
+}
+
 }  // namespace
 
 Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, QObject *parent)
     : QObject(parent),
       m_settingsFile(settingsFile.isEmpty()
                          ? QDir::homePath() + "/.config/pomo/pomo.conf" : settingsFile),
+      m_stateFile(stateFileFor(settingsFile)),
       m_clock(clock ? clock : [] { return QDateTime::currentMSecsSinceEpoch(); }),
       m_notifier(notifier ? notifier : sendNotification) {
     QSettings settings(m_settingsFile, QSettings::IniFormat);
@@ -37,6 +54,62 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, QO
 
     m_ticker.setInterval(200);
     connect(&m_ticker, &QTimer::timeout, this, &Backend::tick);
+
+    loadState();
+}
+
+// Picks up where the last Pomo left off. A phase that ran out while Pomo was
+// closed counts as done, and the next one waits, paused, as it would have.
+void Backend::loadState() {
+    QFile file(m_stateFile);
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    const QJsonObject state = QJsonDocument::fromJson(file.readAll()).object();
+    if (state.isEmpty())
+        return;
+
+    const int phase = state.value("phase").toInt(-1);
+    const qint64 totalMs = qint64(state.value("totalMs").toDouble());
+    if (phase < Focus || phase > LongBreak || totalMs < 60000 || totalMs > 180 * 60000)
+        return;
+
+    m_phase = Phase(phase);
+    m_totalMs = totalMs;
+    m_completed = std::max(0, state.value("completed").toInt());
+    m_running = state.value("running").toBool();
+    if (m_running) {
+        m_endMs = qint64(state.value("endsAt").toDouble());
+        // An end time further away than the phase is long can't be right.
+        if (m_endMs - m_clock() > m_totalMs)
+            m_endMs = m_clock() + m_totalMs;
+        if (remainingMs() <= 0) {
+            advance(false);
+            return;
+        }
+        m_ticker.start();
+    } else {
+        m_remainingMs = std::clamp<qint64>(qint64(state.value("remainingMs").toDouble()), 0, m_totalMs);
+        if (m_remainingMs == 0)
+            m_remainingMs = m_totalMs;
+    }
+    m_lastSecond = remaining();
+}
+
+void Backend::saveState() {
+    QDir().mkpath(QFileInfo(m_stateFile).absolutePath());
+    const QJsonObject state{
+        {"phase", int(m_phase)},
+        {"running", m_running},
+        {"endsAt", double(m_running ? m_endMs : 0)},
+        {"remainingMs", double(remainingMs())},
+        {"totalMs", double(m_totalMs)},
+        {"completed", m_completed},
+    };
+    QSaveFile file(m_stateFile);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(QJsonDocument(state).toJson(QJsonDocument::Compact));
+        file.commit();
+    }
 }
 
 QString Backend::phaseName() const {
@@ -62,6 +135,7 @@ double Backend::progress() const {
 }
 
 void Backend::changed() {
+    saveState();
     m_lastSecond = remaining();
     emit stateChanged();
     emit remainingChanged();
@@ -95,18 +169,20 @@ void Backend::tick() {
 
 // A phase ran out: count it, tell the user, and line up the next one paused,
 // so a break never starts while nobody is at the desk.
-void Backend::advance() {
+void Backend::advance(bool notifyUser) {
     const Phase finished = m_phase;
     Phase next;
     if (finished == Focus) {
         ++m_completed;
         next = m_completed % CycleLength == 0 ? LongBreak : ShortBreak;
         const int minutes = m_lengths[next] / 60000;
-        notify(next == LongBreak ? tr("Time for a long break") : tr("Time for a break"),
-               tr("Focus session done. Take %n minutes off.", "", minutes));
+        if (notifyUser)
+            notify(next == LongBreak ? tr("Time for a long break") : tr("Time for a break"),
+                   tr("Focus session done. Take %n minutes off.", "", minutes));
     } else {
         next = Focus;
-        notify(tr("Time to focus"), tr("Break's over. Press Space in Pomo to start."));
+        if (notifyUser)
+            notify(tr("Time to focus"), tr("Break's over. Press Space in Pomo to start."));
     }
     startPhase(next);
     emit phaseFinished(finished);
