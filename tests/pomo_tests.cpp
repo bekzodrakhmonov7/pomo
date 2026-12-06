@@ -1,5 +1,10 @@
 #include <QDir>
 #include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlError>
+#include <QQuickStyle>
+#include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <QtConcurrent>
@@ -34,10 +39,37 @@ struct Rig {
     };
 };
 
+// The real Main.qml on a Rig's timer, with a theme and a language of its own
+// rather than the desktop's, collecting anything the QML warns about.
+struct Window {
+    Rig rig;
+    Translator translator{rig.dir.filePath("language"), ":/i18n"};
+    Theme theme{rig.dir.path()};
+    QStringList warnings;
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    Window() {
+        QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
+            for (const QQmlError &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", rig.backend.get());
+        engine.load(QUrl("qrc:/Main.qml"));
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+    }
+};
+
 class PomoTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        QQuickStyle::setStyle("Material");
+    }
+
     void startsWithAPausedFocusPhase()
     {
         Rig rig;
@@ -356,6 +388,31 @@ private slots:
         QCOMPARE(translator.translate("Main", "%n clips", nullptr, 25), QString("%n клипов"));
         QCOMPARE(Translator::pluralCategory("ar", 11), QString("many"));
         QCOMPARE(Translator::pluralCategory("ja", 1), QString("other"));
+    }
+
+    void theWindowDrivesTheTimerFromTheKeyboard()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(w.rig.backend->running());
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QTest::keyClick(w.window, Qt::Key_R);
+        QVERIFY(!w.rig.backend->running());
+
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QVERIFY(!w.window->property("helpVisible").toBool());
+
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
 private:
