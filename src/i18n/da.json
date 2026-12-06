@@ -8,6 +8,8 @@
   "Time to focus": "Tid til at fokusere",
   "Break's over. Press Space in Pomo to start.": "Pausen er slut. Tryk på mellemrum i Pomo for at starte.",
   "Couldn't show a notification: notify-send is missing.": "Kunne ikke vise en notifikation: notify-send mangler.",
+  "Couldn't ring the alarm: %1 is missing.": "Kunne ikke ringe med alarmen: %1 mangler.",
+  "Couldn't ring the alarm: %1 couldn't play the sound.": "Kunne ikke ringe med alarmen: %1 kunne ikke afspille lyden.",
   "Session %1 of %2": "Periode %1 af %2",
   "%n sessions done": { "one": "%n periode klaret", "other": "%n perioder klaret" },
   "Reset": "Nulstil",
@@ -16,6 +18,8 @@
   "Start": "Start",
   "Skip": "Spring over",
   "Press ? for shortcuts": "Tryk ? for genveje",
+  "Alarm on": "Alarm til",
+  "Alarm off": "Alarm fra",
   "Keyboard shortcuts": "Tastaturgenveje",
   "Start or pause": "Start eller pause",
   "Skip to the next phase": "Spring til næste fase",
@@ -24,6 +28,7 @@
   "One minute shorter": "Et minut kortere",
   "Undo": "Fortryd",
   "Redo": "Gentag",
+  "Mute or unmute the alarm": "Slå alarmen til eller fra",
   "Show or hide shortcuts": "Vis eller skjul genveje",
   "Quit": "Afslut"
 }

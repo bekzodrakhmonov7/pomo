@@ -2,8 +2,8 @@
 
 A Pomodoro focus timer for Omarchy. Work in focus sessions, take a short
 break after each one and a long break after every fourth, with a desktop
-notification each time a phase ends. The next phase waits for you to press
-Space, so a break never starts while you're away.
+notification and an alarm each time a phase ends. The next phase waits for
+you to press Space, so a break never starts while you're away.
 
 ![Pomo in a focus session](screenshots/focus.png)
 
@@ -26,6 +26,21 @@ phase ends; open Pomo again to bring the window back. The timer and your
 finished sessions are also saved to `~/.local/state/pomo/timer.json`, so even
 after a crash or a reboot Pomo picks up where it was, counting any phase that
 ran out in the meantime.
+
+## The alarm
+
+When a phase runs out, Pomo rings an alarm clock, so you hear it even when
+a fullscreen window keeps the notification off the screen. It stops as soon
+as you touch the timer. `M` mutes it, and Pomo remembers. A phase that ran
+out while the computer was asleep doesn't ring when it wakes.
+
+The sound is `alarm-clock-elapsed` from the desktop's sound theme. To ring
+something else, name the file in `~/.config/pomo/pomo.conf`:
+
+```ini
+[alarm]
+sound=~/Music/gong.oga
+```
 
 ## In the bar
 
@@ -57,6 +72,7 @@ Pomo also takes commands from scripts and keybindings while it's open:
 | - / ↓ | One minute shorter |
 | Ctrl+Z | Undo a skip, restart, or length change |
 | Ctrl+Shift+Z | Redo |
+| M | Mute or unmute the alarm |
 | ? | Show or hide shortcuts |
 | Q | Quit |
 
@@ -69,7 +85,8 @@ bin/install    # makepkg -fsi, so Pomo shows up in the app launcher
 ```
 
 Needs `qmake6`, `make`, and Qt 6 (base, declarative, wayland), plus
-`notify-send` for notifications; all ship with Omarchy.
+`notify-send` for notifications, and `pw-play` and the freedesktop sound
+theme for the alarm; all ship with Omarchy.
 
 ## License
 

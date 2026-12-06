@@ -5,6 +5,7 @@ TARGET = pomo
 TEMPLATE = app
 
 HEADERS += \
+    src/alarm.h \
     src/backend.h \
     src/control.h \
     src/theme.h \
@@ -12,6 +13,7 @@ HEADERS += \
 
 SOURCES += \
     src/main.cpp \
+    src/alarm.cpp \
     src/backend.cpp \
     src/control.cpp \
     src/theme.cpp \

@@ -20,6 +20,7 @@
 #include <QUrl>
 #include <memory>
 
+#include "alarm.h"
 #include "backend.h"
 #include "control.h"
 #include "theme.h"
@@ -149,14 +150,18 @@ int main(int argc, char *argv[]) {
     Backend backend(looking ? lookFiles + "/pomo.conf" : QString(), {},
                     looking ? [](const QString &, const QString &) { return true; } : Backend::Notifier());
     Control control(&backend, looking ? lookFiles + "/run" : QString());
+    // A look is silent: `true` stands in for the sound player.
+    Alarm alarm(&backend, looking ? "true" : QString());
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     // The phase name comes from C++, so nudge it to re-read on a switch.
     QObject::connect(&translator, &Translator::changed, &backend, &Backend::stateChanged);
+    QObject::connect(&translator, &Translator::changed, &alarm, &Alarm::changed);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("alarm", &alarm);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

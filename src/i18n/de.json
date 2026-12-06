@@ -8,6 +8,8 @@
   "Time to focus": "Zeit zum Fokussieren",
   "Break's over. Press Space in Pomo to start.": "Die Pause ist vorbei. Drück in Pomo die Leertaste, um zu starten.",
   "Couldn't show a notification: notify-send is missing.": "Benachrichtigung nicht möglich: notify-send fehlt.",
+  "Couldn't ring the alarm: %1 is missing.": "Alarm nicht möglich: %1 fehlt.",
+  "Couldn't ring the alarm: %1 couldn't play the sound.": "Alarm nicht möglich: %1 konnte den Ton nicht abspielen.",
   "Session %1 of %2": "Einheit %1 von %2",
   "%n sessions done": { "one": "%n Einheit geschafft", "other": "%n Einheiten geschafft" },
   "Reset": "Zurücksetzen",
@@ -16,6 +18,8 @@
   "Start": "Start",
   "Skip": "Überspringen",
   "Press ? for shortcuts": "? zeigt die Tastenkürzel",
+  "Alarm on": "Alarm an",
+  "Alarm off": "Alarm aus",
   "Keyboard shortcuts": "Tastenkürzel",
   "Start or pause": "Starten oder pausieren",
   "Skip to the next phase": "Zur nächsten Phase springen",
@@ -24,6 +28,7 @@
   "One minute shorter": "Eine Minute kürzer",
   "Undo": "Rückgängig",
   "Redo": "Wiederholen",
+  "Mute or unmute the alarm": "Alarm ein- oder ausschalten",
   "Show or hide shortcuts": "Tastenkürzel ein- oder ausblenden",
   "Quit": "Beenden"
 }

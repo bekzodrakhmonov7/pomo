@@ -21,6 +21,23 @@ ApplicationWindow {
 
     property bool helpVisible: false
 
+    // The bottom line: what was just switched, for a moment, and otherwise
+    // whatever is switched off, ahead of the hint.
+    property string flash: ""
+    readonly property var notes: {
+        const notes = []
+        if (!alarm.enabled) notes.push(qsTr("Alarm off"))
+        return notes
+    }
+    function announce(text) {
+        flash = text
+        flashTimer.restart()
+    }
+    Timer { id: flashTimer; interval: 2500; onTriggered: win.flash = "" }
+
+    // Everything that went wrong, a line each.
+    readonly property string trouble: [backend.error, alarm.error].filter(error => error !== "").join("\n")
+
     // A running timer outlives the window: Pomo keeps going in the background
     // and `pomo` or the bar brings the window back. A paused one just quits;
     // its state is saved either way.
@@ -56,6 +73,10 @@ ApplicationWindow {
     Shortcut { sequences: ["-", "Down"]; context: Qt.ApplicationShortcut; onActivated: backend.adjust(-1) }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; onActivated: backend.undo() }
     Shortcut { sequences: [StandardKey.Redo, "Ctrl+Shift+Z"]; context: Qt.ApplicationShortcut; onActivated: backend.redo() }
+    Shortcut {
+        sequence: "M"; context: Qt.ApplicationShortcut
+        onActivated: { alarm.toggle(); win.announce(alarm.enabled ? qsTr("Alarm on") : qsTr("Alarm off")) }
+    }
 
     // Right-to-left languages mirror the window; the Translator sets the
     // application's layout direction.
@@ -192,7 +213,7 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillWidth: true
-                visible: backend.error !== ""
+                visible: win.trouble !== ""
                 implicitHeight: errorLabel.implicitHeight + 16
                 radius: Math.min(4, theme.radius)
                 color: "#3a1d1d"
@@ -200,16 +221,19 @@ ApplicationWindow {
                     id: errorLabel
                     anchors.fill: parent
                     anchors.margins: 8
-                    text: backend.error
+                    text: win.trouble
                     color: "#ffb4ab"
                     wrapMode: Text.WordWrap
                 }
             }
 
             Label {
-                Layout.alignment: Qt.AlignHCenter
-                text: qsTr("Press ? for shortcuts")
-                color: win.ink(0.35)
+                objectName: "status"
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: win.flash !== "" ? win.flash : win.notes.concat([qsTr("Press ? for shortcuts")]).join(" · ")
+                color: win.ink(win.flash !== "" || win.notes.length > 0 ? 0.55 : 0.35)
                 font.pixelSize: 12
             }
         }
@@ -242,14 +266,16 @@ ApplicationWindow {
                         font.weight: Font.DemiBold
                     }
 
+                    // Long descriptions wrap rather than run off a narrow window.
                     GridLayout {
                         id: helpGrid
+                        Layout.fillWidth: true
                         columns: 2
                         columnSpacing: 18
                         rowSpacing: 8
 
                         Repeater {
-                            model: ["Space", "S", "R", "+ / ↑", "- / ↓", "Ctrl+Z", "Ctrl+Shift+Z", "?", "Q"]
+                            model: ["Space", "S", "R", "+ / ↑", "- / ↓", "Ctrl+Z", "Ctrl+Shift+Z", "M", "?", "Q"]
                             delegate: Item {
                                 required property var modelData
                                 required property int index
@@ -275,12 +301,14 @@ ApplicationWindow {
                         Repeater {
                             model: [qsTr("Start or pause"), qsTr("Skip to the next phase"), qsTr("Restart this phase"),
                                     qsTr("One minute longer"), qsTr("One minute shorter"), qsTr("Undo"), qsTr("Redo"),
-                                    qsTr("Show or hide shortcuts"), qsTr("Quit")]
+                                    qsTr("Mute or unmute the alarm"), qsTr("Show or hide shortcuts"), qsTr("Quit")]
                             delegate: Label {
                                 required property var modelData
                                 required property int index
                                 Layout.row: index
                                 Layout.column: 1
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
                                 text: modelData
                                 color: win.ink(0.85)
                             }

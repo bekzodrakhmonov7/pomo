@@ -55,6 +55,7 @@ public:
     qint64 endsAt() const { return m_running ? m_endMs : 0; }
 
     int lengthMinutes(Phase phase) const { return m_lengths[phase] / 60000; }
+    QString settingsFile() const { return m_settingsFile; }
     QString stateFile() const { return m_stateFile; }
 
     Q_INVOKABLE void toggle();
@@ -73,7 +74,9 @@ signals:
     void stateChanged();
     void remainingChanged();
     void errorChanged();
-    void phaseFinished(int phase);
+    // A phase just ran out: the moment to ring. Not sent for one that ended
+    // while Pomo was closed or the computer was asleep.
+    void timeUp(int phase);
 
 private:
     struct Snapshot {

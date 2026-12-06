@@ -5,11 +5,13 @@
 #include <QQmlError>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <QtConcurrent>
 #include <memory>
 
+#include "alarm.h"
 #include "backend.h"
 #include "control.h"
 #include <QJsonDocument>
@@ -39,12 +41,48 @@ struct Rig {
     };
 };
 
+static bool writeFile(const QString &path, const QByteArray &contents) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+}
+
+static QString readFile(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+// A program for the tests to hand over in place of a real one.
+static QString script(const QString &path, const QByteArray &body) {
+    writeFile(path, "#!/bin/sh\n" + body);
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    return path;
+}
+
+// An Alarm on a Rig's timer. Its stand-in for pw-play notes what it was asked
+// to play in `played`, then keeps playing for the seconds given, or leaves at
+// once with the exit code given.
+struct Bell {
+    Rig rig;
+    QString sound = rig.dir.filePath("ring.oga");
+    QString played = rig.dir.filePath("played");
+    std::unique_ptr<Alarm> alarm;
+    explicit Bell(int seconds = 0, int exitCode = 0) {
+        writeFile(sound, "any file will do");
+        QSettings(rig.dir.filePath("pomo.conf"), QSettings::IniFormat).setValue("alarm/sound", sound);
+        const QByteArray ending = seconds > 0 ? "exec sleep " + QByteArray::number(seconds)
+                                              : "exit " + QByteArray::number(exitCode);
+        alarm = std::make_unique<Alarm>(rig.backend.get(), script(rig.dir.filePath("player"),
+            "echo \"$@\" >> '" + played.toUtf8() + "'\n" + ending + "\n"));
+    }
+};
+
 // The real Main.qml on a Rig's timer, with a theme and a language of its own
 // rather than the desktop's, collecting anything the QML warns about.
 struct Window {
     Rig rig;
     Translator translator{rig.dir.filePath("language"), ":/i18n"};
     Theme theme{rig.dir.path()};
+    Alarm alarm{rig.backend.get(), "true"};
     QStringList warnings;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
@@ -56,8 +94,15 @@ struct Window {
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", rig.backend.get());
+        engine.rootContext()->setContextProperty("alarm", &alarm);
         engine.load(QUrl("qrc:/Main.qml"));
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+    }
+
+    // The line at the bottom of the window.
+    QString status() const {
+        const QObject *label = window->findChild<QObject *>("status");
+        return label ? label->property("text").toString() : QString();
     }
 };
 
@@ -237,6 +282,104 @@ private slots:
         QCOMPARE(reopened->remaining(), 25 * 60);
     }
 
+    void aFinishedPhaseRingsTheAlarm()
+    {
+        Bell bell;
+        bell.rig.backend->toggle();
+        bell.rig.pass(25 * 60000);
+        QTRY_COMPARE(readFile(bell.played), bell.sound + "\n");
+
+        bell.rig.backend->toggle();
+        bell.rig.pass(5 * 60000);
+        QTRY_COMPARE(readFile(bell.played), bell.sound + "\n" + bell.sound + "\n");
+        QTRY_VERIFY(!bell.alarm->ringing());
+        QVERIFY(bell.alarm->error().isEmpty());
+    }
+
+    void skippingOrRestartingNeverRings()
+    {
+        Bell bell;
+        bell.rig.backend->toggle();
+        bell.rig.backend->skip();
+        bell.rig.backend->reset();
+        QVERIFY(!bell.alarm->ringing());
+        QVERIFY(!QFile::exists(bell.played));
+    }
+
+    void touchingTheTimerStopsTheAlarm()
+    {
+        Bell bell(30);
+        bell.rig.backend->toggle();
+        bell.rig.pass(25 * 60000);
+        QTRY_VERIFY(QFile::exists(bell.played));
+        QVERIFY(bell.alarm->ringing());
+
+        bell.rig.backend->toggle();
+        QTRY_VERIFY(!bell.alarm->ringing());
+        QVERIFY(bell.alarm->error().isEmpty());
+    }
+
+    void aMutedAlarmStaysSilentAndIsRemembered()
+    {
+        Bell bell(30);
+        bell.rig.backend->toggle();
+        bell.rig.pass(25 * 60000);
+        QTRY_VERIFY(QFile::exists(bell.played));
+
+        // Muting cuts off a ring that is under way, too.
+        bell.alarm->toggle();
+        QVERIFY(!bell.alarm->enabled());
+        QTRY_VERIFY(!bell.alarm->ringing());
+        QFile::remove(bell.played);
+
+        bell.rig.backend->toggle();
+        bell.rig.pass(5 * 60000);
+        QVERIFY(!bell.alarm->ringing());
+        QVERIFY(!QFile::exists(bell.played));
+
+        Alarm reopened(bell.rig.backend.get(), "true");
+        QVERIFY(!reopened.enabled());
+    }
+
+    void noAlarmForAPhaseThatEndedWhileTheComputerSlept()
+    {
+        Bell bell;
+        bell.rig.backend->toggle();
+        bell.rig.pass(25 * 60000 + 3600000);
+        QCOMPARE(bell.rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(bell.rig.notes, QStringList{"Time for a break"});
+        QVERIFY(!bell.alarm->ringing());
+        QVERIFY(!QFile::exists(bell.played));
+    }
+
+    void reportsAMissingAlarmSound()
+    {
+        Bell bell;
+        QFile::remove(bell.sound);
+        bell.rig.backend->toggle();
+        bell.rig.pass(25 * 60000);
+        QVERIFY(bell.alarm->error().contains(bell.sound));
+        QVERIFY(!QFile::exists(bell.played));
+
+        // The next ring that works takes the complaint back.
+        writeFile(bell.sound, "any file will do");
+        bell.rig.backend->toggle();
+        bell.rig.pass(5 * 60000);
+        QVERIFY(bell.alarm->error().isEmpty());
+    }
+
+    void reportsAPlayerThatIsMissingOrFails()
+    {
+        Bell bell(0, 1);
+        bell.rig.backend->toggle();
+        bell.rig.pass(25 * 60000);
+        QTRY_VERIFY(bell.alarm->error().contains("player couldn't play"));
+
+        Alarm missing(bell.rig.backend.get(), bell.rig.dir.filePath("no-such-player"));
+        missing.ring();
+        QTRY_VERIFY(missing.error().contains("no-such-player is missing"));
+    }
+
     void controlPublishesStateForTheBar()
     {
         Rig rig;
@@ -406,6 +549,14 @@ private slots:
         QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
         QTest::keyClick(w.window, Qt::Key_R);
         QVERIFY(!w.rig.backend->running());
+
+        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+        QTest::keyClick(w.window, Qt::Key_M);
+        QVERIFY(!w.alarm.enabled());
+        QCOMPARE(w.status(), QString("Alarm off"));
+        QTest::keyClick(w.window, Qt::Key_M);
+        QVERIFY(w.alarm.enabled());
+        QCOMPARE(w.status(), QString("Alarm on"));
 
         QTest::keyClick(w.window, Qt::Key_Question);
         QVERIFY(w.window->property("helpVisible").toBool());

@@ -171,6 +171,9 @@ void Backend::tick() {
 // so a break never starts while nobody is at the desk.
 void Backend::advance(bool notifyUser) {
     const Phase finished = m_phase;
+    // Noticed a minute or more after the fact, the computer was asleep, and
+    // nobody is waiting for an alarm any more.
+    const bool onTime = notifyUser && m_clock() - m_endMs < 60000;
     Phase next;
     if (finished == Focus) {
         ++m_completed;
@@ -185,7 +188,8 @@ void Backend::advance(bool notifyUser) {
             notify(tr("Time to focus"), tr("Break's over. Press Space in Pomo to start."));
     }
     startPhase(next);
-    emit phaseFinished(finished);
+    if (onTime)
+        emit timeUp(finished);
 }
 
 void Backend::startPhase(Phase phase) {

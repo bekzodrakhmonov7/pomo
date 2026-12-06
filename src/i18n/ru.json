@@ -8,6 +8,8 @@
   "Time to focus": "Пора сосредоточиться",
   "Break's over. Press Space in Pomo to start.": "Перерыв окончен. Нажмите пробел в Pomo, чтобы начать.",
   "Couldn't show a notification: notify-send is missing.": "Не удалось показать уведомление: нет notify-send.",
+  "Couldn't ring the alarm: %1 is missing.": "Не удалось подать сигнал: нет %1.",
+  "Couldn't ring the alarm: %1 couldn't play the sound.": "Не удалось подать сигнал: %1 не смог воспроизвести звук.",
   "Session %1 of %2": "Сессия %1 из %2",
   "%n sessions done": { "one": "%n сессия завершена", "few": "%n сессии завершено", "many": "%n сессий завершено", "other": "%n сессии завершено" },
   "Reset": "Сбросить",
@@ -16,6 +18,8 @@
   "Start": "Старт",
   "Skip": "Пропустить",
   "Press ? for shortcuts": "Нажмите ?, чтобы увидеть сочетания клавиш",
+  "Alarm on": "Сигнал включён",
+  "Alarm off": "Сигнал выключен",
   "Keyboard shortcuts": "Сочетания клавиш",
   "Start or pause": "Старт или пауза",
   "Skip to the next phase": "Перейти к следующей фазе",
@@ -24,6 +28,7 @@
   "One minute shorter": "На минуту короче",
   "Undo": "Отменить",
   "Redo": "Повторить",
+  "Mute or unmute the alarm": "Включить или выключить сигнал",
   "Show or hide shortcuts": "Показать или скрыть сочетания клавиш",
   "Quit": "Выйти"
 }
