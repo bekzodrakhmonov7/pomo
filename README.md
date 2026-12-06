@@ -67,7 +67,9 @@ middle click skips, and right click brings Pomo forward. After upgrading
 Pomo, run `pomo widget install` again, then `omarchy restart shell`.
 
 Pomo also takes commands from scripts and keybindings while it's open:
-`pomo toggle`, `pomo skip`, and `pomo reset`. It writes its state to
+`pomo toggle`, `pomo skip`, `pomo reset`, `pomo longer` and `pomo shorter`
+for a minute more or less, and `pomo alarm on|off` and `pomo quiet on|off`
+for the alarm and quiet focus. It writes its state to
 `$XDG_RUNTIME_DIR/pomo/state.json` for anything else that wants to show it.
 
 ## Shortcuts

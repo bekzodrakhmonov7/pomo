@@ -1,6 +1,8 @@
 #include "control.h"
 
+#include "alarm.h"
 #include "backend.h"
+#include "quiet.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -43,6 +45,17 @@ Control::Control(Backend *backend, const QString &directory, QObject *parent)
     });
 
     connect(m_backend, &Backend::stateChanged, this, &Control::publish);
+    connect(m_backend, &Backend::errorChanged, this, &Control::publish);
+    publish();
+}
+
+void Control::attach(Alarm *alarm, Quiet *quiet) {
+    m_alarm = alarm;
+    m_quiet = quiet;
+    if (alarm)
+        connect(alarm, &Alarm::changed, this, &Control::publish);
+    if (quiet)
+        connect(quiet, &Quiet::changed, this, &Control::publish);
     publish();
 }
 
@@ -56,7 +69,12 @@ bool Control::handle(const QString &command) {
     if (command == "toggle") m_backend->toggle();
     else if (command == "skip") m_backend->skip();
     else if (command == "reset") m_backend->reset();
+    else if (command == "longer") m_backend->adjust(1);
+    else if (command == "shorter") m_backend->adjust(-1);
     else if (command == "show") emit showRequested();
+    // On or off rather than a toggle, so a command sent twice lands once.
+    else if (m_alarm && (command == "alarm on" || command == "alarm off")) m_alarm->setEnabled(command.endsWith("on"));
+    else if (m_quiet && (command == "quiet on" || command == "quiet off")) m_quiet->setEnabled(command.endsWith("on"));
     else return false;
     return true;
 }
@@ -77,6 +95,19 @@ void Control::publish() {
         // Lets the widget tell a live Pomo from a file a crash left behind.
         {"pid", double(QCoreApplication::applicationPid())},
     };
+    // What went wrong, a line each, as the window lists it.
+    QStringList trouble{m_backend->error()};
+    if (m_alarm)
+        state["alarm"] = m_alarm->enabled();
+    if (m_quiet) {
+        state["quiet"] = m_quiet->enabled();
+        state["silenced"] = m_quiet->holding();
+        trouble << m_quiet->error();
+    }
+    if (m_alarm)
+        trouble << m_alarm->error();
+    trouble.removeAll(QString());
+    state["trouble"] = trouble.join('\n');
     QSaveFile file(statePath());
     if (file.open(QIODevice::WriteOnly)) {
         file.write(QJsonDocument(state).toJson(QJsonDocument::Compact));
@@ -84,14 +115,14 @@ void Control::publish() {
     }
 }
 
-bool Control::send(const QString &command, const QString &directory) {
+Control::Answer Control::ask(const QString &command, const QString &directory) {
     QLocalSocket socket;
     socket.connectToServer((directory.isEmpty() ? defaultDirectory() : directory) + "/control");
     if (!socket.waitForConnected(500))
-        return false;
+        return Nobody;
     socket.write(command.toUtf8() + "\n");
     socket.flush();
     if (!socket.waitForReadyRead(1000))
-        return false;
-    return socket.readLine().trimmed() == "ok";
+        return Nobody;
+    return socket.readLine().trimmed() == "ok" ? Done : Unknown;
 }

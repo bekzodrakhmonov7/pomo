@@ -61,10 +61,18 @@ static void quitGracefully(QCoreApplication *app) {
 }
 
 static int runCommand(const QString &command) {
-    if (Control::send(command))
+    switch (Control::ask(command)) {
+    case Control::Done:
         return 0;
-    QTextStream(stderr) << "pomo: Pomo isn't running\n";
-    return 1;
+    case Control::Unknown:
+        // Pomo was upgraded while it was open: the window still runs the old one.
+        QTextStream(stderr) << "pomo: the Pomo that is open is older than '" << command
+                            << "'. Close it and open it again.\n";
+        return 1;
+    default:
+        QTextStream(stderr) << "pomo: Pomo isn't running\n";
+        return 1;
+    }
 }
 
 // Copies the bar widget compiled into this binary into the user's Omarchy
@@ -119,9 +127,16 @@ static int installWidget() {
 int main(int argc, char *argv[]) {
     const QString command = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
 
-    // `pomo toggle|skip|reset` drive the open window and need no display.
-    if (command == "toggle" || command == "skip" || command == "reset")
+    // These drive the Pomo that is open and need no display.
+    if (command == "toggle" || command == "skip" || command == "reset" || command == "longer" || command == "shorter")
         return runCommand(command);
+    if (command == "alarm" || command == "quiet") {
+        const QString value = argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString();
+        if (value == "on" || value == "off")
+            return runCommand(command + " " + value);
+        QTextStream(stderr) << "Usage: pomo " << command << " on|off\n";
+        return 1;
+    }
     if (command == "widget") {
         if (argc > 2 && QString(argv[2]) == "install")
             return installWidget();
@@ -129,11 +144,15 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     if (command == "--help" || command == "-h" || command == "help") {
-        QTextStream(stdout) << "Usage: pomo [open|toggle|skip|reset|widget install]\n"
-                               "  open     Open the timer window (the default)\n"
-                               "  toggle   Start or pause the running timer\n"
-                               "  skip     Skip to the next phase\n"
-                               "  reset    Restart the current phase\n"
+        QTextStream(stdout) << "Usage: pomo [command]\n"
+                               "  open            Open the timer window (the default)\n"
+                               "  toggle          Start or pause the running timer\n"
+                               "  skip            Skip to the next phase\n"
+                               "  reset           Restart the current phase\n"
+                               "  longer          Make the current phase a minute longer\n"
+                               "  shorter         Make the current phase a minute shorter\n"
+                               "  alarm on|off    Ring when a phase runs out, or stay silent\n"
+                               "  quiet on|off    Silence notifications while focus runs, or leave them on\n"
                                "  widget install  Add the Pomo timer to the Omarchy bar\n";
         return 0;
     }
@@ -188,6 +207,7 @@ int main(int argc, char *argv[]) {
     // the sound player and for the shell.
     Alarm alarm(&backend, looking ? "true" : QString());
     Quiet quiet(&backend, looking ? "true" : QString());
+    control.attach(&alarm, &quiet);
     quitGracefully(&app);
 
     QQmlApplicationEngine engine;

@@ -58,7 +58,13 @@ QString Quiet::error() const {
 }
 
 void Quiet::toggle() {
-    m_enabled = !m_enabled;
+    setEnabled(!m_enabled);
+}
+
+void Quiet::setEnabled(bool enabled) {
+    if (enabled == m_enabled)
+        return;
+    m_enabled = enabled;
     QSettings(m_settingsFile, QSettings::IniFormat).setValue("quiet/enabled", m_enabled);
     // Switched off, it has nothing left to complain about.
     if (!m_enabled)

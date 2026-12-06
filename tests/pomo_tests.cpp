@@ -665,6 +665,86 @@ private slots:
         QVERIFY(sent.result());
         QVERIFY(rig.backend->running());
         QVERIFY(!Control::send("toggle", runtime.path() + "/nowhere"));
+
+        // A command this Pomo doesn't know is told apart from no Pomo at all.
+        QFuture<Control::Answer> asked = QtConcurrent::run([&] { return Control::ask("dance", runtime.path()); });
+        QTRY_VERIFY(asked.isFinished());
+        QCOMPARE(asked.result(), Control::Unknown);
+        QCOMPARE(Control::ask("toggle", runtime.path() + "/nowhere"), Control::Nobody);
+    }
+
+    void controlTakesTheCardsCommands()
+    {
+        Rig rig;
+        QTemporaryDir runtime;
+        Alarm alarm(rig.backend.get(), "true");
+        Quiet quiet(rig.backend.get(), "true");
+        Control control(rig.backend.get(), runtime.path());
+
+        QVERIFY(control.handle("longer"));
+        QCOMPARE(rig.backend->total(), 26 * 60);
+        QVERIFY(control.handle("shorter"));
+        QCOMPARE(rig.backend->total(), 25 * 60);
+
+        // A Pomo with no alarm to switch says so rather than pretending.
+        QVERIFY(!control.handle("alarm off"));
+        QVERIFY(!control.handle("quiet off"));
+        control.attach(&alarm, &quiet);
+
+        QVERIFY(control.handle("alarm off"));
+        QVERIFY(!alarm.enabled());
+        // Sent twice, it is still off, where a toggle would be back on.
+        QVERIFY(control.handle("alarm off"));
+        QVERIFY(!alarm.enabled());
+        QVERIFY(!Alarm(rig.backend.get(), "true").enabled());
+        QVERIFY(control.handle("alarm on"));
+        QVERIFY(alarm.enabled());
+
+        QVERIFY(control.handle("quiet off"));
+        QVERIFY(!quiet.enabled());
+        QVERIFY(control.handle("quiet off"));
+        QVERIFY(!quiet.enabled());
+        QVERIFY(control.handle("quiet on"));
+        QVERIFY(quiet.enabled());
+
+        QVERIFY(!control.handle("alarm"));
+        QVERIFY(!control.handle("alarm maybe"));
+        QVERIFY(!control.handle("quiet on please"));
+    }
+
+    void controlPublishesTheSwitchesAndWhatWentWrong()
+    {
+        Rig rig;
+        QTemporaryDir runtime;
+        Control control(rig.backend.get(), runtime.path());
+        auto read = [&] {
+            QFile file(control.statePath());
+            return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
+        };
+        // Nothing is said of switches this Pomo doesn't have.
+        QVERIFY(!read().contains("alarm"));
+        QVERIFY(!read().contains("quiet"));
+        QCOMPARE(read().value("trouble").toString(), QString());
+
+        Alarm alarm(rig.backend.get(), rig.dir.filePath("no-such-player"));
+        Quiet quiet(rig.backend.get(), "true");
+        control.attach(&alarm, &quiet);
+        QCOMPARE(read().value("alarm").toBool(), true);
+        QCOMPARE(read().value("quiet").toBool(), true);
+        QCOMPARE(read().value("silenced").toBool(), false);
+
+        control.handle("toggle");
+        QTRY_COMPARE(read().value("silenced").toBool(), true);
+        control.handle("quiet off");
+        QCOMPARE(read().value("quiet").toBool(), false);
+        QTRY_COMPARE(read().value("silenced").toBool(), false);
+
+        // What the window says went wrong, the bar is told as well.
+        alarm.ring();
+        QTRY_VERIFY(read().value("trouble").toString().contains("no-such-player is missing"));
+        control.handle("alarm off");
+        QCOMPARE(read().value("alarm").toBool(), false);
+        QCOMPARE(read().value("trouble").toString(), QString());
     }
 
     void reportsAMissingNotifier()

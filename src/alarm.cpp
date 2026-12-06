@@ -74,7 +74,13 @@ void Alarm::report(Trouble trouble, const QString &what) {
 }
 
 void Alarm::toggle() {
-    m_enabled = !m_enabled;
+    setEnabled(!m_enabled);
+}
+
+void Alarm::setEnabled(bool enabled) {
+    if (enabled == m_enabled)
+        return;
+    m_enabled = enabled;
     QSettings(m_settingsFile, QSettings::IniFormat).setValue("alarm/enabled", m_enabled);
     stop();
     // An alarm that is off has nothing left to complain about.

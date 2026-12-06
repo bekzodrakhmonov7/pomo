@@ -37,6 +37,7 @@ public:
     QString noteFile() const { return m_noteFile; }
 
     Q_INVOKABLE void toggle();
+    void setEnabled(bool enabled);
 
     // Runs `then` once the desktop has caught up with the timer: at once
     // when nothing is under way, otherwise when the shell has answered.

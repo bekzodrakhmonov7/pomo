@@ -29,6 +29,7 @@ public:
     QString sound() const;
 
     Q_INVOKABLE void toggle();
+    void setEnabled(bool enabled);
     void ring();
     void stop();
 
