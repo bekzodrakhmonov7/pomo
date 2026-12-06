@@ -13,18 +13,52 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSocketNotifier>
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QThread>
 #include <QTimer>
 #include <QUrl>
+#include <csignal>
+#include <fcntl.h>
 #include <memory>
+#include <unistd.h>
 
 #include "alarm.h"
 #include "backend.h"
 #include "control.h"
+#include "quiet.h"
 #include "theme.h"
 #include "translator.h"
+
+// A signal handler may do little more than write to a pipe; the event loop
+// reads the other end and quits from there.
+static int quitPipe[2] = {-1, -1};
+
+static void quitOnSignal(int) {
+    const char byte = 0;
+    if (::write(quitPipe[1], &byte, 1) < 0) {
+        // Nothing to do about it here: the next signal tries again.
+    }
+}
+
+// Ends Pomo through its event loop on a logout, a shutdown, or a plain kill,
+// so it still lifts Do Not Disturb and leaves the bar on its way out.
+static void quitGracefully(QCoreApplication *app) {
+    if (::pipe2(quitPipe, O_CLOEXEC | O_NONBLOCK) != 0)
+        return;
+    auto *notifier = new QSocketNotifier(quitPipe[0], QSocketNotifier::Read, app);
+    QObject::connect(notifier, &QSocketNotifier::activated, app, [notifier] {
+        notifier->setEnabled(false);
+        QCoreApplication::quit();
+    });
+    struct sigaction action = {};
+    action.sa_handler = quitOnSignal;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_RESTART;
+    for (const int signal : {SIGTERM, SIGINT, SIGHUP})
+        sigaction(signal, &action, nullptr);
+}
 
 static int runCommand(const QString &command) {
     if (Control::send(command))
@@ -150,18 +184,23 @@ int main(int argc, char *argv[]) {
     Backend backend(looking ? lookFiles + "/pomo.conf" : QString(), {},
                     looking ? [](const QString &, const QString &) { return true; } : Backend::Notifier());
     Control control(&backend, looking ? lookFiles + "/run" : QString());
-    // A look is silent: `true` stands in for the sound player.
+    // A look is silent and leaves Do Not Disturb alone: `true` stands in for
+    // the sound player and for the shell.
     Alarm alarm(&backend, looking ? "true" : QString());
+    Quiet quiet(&backend, looking ? "true" : QString());
+    quitGracefully(&app);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     // The phase name comes from C++, so nudge it to re-read on a switch.
     QObject::connect(&translator, &Translator::changed, &backend, &Backend::stateChanged);
     QObject::connect(&translator, &Translator::changed, &alarm, &Alarm::changed);
+    QObject::connect(&translator, &Translator::changed, &quiet, &Quiet::changed);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("alarm", &alarm);
+    engine.rootContext()->setContextProperty("quiet", &quiet);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

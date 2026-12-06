@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QProcess>
 #include <QSaveFile>
 #include <QSettings>
@@ -167,27 +168,28 @@ void Backend::tick() {
     }
 }
 
-// A phase ran out: count it, tell the user, and line up the next one paused,
-// so a break never starts while nobody is at the desk.
+// A phase ran out: count it, line up the next one paused, so a break never
+// starts while nobody is at the desk, and tell the user.
 void Backend::advance(bool notifyUser) {
     const Phase finished = m_phase;
     // Noticed a minute or more after the fact, the computer was asleep, and
     // nobody is waiting for an alarm any more.
     const bool onTime = notifyUser && m_clock() - m_endMs < 60000;
-    Phase next;
+    Phase next = Focus;
     if (finished == Focus) {
         ++m_completed;
         next = m_completed % CycleLength == 0 ? LongBreak : ShortBreak;
-        const int minutes = m_lengths[next] / 60000;
-        if (notifyUser)
-            notify(next == LongBreak ? tr("Time for a long break") : tr("Time for a break"),
-                   tr("Focus session done. Take %n minutes off.", "", minutes));
-    } else {
-        next = Focus;
-        if (notifyUser)
-            notify(tr("Time to focus"), tr("Break's over. Press Space in Pomo to start."));
     }
+    // The phase changes before the notification goes out, so whatever kept
+    // the desktop quiet for focus has heard that focus is over by then.
     startPhase(next);
+    if (!notifyUser)
+        return;
+    if (finished == Focus)
+        notify(next == LongBreak ? tr("Time for a long break") : tr("Time for a break"),
+               tr("Focus session done. Take %n minutes off.", "", m_lengths[next] / 60000));
+    else
+        notify(tr("Time to focus"), tr("Break's over. Press Space in Pomo to start."));
     if (onTime)
         emit timeUp(finished);
 }
@@ -201,12 +203,21 @@ void Backend::startPhase(Phase phase) {
 }
 
 void Backend::notify(const QString &title, const QString &body) {
-    const QString error = m_notifier(title, body)
-        ? QString() : tr("Couldn't show a notification: notify-send is missing.");
-    if (error != m_error) {
-        m_error = error;
-        emit errorChanged();
-    }
+    // The gate may send it later, by when this timer could be gone.
+    auto send = [self = QPointer<Backend>(this), title, body] {
+        if (!self)
+            return;
+        const QString error = self->m_notifier(title, body)
+            ? QString() : tr("Couldn't show a notification: notify-send is missing.");
+        if (error != self->m_error) {
+            self->m_error = error;
+            emit self->errorChanged();
+        }
+    };
+    if (m_gate)
+        m_gate(send);
+    else
+        send();
 }
 
 void Backend::skip() {

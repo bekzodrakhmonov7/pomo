@@ -2,8 +2,9 @@
 
 A Pomodoro focus timer for Omarchy. Work in focus sessions, take a short
 break after each one and a long break after every fourth, with a desktop
-notification and an alarm each time a phase ends. The next phase waits for
-you to press Space, so a break never starts while you're away.
+notification and an alarm each time a phase ends. While you focus, other
+notifications are silenced. The next phase waits for you to press Space, so a
+break never starts while you're away.
 
 ![Pomo in a focus session](screenshots/focus.png)
 
@@ -26,6 +27,14 @@ phase ends; open Pomo again to bring the window back. The timer and your
 finished sessions are also saved to `~/.local/state/pomo/timer.json`, so even
 after a crash or a reboot Pomo picks up where it was, counting any phase that
 ran out in the meantime.
+
+## Quiet focus
+
+While a focus phase runs, Pomo turns on Omarchy's Do Not Disturb, so nothing
+pops up until you pause or the phase ends; the bar shows it like any other Do
+Not Disturb. Pomo lifts it before it tells you the phase is over, and when it
+quits. It only lifts what it turned on: notifications you silenced yourself
+stay silenced. `D` switches this off and on, and Pomo remembers.
 
 ## The alarm
 
@@ -73,6 +82,7 @@ Pomo also takes commands from scripts and keybindings while it's open:
 | Ctrl+Z | Undo a skip, restart, or length change |
 | Ctrl+Shift+Z | Redo |
 | M | Mute or unmute the alarm |
+| D | Silence or allow notifications in focus |
 | ? | Show or hide shortcuts |
 | Q | Quit |
 

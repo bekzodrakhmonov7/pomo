@@ -42,8 +42,8 @@ Alarm::Alarm(Backend *backend, const QString &player, QObject *parent)
 }
 
 Alarm::~Alarm() {
+    m_player.disconnect(this);
     if (ringing()) {
-        m_stopped = true;
         m_player.kill();
         m_player.waitForFinished(1000);
     }

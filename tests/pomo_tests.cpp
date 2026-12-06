@@ -16,6 +16,7 @@
 #include "control.h"
 #include <QJsonDocument>
 #include <QJsonObject>
+#include "quiet.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -25,10 +26,16 @@ struct Rig {
     qint64 now = 1000000;
     QStringList notes;
     bool notifierWorks = true;
+    std::function<void()> onNote;
     std::unique_ptr<Backend> backend;
     Rig() {
         backend = std::make_unique<Backend>(dir.filePath("pomo.conf"), [this] { return now; },
-            [this](const QString &title, const QString &) { notes << title; return notifierWorks; });
+            [this](const QString &title, const QString &) {
+                if (onNote)
+                    onNote();
+                notes << title;
+                return notifierWorks;
+            });
     }
     void pass(qint64 ms) { now += ms; backend->tick(); }
 
@@ -76,6 +83,42 @@ struct Bell {
     }
 };
 
+// A Quiet on a Rig's timer. Its stand-in for omarchy-shell keeps Do Not
+// Disturb in the file `dnd`, notes every call in `calls`, and fails for as
+// long as the file `broken` exists.
+struct Hush {
+    Rig rig;
+    QString dnd = rig.dir.filePath("dnd");
+    QString calls = rig.dir.filePath("calls");
+    QString broken = rig.dir.filePath("broken");
+    QString note = rig.dir.filePath("silenced");
+    QString shell;
+    std::unique_ptr<Quiet> quiet;
+    explicit Hush(const QByteArray &initially = "off", bool start = true) {
+        writeFile(dnd, initially + "\n");
+        shell = script(rig.dir.filePath("shell"),
+            "[ -e '" + broken.toUtf8() + "' ] && exit 1\n"
+            "echo \"$2${3:+ $3}\" >> '" + calls.toUtf8() + "'\n"
+            "case \"$2\" in\n"
+            "  isDnd) cat '" + dnd.toUtf8() + "' ;;\n"
+            "  setDnd) echo \"$3\" > '" + dnd.toUtf8() + "'; echo \"$3\" ;;\n"
+            "esac\n");
+        if (start)
+            open();
+    }
+    void open() { quiet = std::make_unique<Quiet>(rig.backend.get(), shell); }
+
+    QStringList said() const { return readFile(calls).split('\n', Qt::SkipEmptyParts); }
+    QString state() const { return readFile(dnd).trimmed(); }
+
+    // Waits until the shell has answered everything asked of it so far.
+    bool settle() {
+        bool settled = false;
+        quiet->afterwards([&settled] { settled = true; });
+        return QTest::qWaitFor([&settled] { return settled; });
+    }
+};
+
 // The real Main.qml on a Rig's timer, with a theme and a language of its own
 // rather than the desktop's, collecting anything the QML warns about.
 struct Window {
@@ -83,6 +126,7 @@ struct Window {
     Translator translator{rig.dir.filePath("language"), ":/i18n"};
     Theme theme{rig.dir.path()};
     Alarm alarm{rig.backend.get(), "true"};
+    Quiet quiet{rig.backend.get(), "true"};
     QStringList warnings;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
@@ -95,6 +139,7 @@ struct Window {
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", rig.backend.get());
         engine.rootContext()->setContextProperty("alarm", &alarm);
+        engine.rootContext()->setContextProperty("quiet", &quiet);
         engine.load(QUrl("qrc:/Main.qml"));
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     }
@@ -380,6 +425,205 @@ private slots:
         QTRY_VERIFY(missing.error().contains("no-such-player is missing"));
     }
 
+    void focusSilencesNotificationsUntilItEnds()
+    {
+        Hush hush;
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+        QCOMPARE(hush.said(), (QStringList{"isDnd", "setDnd on"}));
+        QCOMPARE(hush.state(), QString("on"));
+        QVERIFY(QFile::exists(hush.note));
+
+        hush.rig.pass(25 * 60000);
+        QTRY_VERIFY(!hush.quiet->holding());
+        QCOMPARE(hush.said(), (QStringList{"isDnd", "setDnd on", "setDnd off"}));
+        QCOMPARE(hush.state(), QString("off"));
+        QVERIFY(!QFile::exists(hush.note));
+
+        // A break is not kept quiet.
+        hush.rig.backend->toggle();
+        QVERIFY(hush.settle());
+        QCOMPARE(hush.said().size(), 3);
+        QVERIFY(hush.quiet->error().isEmpty());
+    }
+
+    void pausingFocusLetsNotificationsBackIn()
+    {
+        Hush hush;
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(!hush.quiet->holding());
+        QCOMPARE(hush.state(), QString("off"));
+
+        // Space pressed twice in a row ends where it began, with focus paused.
+        hush.rig.backend->toggle();
+        hush.rig.backend->toggle();
+        QVERIFY(hush.settle());
+        QVERIFY(!hush.quiet->holding());
+        QCOMPARE(hush.state(), QString("off"));
+    }
+
+    void aDoNotDisturbTheUserSetIsLeftAlone()
+    {
+        Hush hush("on");
+        hush.rig.backend->toggle();
+        QVERIFY(hush.settle());
+        QVERIFY(!hush.quiet->holding());
+
+        hush.rig.pass(25 * 60000);
+        QVERIFY(hush.settle());
+        QCOMPARE(hush.said(), QStringList{"isDnd"});
+        QCOMPARE(hush.state(), QString("on"));
+    }
+
+    void theBreakNotificationWaitsForDoNotDisturbToLift()
+    {
+        Hush hush;
+        QString dndWhenNotified;
+        hush.rig.onNote = [&] { dndWhenNotified = hush.state(); };
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+
+        hush.rig.pass(25 * 60000);
+        // Still on its way: the shell hasn't lifted Do Not Disturb yet.
+        QVERIFY(hush.rig.notes.isEmpty());
+        QTRY_COMPARE(hush.rig.notes, QStringList{"Time for a break"});
+        QCOMPARE(dndWhenNotified, QString("off"));
+    }
+
+    void switchingQuietOffLiftsItAndIsRemembered()
+    {
+        Hush hush;
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+
+        hush.quiet->toggle();
+        QVERIFY(!hush.quiet->enabled());
+        QTRY_VERIFY(!hush.quiet->holding());
+        QCOMPARE(hush.state(), QString("off"));
+
+        // Off, focus leaves the shell alone.
+        const int calls = hush.said().size();
+        hush.rig.backend->toggle();
+        hush.rig.backend->toggle();
+        QVERIFY(hush.settle());
+        QCOMPARE(hush.said().size(), calls);
+
+        hush.open();
+        QVERIFY(!hush.quiet->enabled());
+
+        // Back on in the middle of focus, it silences right away.
+        hush.quiet->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+    }
+
+    void closingPomoLiftsDoNotDisturb()
+    {
+        Hush hush;
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+
+        hush.quiet.reset();
+        QCOMPARE(hush.state(), QString("off"));
+        QVERIFY(!QFile::exists(hush.note));
+    }
+
+    void aShellThatWentAwayDoesNotHoldUpClosing()
+    {
+        Hush hush;
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+
+        QFile::remove(hush.shell);
+        QElapsedTimer closing;
+        closing.start();
+        hush.quiet.reset();
+        QVERIFY2(closing.elapsed() < 1000, qPrintable(QString::number(closing.elapsed()) + " ms"));
+        // Still on, with the note, for the next Pomo to lift.
+        QVERIFY(QFile::exists(hush.note));
+    }
+
+    void aPomoThatWasKilledLiftsWhatItLeftOn()
+    {
+        // Killed in the middle of focus: Do Not Disturb is on, with the note.
+        Hush hush("on", false);
+        writeFile(hush.note, "");
+        hush.open();
+        QTRY_VERIFY(!hush.quiet->holding());
+        QCOMPARE(hush.said(), QStringList{"setDnd off"});
+        QCOMPARE(hush.state(), QString("off"));
+        QVERIFY(!QFile::exists(hush.note));
+    }
+
+    void aPomoKilledInFocusKeepsItQuietWhenFocusIsStillRunning()
+    {
+        Hush hush("on", false);
+        hush.rig.backend->toggle();
+        writeFile(hush.note, "");
+        hush.open();
+        QVERIFY(hush.settle());
+        QVERIFY(hush.quiet->holding());
+        QVERIFY(hush.said().isEmpty());
+
+        hush.rig.pass(25 * 60000);
+        QTRY_VERIFY(!hush.quiet->holding());
+        QCOMPARE(hush.state(), QString("off"));
+    }
+
+    void reportsAShellThatDoesNotAnswer()
+    {
+        Hush hush;
+        writeFile(hush.broken, "");
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->error().contains("Couldn't silence notifications"));
+        QVERIFY(!hush.quiet->holding());
+
+        // The notification still goes out, and the next focus that works
+        // takes the complaint back.
+        hush.rig.pass(25 * 60000);
+        QTRY_COMPARE(hush.rig.notes, QStringList{"Time for a break"});
+        QFile::remove(hush.broken);
+        hush.rig.backend->skip();
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+        QVERIFY(hush.quiet->error().isEmpty());
+    }
+
+    void reportsAMissingShell()
+    {
+        Hush hush("off", false);
+        hush.shell = hush.rig.dir.filePath("no-such-shell");
+        hush.open();
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->error().contains("Couldn't silence notifications"));
+        QVERIFY(!hush.quiet->holding());
+
+        hush.rig.pass(25 * 60000);
+        QTRY_COMPARE(hush.rig.notes, QStringList{"Time for a break"});
+    }
+
+    void reportsADoNotDisturbItCouldNotLift()
+    {
+        Hush hush;
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+
+        writeFile(hush.broken, "");
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->error().contains("Couldn't turn notifications back on"));
+        QVERIFY(hush.quiet->holding());
+        QVERIFY(QFile::exists(hush.note));
+
+        // It tries again the next time focus stops.
+        QFile::remove(hush.broken);
+        hush.rig.backend->toggle();
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(!hush.quiet->holding());
+        QVERIFY(hush.quiet->error().isEmpty());
+        QCOMPARE(hush.state(), QString("off"));
+    }
+
     void controlPublishesStateForTheBar()
     {
         Rig rig;
@@ -533,6 +777,21 @@ private slots:
         QCOMPARE(Translator::pluralCategory("ja", 1), QString("other"));
     }
 
+    void theWindowSaysWhenNotificationsAreSilenced()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTRY_COMPARE(w.status(), QString("Notifications silenced"));
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTRY_COMPARE(w.status(), QString("Press ? for shortcuts"));
+
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theWindowDrivesTheTimerFromTheKeyboard()
     {
         Window w;
@@ -550,13 +809,21 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_R);
         QVERIFY(!w.rig.backend->running());
 
-        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+        // Focus was running a moment ago, so the shell may still be lifting.
+        QTRY_COMPARE(w.status(), QString("Press ? for shortcuts"));
         QTest::keyClick(w.window, Qt::Key_M);
         QVERIFY(!w.alarm.enabled());
         QCOMPARE(w.status(), QString("Alarm off"));
         QTest::keyClick(w.window, Qt::Key_M);
         QVERIFY(w.alarm.enabled());
         QCOMPARE(w.status(), QString("Alarm on"));
+
+        QTest::keyClick(w.window, Qt::Key_D);
+        QVERIFY(!w.quiet.enabled());
+        QCOMPARE(w.status(), QString("Focus leaves notifications on"));
+        QTest::keyClick(w.window, Qt::Key_D);
+        QVERIFY(w.quiet.enabled());
+        QCOMPARE(w.status(), QString("Focus silences notifications"));
 
         QTest::keyClick(w.window, Qt::Key_Question);
         QVERIFY(w.window->property("helpVisible").toBool());

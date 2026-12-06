@@ -8,6 +8,7 @@ HEADERS += \
     src/alarm.h \
     src/backend.h \
     src/control.h \
+    src/quiet.h \
     src/theme.h \
     src/translator.h
 
@@ -16,6 +17,7 @@ SOURCES += \
     src/alarm.cpp \
     src/backend.cpp \
     src/control.cpp \
+    src/quiet.cpp \
     src/theme.cpp \
     src/translator.cpp
 

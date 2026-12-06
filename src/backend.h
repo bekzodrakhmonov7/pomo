@@ -34,6 +34,9 @@ public:
 
     using Clock = std::function<qint64()>;
     using Notifier = std::function<bool(const QString &title, const QString &body)>;
+    // Holds a notification back until the desktop will show it: the gate is
+    // handed the sending, and runs it when the time has come.
+    using Gate = std::function<void(std::function<void()> send)>;
 
     explicit Backend(const QString &settingsFile = {}, Clock clock = {}, Notifier notifier = {},
                      QObject *parent = nullptr);
@@ -57,6 +60,7 @@ public:
     int lengthMinutes(Phase phase) const { return m_lengths[phase] / 60000; }
     QString settingsFile() const { return m_settingsFile; }
     QString stateFile() const { return m_stateFile; }
+    void setNotificationGate(Gate gate) { m_gate = std::move(gate); }
 
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void skip();
@@ -103,6 +107,7 @@ private:
     QString m_stateFile;
     Clock m_clock;
     Notifier m_notifier;
+    Gate m_gate;
     QTimer m_ticker;
 
     Phase m_phase = Focus;

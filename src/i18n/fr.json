@@ -8,6 +8,8 @@
   "Time to focus": "Place à la concentration",
   "Break's over. Press Space in Pomo to start.": "La pause est finie. Appuyez sur Espace dans Pomo pour commencer.",
   "Couldn't show a notification: notify-send is missing.": "Impossible d’afficher une notification : notify-send est introuvable.",
+  "Couldn't silence notifications: the Omarchy shell didn't answer.": "Impossible de couper les notifications : le shell Omarchy n’a pas répondu.",
+  "Couldn't turn notifications back on: the Omarchy shell didn't answer.": "Impossible de rétablir les notifications : le shell Omarchy n’a pas répondu.",
   "Couldn't ring the alarm: %1 is missing.": "Impossible de faire sonner l’alarme : %1 est introuvable.",
   "Couldn't ring the alarm: %1 couldn't play the sound.": "Impossible de faire sonner l’alarme : %1 n’a pas pu lire le son.",
   "Session %1 of %2": "Session %1 sur %2",
@@ -18,8 +20,11 @@
   "Start": "Démarrer",
   "Skip": "Passer",
   "Press ? for shortcuts": "Appuyez sur ? pour les raccourcis",
+  "Notifications silenced": "Notifications coupées",
   "Alarm on": "Alarme activée",
   "Alarm off": "Alarme coupée",
+  "Focus silences notifications": "La concentration coupe les notifications",
+  "Focus leaves notifications on": "La concentration laisse les notifications",
   "Keyboard shortcuts": "Raccourcis clavier",
   "Start or pause": "Démarrer ou mettre en pause",
   "Skip to the next phase": "Passer à la phase suivante",
@@ -29,6 +34,7 @@
   "Undo": "Annuler",
   "Redo": "Rétablir",
   "Mute or unmute the alarm": "Activer ou couper l’alarme",
+  "Silence or allow notifications in focus": "Couper ou laisser les notifications en concentration",
   "Show or hide shortcuts": "Afficher ou masquer les raccourcis",
   "Quit": "Quitter"
 }

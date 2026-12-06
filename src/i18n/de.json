@@ -8,6 +8,8 @@
   "Time to focus": "Zeit zum Fokussieren",
   "Break's over. Press Space in Pomo to start.": "Die Pause ist vorbei. Drück in Pomo die Leertaste, um zu starten.",
   "Couldn't show a notification: notify-send is missing.": "Benachrichtigung nicht möglich: notify-send fehlt.",
+  "Couldn't silence notifications: the Omarchy shell didn't answer.": "Benachrichtigungen nicht stummgeschaltet: Die Omarchy-Shell hat nicht geantwortet.",
+  "Couldn't turn notifications back on: the Omarchy shell didn't answer.": "Benachrichtigungen nicht wieder eingeschaltet: Die Omarchy-Shell hat nicht geantwortet.",
   "Couldn't ring the alarm: %1 is missing.": "Alarm nicht möglich: %1 fehlt.",
   "Couldn't ring the alarm: %1 couldn't play the sound.": "Alarm nicht möglich: %1 konnte den Ton nicht abspielen.",
   "Session %1 of %2": "Einheit %1 von %2",
@@ -18,8 +20,11 @@
   "Start": "Start",
   "Skip": "Überspringen",
   "Press ? for shortcuts": "? zeigt die Tastenkürzel",
+  "Notifications silenced": "Benachrichtigungen stumm",
   "Alarm on": "Alarm an",
   "Alarm off": "Alarm aus",
+  "Focus silences notifications": "Fokus schaltet Benachrichtigungen stumm",
+  "Focus leaves notifications on": "Fokus lässt Benachrichtigungen an",
   "Keyboard shortcuts": "Tastenkürzel",
   "Start or pause": "Starten oder pausieren",
   "Skip to the next phase": "Zur nächsten Phase springen",
@@ -29,6 +34,7 @@
   "Undo": "Rückgängig",
   "Redo": "Wiederholen",
   "Mute or unmute the alarm": "Alarm ein- oder ausschalten",
+  "Silence or allow notifications in focus": "Benachrichtigungen im Fokus stumm oder an",
   "Show or hide shortcuts": "Tastenkürzel ein- oder ausblenden",
   "Quit": "Beenden"
 }

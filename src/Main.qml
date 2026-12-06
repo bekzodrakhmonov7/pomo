@@ -21,11 +21,13 @@ ApplicationWindow {
 
     property bool helpVisible: false
 
-    // The bottom line: what was just switched, for a moment, and otherwise
-    // whatever is switched off, ahead of the hint.
+    // The bottom line: what was just switched, for a moment; otherwise what
+    // Pomo is doing to the desktop and what is switched off; and the hint
+    // when there is nothing to say.
     property string flash: ""
     readonly property var notes: {
         const notes = []
+        if (quiet.holding) notes.push(qsTr("Notifications silenced"))
         if (!alarm.enabled) notes.push(qsTr("Alarm off"))
         return notes
     }
@@ -36,7 +38,7 @@ ApplicationWindow {
     Timer { id: flashTimer; interval: 2500; onTriggered: win.flash = "" }
 
     // Everything that went wrong, a line each.
-    readonly property string trouble: [backend.error, alarm.error].filter(error => error !== "").join("\n")
+    readonly property string trouble: [backend.error, quiet.error, alarm.error].filter(error => error !== "").join("\n")
 
     // A running timer outlives the window: Pomo keeps going in the background
     // and `pomo` or the bar brings the window back. A paused one just quits;
@@ -76,6 +78,13 @@ ApplicationWindow {
     Shortcut {
         sequence: "M"; context: Qt.ApplicationShortcut
         onActivated: { alarm.toggle(); win.announce(alarm.enabled ? qsTr("Alarm on") : qsTr("Alarm off")) }
+    }
+    Shortcut {
+        sequence: "D"; context: Qt.ApplicationShortcut
+        onActivated: {
+            quiet.toggle()
+            win.announce(quiet.enabled ? qsTr("Focus silences notifications") : qsTr("Focus leaves notifications on"))
+        }
     }
 
     // Right-to-left languages mirror the window; the Translator sets the
@@ -232,7 +241,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: win.flash !== "" ? win.flash : win.notes.concat([qsTr("Press ? for shortcuts")]).join(" · ")
+                text: win.flash !== "" ? win.flash
+                    : win.notes.length > 0 ? win.notes.join(" · ") : qsTr("Press ? for shortcuts")
                 color: win.ink(win.flash !== "" || win.notes.length > 0 ? 0.55 : 0.35)
                 font.pixelSize: 12
             }
@@ -275,7 +285,7 @@ ApplicationWindow {
                         rowSpacing: 8
 
                         Repeater {
-                            model: ["Space", "S", "R", "+ / ↑", "- / ↓", "Ctrl+Z", "Ctrl+Shift+Z", "M", "?", "Q"]
+                            model: ["Space", "S", "R", "+ / ↑", "- / ↓", "Ctrl+Z", "Ctrl+Shift+Z", "M", "D", "?", "Q"]
                             delegate: Item {
                                 required property var modelData
                                 required property int index
@@ -301,7 +311,8 @@ ApplicationWindow {
                         Repeater {
                             model: [qsTr("Start or pause"), qsTr("Skip to the next phase"), qsTr("Restart this phase"),
                                     qsTr("One minute longer"), qsTr("One minute shorter"), qsTr("Undo"), qsTr("Redo"),
-                                    qsTr("Mute or unmute the alarm"), qsTr("Show or hide shortcuts"), qsTr("Quit")]
+                                    qsTr("Mute or unmute the alarm"), qsTr("Silence or allow notifications in focus"),
+                                    qsTr("Show or hide shortcuts"), qsTr("Quit")]
                             delegate: Label {
                                 required property var modelData
                                 required property int index
