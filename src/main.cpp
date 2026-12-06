@@ -8,13 +8,17 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QIcon>
+#include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QTemporaryDir>
 #include <QTextStream>
 #include <QThread>
+#include <QTimer>
 #include <QUrl>
+#include <memory>
 
 #include "backend.h"
 #include "control.h"
@@ -103,8 +107,21 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    // `omarchy agent look app` runs Pomo offscreen to see its window without a
+    // display. Such a run keeps its timer in a throwaway folder, or in the one
+    // POMO_LOOK_FILES names to show a timer that is already under way, and it
+    // stays off the desktop, so looking never disturbs the real Pomo.
+    const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT");
+    const bool looking = !shot.isEmpty();
+    std::unique_ptr<QTemporaryDir> throwaway;
+    QString lookFiles = qEnvironmentVariable("POMO_LOOK_FILES");
+    if (looking && lookFiles.isEmpty()) {
+        throwaway = std::make_unique<QTemporaryDir>();
+        lookFiles = throwaway->path();
+    }
+
     // One Pomo at a time: a second launch brings the first one forward.
-    if (Control::send("show"))
+    if (!looking && Control::send("show"))
         return 0;
 
     QGuiApplication app(argc, argv);
@@ -129,8 +146,9 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
-    Backend backend;
-    Control control(&backend);
+    Backend backend(looking ? lookFiles + "/pomo.conf" : QString(), {},
+                    looking ? [](const QString &, const QString &) { return true; } : Backend::Notifier());
+    Control control(&backend, looking ? lookFiles + "/run" : QString());
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -149,6 +167,34 @@ int main(int argc, char *argv[]) {
         window->raise();
         window->requestActivate();
     });
+
+    // Looking: size the window to OMARCHY_LOOK_SIZE when given, press the keys
+    // in OMARCHY_LOOK_KEYS through the window's Shortcuts, save the window once
+    // it has settled, and quit.
+    if (looking) {
+        const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
+        if (size.size() == 2)
+            window->resize(size[0].toInt(), size[1].toInt());
+        const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
+        for (int i = 0; i < keys.size(); ++i) {
+            QTimer::singleShot(800 + i * 300, &app, [window, key = QKeySequence(keys[i])] {
+                for (QObject *shortcut : window->findChildren<QObject *>()) {
+                    if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
+                        && shortcut->property("enabled").toBool()
+                        && QKeySequence(shortcut->property("sequence").toString()) == key) {
+                        QMetaObject::invokeMethod(shortcut, "activated");
+                        break;
+                    }
+                }
+            });
+        }
+        const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS")
+            ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1500;
+        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [window, shot] {
+            window->grabWindow().save(shot);
+            QCoreApplication::quit();
+        });
+    }
 
     return app.exec();
 }
