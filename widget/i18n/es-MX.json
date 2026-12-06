@@ -2,6 +2,20 @@
   "phase.focus": "Enfoque",
   "phase.shortBreak": "Descanso corto",
   "phase.longBreak": "Descanso largo",
-  "tooltip.running": "%1 · sesión %2 de %3\nClic para pausar · clic central para saltar · clic derecho para abrir",
-  "tooltip.paused": "%1 · en pausa · sesión %2 de %3\nClic para empezar · clic central para saltar · clic derecho para abrir"
+  "tooltip.running": "%1 · sesión %2 de %3\nClic para ver los controles · clic derecho para pausar · clic central para saltar",
+  "tooltip.paused": "%1 · en pausa · sesión %2 de %3\nClic para ver los controles · clic derecho para empezar · clic central para saltar",
+  "card.session": "Sesión %1 de %2",
+  "card.sessionPaused": "En pausa · sesión %1 de %2",
+  "card.start": "Empezar",
+  "card.pause": "Pausar",
+  "card.resume": "Reanudar",
+  "card.skip": "Saltar",
+  "card.reset": "Reiniciar",
+  "card.toggleHint": "Empezar o pausar (Space)",
+  "card.skipHint": "Saltar a la siguiente fase (S)",
+  "card.resetHint": "Reiniciar esta fase (R)",
+  "card.quiet": "Silenciar notificaciones al enfocarse",
+  "card.alarm": "Sonar una alarma al terminar una fase",
+  "card.open": "Abrir Pomo",
+  "card.openHint": "Mostrar la ventana de Pomo (O)"
 }

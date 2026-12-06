@@ -2,6 +2,20 @@
   "phase.focus": "Focus",
   "phase.shortBreak": "Short break",
   "phase.longBreak": "Long break",
-  "tooltip.running": "%1 · session %2 of %3\nClick to pause · middle click to skip · right click to open",
-  "tooltip.paused": "%1 · paused · session %2 of %3\nClick to start · middle click to skip · right click to open"
+  "tooltip.running": "%1 · session %2 of %3\nClick for controls · right click to pause · middle click to skip",
+  "tooltip.paused": "%1 · paused · session %2 of %3\nClick for controls · right click to start · middle click to skip",
+  "card.session": "Session %1 of %2",
+  "card.sessionPaused": "Paused · session %1 of %2",
+  "card.start": "Start",
+  "card.pause": "Pause",
+  "card.resume": "Resume",
+  "card.skip": "Skip",
+  "card.reset": "Reset",
+  "card.toggleHint": "Start or pause (Space)",
+  "card.skipHint": "Skip to the next phase (S)",
+  "card.resetHint": "Restart this phase (R)",
+  "card.quiet": "Silence notifications in focus",
+  "card.alarm": "Ring an alarm when a phase ends",
+  "card.open": "Open Pomo",
+  "card.openHint": "Show the Pomo window (O)"
 }

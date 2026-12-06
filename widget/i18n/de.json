@@ -2,6 +2,20 @@
   "phase.focus": "Fokus",
   "phase.shortBreak": "Kurze Pause",
   "phase.longBreak": "Lange Pause",
-  "tooltip.running": "%1 · Einheit %2 von %3\nKlick pausiert · Mittelklick überspringt · Rechtsklick öffnet",
-  "tooltip.paused": "%1 · pausiert · Einheit %2 von %3\nKlick startet · Mittelklick überspringt · Rechtsklick öffnet"
+  "tooltip.running": "%1 · Einheit %2 von %3\nKlick öffnet die Steuerung · Rechtsklick pausiert · Mittelklick überspringt",
+  "tooltip.paused": "%1 · pausiert · Einheit %2 von %3\nKlick öffnet die Steuerung · Rechtsklick startet · Mittelklick überspringt",
+  "card.session": "Einheit %1 von %2",
+  "card.sessionPaused": "Pausiert · Einheit %1 von %2",
+  "card.start": "Start",
+  "card.pause": "Pause",
+  "card.resume": "Fortsetzen",
+  "card.skip": "Überspringen",
+  "card.reset": "Zurücksetzen",
+  "card.toggleHint": "Starten oder pausieren (Space)",
+  "card.skipHint": "Zur nächsten Phase springen (S)",
+  "card.resetHint": "Diese Phase neu starten (R)",
+  "card.quiet": "Im Fokus nicht stören",
+  "card.alarm": "Alarm am Ende einer Phase",
+  "card.open": "Pomo öffnen",
+  "card.openHint": "Pomo-Fenster zeigen (O)"
 }

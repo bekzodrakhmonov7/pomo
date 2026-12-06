@@ -2,6 +2,20 @@
   "phase.focus": "Fokus",
   "phase.shortBreak": "Kort pause",
   "phase.longBreak": "Lang pause",
-  "tooltip.running": "%1 · periode %2 af %3\nKlik for pause · midterklik for at springe over · højreklik for at åbne",
-  "tooltip.paused": "%1 · sat på pause · periode %2 af %3\nKlik for at starte · midterklik for at springe over · højreklik for at åbne"
+  "tooltip.running": "%1 · periode %2 af %3\nKlik for styring · højreklik for pause · midterklik for at springe over",
+  "tooltip.paused": "%1 · sat på pause · periode %2 af %3\nKlik for styring · højreklik for at starte · midterklik for at springe over",
+  "card.session": "Periode %1 af %2",
+  "card.sessionPaused": "På pause · periode %1 af %2",
+  "card.start": "Start",
+  "card.pause": "Pause",
+  "card.resume": "Fortsæt",
+  "card.skip": "Spring over",
+  "card.reset": "Nulstil",
+  "card.toggleHint": "Start eller pause (Space)",
+  "card.skipHint": "Spring til næste fase (S)",
+  "card.resetHint": "Start denne fase forfra (R)",
+  "card.quiet": "Slå notifikationer fra i fokus",
+  "card.alarm": "Ring med en alarm, når en fase slutter",
+  "card.open": "Åbn Pomo",
+  "card.openHint": "Vis Pomos vindue (O)"
 }

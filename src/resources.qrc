@@ -9,6 +9,8 @@
         <file alias="i18n/ru.json">i18n/ru.json</file>
         <file alias="widget/manifest.json">../widget/manifest.json</file>
         <file alias="widget/BarWidget.qml">../widget/BarWidget.qml</file>
+        <file alias="widget/Card.qml">../widget/Card.qml</file>
+        <file alias="widget/Model.js">../widget/Model.js</file>
         <file alias="widget/i18n/da.json">../widget/i18n/da.json</file>
         <file alias="widget/i18n/de.json">../widget/i18n/de.json</file>
         <file alias="widget/i18n/en.json">../widget/i18n/en.json</file>

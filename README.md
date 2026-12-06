@@ -62,9 +62,22 @@ puts the running timer in the Omarchy bar, beside the clock.
 ![The timer in the Omarchy bar](screenshots/bar.png)
 
 It shows the time left with an hourglass during focus and a cup during
-breaks, dimmed while paused, and hides when Pomo is closed. Left click starts or pauses,
-middle click skips, and right click brings Pomo forward. After upgrading
-Pomo, run `pomo widget install` again, then `omarchy restart shell`.
+breaks, dimmed while paused, and hides when Pomo is closed. Click it for a
+card with the timer and its controls, like the bar's Wi-Fi and Bluetooth
+panels:
+
+![The card that opens from the timer in the bar](screenshots/card.png)
+
+The card has the window's three buttons and a switch each for quiet focus
+and the alarm, and it takes the window's keys: Space, `S`, `R`, `+` and
+`-`, `M`, and `D`, with `O` to bring Pomo's window forward. The arrow keys
+move between its controls, and Escape closes it. On the timer itself, right
+click starts or pauses and middle click skips, without opening the card.
+
+To open the card from the keyboard, bind a key to
+`omarchy-shell shell toggle pomo.timer`; with Pomo closed, the same key
+opens Pomo. After upgrading Pomo, run `pomo widget install` again, then
+`omarchy restart shell`.
 
 Pomo also takes commands from scripts and keybindings while it's open:
 `pomo toggle`, `pomo skip`, `pomo reset`, `pomo longer` and `pomo shorter`

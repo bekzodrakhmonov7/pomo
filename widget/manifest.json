@@ -4,7 +4,7 @@
   "name": "Pomo",
   "version": "0.2.0",
   "author": "Pomo",
-  "description": "Shows the running Pomo focus timer in the bar",
+  "description": "Shows the running Pomo focus timer in the bar, with a card of its controls",
   "kinds": [
     "bar-widget"
   ],
@@ -13,7 +13,7 @@
   },
   "barWidget": {
     "displayName": "Pomo",
-    "description": "Shows the running Pomo focus timer",
+    "description": "Shows the running Pomo focus timer, with a card of its controls",
     "category": "Productivity",
     "allowMultiple": false
   }
