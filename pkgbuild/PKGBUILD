@@ -1,5 +1,5 @@
 pkgname=pomo
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Pomodoro focus timer with work and break cycles'
 arch=('x86_64' 'aarch64')
