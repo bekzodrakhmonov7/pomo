@@ -46,6 +46,10 @@ public:
     // Lifts Do Not Disturb before Pomo goes away, waiting for the shell.
     void release();
 
+    // How long after a lift that failed each further try comes; the last
+    // wait repeats. Tests shorten them.
+    void setRetries(const QList<int> &waits) { m_retries = waits; }
+
 signals:
     void changed();
 
@@ -66,6 +70,10 @@ private:
     QString m_shell;
     QProcess m_process;
     QTimer m_timeout;
+    // A Do Not Disturb that couldn't be lifted is tried again, by itself.
+    QTimer m_retry;
+    QList<int> m_retries{2000, 5000, 15000, 60000};
+    int m_tries = 0;
     Step m_step = Idle;
     bool m_enabled = true;
     bool m_holding = false;

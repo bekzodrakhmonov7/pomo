@@ -1164,6 +1164,7 @@ private slots:
         hush.rig.backend->toggle();
         QTRY_VERIFY(hush.quiet->holding());
 
+        hush.quiet->setRetries({100000});
         writeFile(hush.broken, "");
         hush.rig.backend->toggle();
         QTRY_VERIFY(hush.quiet->error().contains("Couldn't turn notifications back on"));
@@ -1177,6 +1178,72 @@ private slots:
         QTRY_VERIFY(!hush.quiet->holding());
         QVERIFY(hush.quiet->error().isEmpty());
         QCOMPARE(hush.state(), QString("off"));
+    }
+
+    void aDoNotDisturbItCouldNotLiftIsTriedAgainByItself()
+    {
+        Hush hush;
+        hush.quiet->setRetries({50, 100});
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+
+        // The shell is away as focus ends, and for a while after.
+        writeFile(hush.broken, "");
+        hush.rig.pass(25 * 60000);
+        QTRY_VERIFY(hush.quiet->error().contains("Couldn't turn notifications back on"));
+        QTest::qWait(400);
+        QVERIFY(hush.quiet->holding());
+        QCOMPARE(hush.state(), QString("on"));
+
+        // Nothing touches the timer; the break is not left silenced.
+        QFile::remove(hush.broken);
+        QTRY_VERIFY(!hush.quiet->holding());
+        QCOMPARE(hush.state(), QString("off"));
+        QVERIFY(hush.quiet->error().isEmpty());
+    }
+
+    void switchingQuietOffLiftsWhatCouldNotBeLifted()
+    {
+        Hush hush;
+        hush.quiet->setRetries({100000});
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->holding());
+        writeFile(hush.broken, "");
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(!hush.quiet->error().isEmpty());
+
+        // Still on, so still said, until D gets it lifted.
+        hush.quiet->setEnabled(false);
+        QVERIFY(hush.settle());
+        QVERIFY(!hush.quiet->error().isEmpty());
+        QFile::remove(hush.broken);
+        hush.quiet->setEnabled(true);
+        QTRY_VERIFY(!hush.quiet->holding());
+        QCOMPARE(hush.state(), QString("off"));
+        QVERIFY(hush.quiet->error().isEmpty());
+    }
+
+    void aShellThatSilencesButSaysItFailedIsStillLifted()
+    {
+        Hush hush("off", false);
+        // It does what it is asked, then reports failure, as a shell that
+        // answers too late does.
+        hush.shell = script(hush.rig.dir.filePath("late-shell"),
+            "echo \"$2${3:+ $3}\" >> '" + hush.calls.toUtf8() + "'\n"
+            "case \"$2\" in\n"
+            "  isDnd) cat '" + hush.dnd.toUtf8() + "' ;;\n"
+            "  setDnd) echo \"$3\" > '" + hush.dnd.toUtf8() + "'; [ \"$3\" = on ] && exit 1; echo \"$3\" ;;\n"
+            "esac\n");
+        hush.open();
+        hush.rig.backend->toggle();
+        QTRY_VERIFY(hush.quiet->error().contains("Couldn't silence notifications"));
+        QCOMPARE(hush.state(), QString("on"));
+        // Kept on the books, with the note a killed Pomo would leave.
+        QVERIFY(QFile::exists(hush.note));
+
+        hush.rig.pass(25 * 60000);
+        QTRY_COMPARE(hush.state(), QString("off"));
+        QTRY_VERIFY(!QFile::exists(hush.note));
     }
 
     void controlPublishesStateForTheBar()

@@ -30,6 +30,14 @@ Quiet::Quiet(Backend *backend, const QString &shell, QObject *parent)
                  QString::fromUtf8(m_process.readAllStandardOutput()).trimmed());
     });
 
+    m_retry.setSingleShot(true);
+    connect(&m_retry, &QTimer::timeout, this, [this] {
+        // Still on, and still not wanted: as if the timer had just changed.
+        if (m_holding && !wanted())
+            m_applied = true;
+        sync();
+    });
+
     connect(backend, &Backend::stateChanged, this, &Quiet::sync);
     // A notification sent while Do Not Disturb is still on would be silenced
     // with the rest, so the timer's own wait for it to lift.
@@ -66,9 +74,13 @@ void Quiet::setEnabled(bool enabled) {
         return;
     m_enabled = enabled;
     QSettings(m_settingsFile, QSettings::IniFormat).setValue("quiet/enabled", m_enabled);
-    // Switched off, it has nothing left to complain about.
-    if (!m_enabled)
+    // Switched off with nothing held, it has nothing left to complain
+    // about. A Do Not Disturb it couldn't lift is tried again right away,
+    // and stays reported until it is off.
+    if (!m_enabled && !m_holding)
         m_trouble = None;
+    if (m_holding && !wanted())
+        m_applied = true;
     emit changed();
     sync();
 }
@@ -122,6 +134,16 @@ void Quiet::answered(bool ok, const QString &answer) {
         return;
     if (!ok) {
         report(step == Lifting ? Lift : Silence);
+        if (step == Lifting && !m_releasing && !m_retries.isEmpty()) {
+            m_retry.start(m_retries.value(std::min<qsizetype>(m_tries, m_retries.size() - 1)));
+            ++m_tries;
+        }
+        // The shell was asked to silence and didn't say it had. It may have
+        // done it all the same, answering late or not at all, so Pomo takes
+        // it for held: it will be lifted when focus stops, and a Pomo that is
+        // killed leaves the note for the next one.
+        if (step == Silencing)
+            setHolding(true);
     } else if (step == Asking) {
         // Already on means the user turned it on: theirs to keep, and to lift.
         // Off, it is turned on unless focus stopped while the shell answered.
@@ -132,6 +154,8 @@ void Quiet::answered(bool ok, const QString &answer) {
         report(None);
     } else {
         setHolding(step == Silencing);
+        m_retry.stop();
+        m_tries = 0;
         report(None);
     }
     sync();
