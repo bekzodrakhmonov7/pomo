@@ -1,5 +1,7 @@
 #include <QDir>
 #include <QDirIterator>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -1000,64 +1002,85 @@ private slots:
     {
         QTemporaryDir dir;
         Theme theme(dir.path());
-        QCOMPARE(theme.accent(), QString("#FFD60A"));
-        QCOMPARE(theme.accentForeground(), QString("black"));
-    }
-
-    void themeReadsAccent()
-    {
-        QTemporaryDir dir;
-        QDir(dir.path()).mkpath("theme");
-        QFile colors(dir.path() + "/theme/colors.toml");
-        QVERIFY(colors.open(QIODevice::WriteOnly));
-        colors.write("accent = \"#112233\"\n");
-        colors.close();
-
-        Theme theme(dir.path());
-        QCOMPARE(theme.accent(), QString("#112233"));
-        QCOMPARE(theme.accentForeground(), QString("white"));
-    }
-
-    void themeFollowsTheTerminalBackground()
-    {
-        QTemporaryDir dir;
-        QDir(dir.path()).mkpath("theme");
-        write(dir.path() + "/theme/colors.toml",
-              "mode = \"light\"\naccent = \"#112233\"\nbackground = \"#fafafa\"\nforeground = \"#222222\"\n");
-        Theme theme(dir.path());
-        QCOMPARE(theme.background(), QString("#fafafa"));
-        QCOMPARE(theme.foreground(), QString("#222222"));
-        QVERIFY(!theme.dark());
-
-        write(dir.path() + "/theme/colors.toml", "accent = \"#112233\"\nbackground = \"#0c0b0c\"\n");
-        QTRY_COMPARE(theme.background(), QString("#0c0b0c"));
-        QVERIFY(theme.dark());
-    }
-
-    void themeFallsBackToADarkBackground()
-    {
-        QTemporaryDir dir;
-        Theme theme(dir.path());
-        QCOMPARE(theme.background(), QString("#0e0e10"));
-        QVERIFY(theme.dark());
-    }
-
-    void themeFollowsHyprlandRounding()
-    {
-        QTemporaryDir dir;
-        const QString response = dir.filePath("response.json"), command = dir.filePath("hyprctl");
-        auto write = [](const QString &path, const QByteArray &data) {
-            QFile file(path);
-            return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
-        };
-        QVERIFY(write(command, "#!/bin/sh\ncat '" + response.toUtf8() + "'\n"));
-        QVERIFY(QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        QVERIFY(write(response, "{\"int\":0}"));
-
-        Theme theme(dir.path(), nullptr, command);
+        QCOMPARE(theme.accent(), QColor("#FFD60A"));
+        QCOMPARE(theme.accentForeground(), QColor("black"));
+        QCOMPARE(theme.background(), QColor("#0e0e10"));
+        QVERIFY(!theme.light());
         QCOMPARE(theme.radius(), 0);
-        QVERIFY(write(response, "{\"int\":6}"));
-        QTRY_COMPARE(theme.radius(), 6);
+    }
+
+    void themeReadsThePalette()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        // Quoted or bare, under an older name, with a comment after it.
+        write(dir.path() + "/theme/colors.toml", "mode = \"light\"\n"
+                                                 "theme_type = \"dark\"\n"
+                                                 "accent = \"#112233\"\n"
+                                                 "bg = #fafafa # paper\n"
+                                                 "foreground = '#202020'\n");
+
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QColor("#112233"));
+        QCOMPARE(theme.accentForeground(), QColor("white"));
+        QCOMPARE(theme.background(), QColor("#fafafa"));
+        QCOMPARE(theme.foreground(), QColor("#202020"));
+        QVERIFY(theme.light());
+
+        // A theme that doesn't say is told apart by its background.
+        write(dir.path() + "/theme/colors.toml", "accent = \"#112233\"\nbackground = \"#0c0b0c\"\n");
+        QTRY_COMPARE(theme.background(), QColor("#0c0b0c"));
+        QVERIFY(!theme.light());
+    }
+
+    void themeAsksHyprlandAgainOnlyWhenItReloads()
+    {
+        // The fake Hyprland lives outside the theme directory, whose changes
+        // the Theme also follows.
+        QTemporaryDir dir, hypr;
+        const QString calls = hypr.filePath("calls"), response = hypr.filePath("response.json");
+        const QString command = script(hypr.filePath("hyprctl"),
+            "echo >> '" + calls.toUtf8() + "'\ncat '" + response.toUtf8() + "'\n");
+        auto asked = [&] { return readFile(calls).count('\n'); };
+        write(response, "{\"int\":4}");
+        QLocalServer events;
+        QVERIFY(events.listen(hypr.filePath("events.sock")));
+
+        // Once on start, and once more when the event socket connects.
+        Theme theme(dir.path(), nullptr, command, events.fullServerName());
+        QTRY_VERIFY(events.hasPendingConnections());
+        QLocalSocket *hyprland = events.nextPendingConnection();
+        QTRY_COMPARE(asked(), 2);
+        QTRY_COMPARE(theme.radius(), 4);
+
+        // Nothing polls: a new value is not seen until Hyprland says so.
+        write(response, "{\"int\":10}");
+        QTest::qWait(300);
+        QCOMPARE(asked(), 2);
+        // Events arrive in pieces; only a whole configreloaded line counts.
+        hyprland->write("activewindow>>kitty,~\nconfigrel");
+        hyprland->flush();
+        QTest::qWait(100);
+        QCOMPARE(asked(), 2);
+        hyprland->write("oaded>>\n");
+        QTRY_COMPARE(theme.radius(), 10);
+        QCOMPARE(asked(), 3);
+    }
+
+    void themeReachesHyprlandOnceItListens()
+    {
+        QTemporaryDir dir, hypr;
+        const QString response = hypr.filePath("response.json");
+        const QString command = script(hypr.filePath("hyprctl"), "cat '" + response.toUtf8() + "'\n");
+        write(response, "{\"int\":4}");
+        Theme theme(dir.path(), nullptr, command, hypr.filePath("events.sock"));
+        QTRY_COMPARE(theme.radius(), 4);
+
+        write(response, "{\"int\":8}");
+        QLocalServer events;
+        QVERIFY(events.listen(hypr.filePath("events.sock")));
+        QTRY_VERIFY_WITH_TIMEOUT(events.hasPendingConnections(), 5000);
+        QTRY_COMPARE(theme.radius(), 8);
     }
 
     void translatorFallsBackToEnglish()
@@ -1082,17 +1105,31 @@ private slots:
         QVERIFY(translator.translate("Main", "Quit").isNull());
     }
 
+    void translatorSeesAFirstPick()
+    {
+        // Before the first pick there is no ~/.config/omarchy to watch.
+        QTemporaryDir dir;
+        write(dir.path() + "/da.json", R"({"Save": "Gem"})");
+        Translator translator(dir.path() + "/omarchy/language", dir.path());
+        QVERIFY(QDir(dir.path()).mkpath("omarchy"));
+        write(dir.path() + "/omarchy/language", "da\n");
+        QTRY_COMPARE(translator.translate("Main", "Save"), QString("Gem"));
+    }
+
     void translatorPicksPluralForms()
     {
         QTemporaryDir dir;
         write(dir.path() + "/language", "ru\n");
-        write(dir.path() + "/en.json", R"({"%n clips": {"one": "%n clip", "other": "%n clips"}})");
+        write(dir.path() + "/en.json", R"({"%n clips": {"one": "%n clip", "other": "%n clips"},
+                                           "%n files": {"one": "%n file", "other": "%n files"}})");
         write(dir.path() + "/ru.json", R"({"%n clips": {"one": "%n клип", "few": "%n клипа", "many": "%n клипов", "other": "%n клипа"}})");
 
         Translator translator(dir.path() + "/language", dir.path());
         QCOMPARE(translator.translate("Main", "%n clips", nullptr, 21), QString("%n клип"));
         QCOMPARE(translator.translate("Main", "%n clips", nullptr, 22), QString("%n клипа"));
         QCOMPARE(translator.translate("Main", "%n clips", nullptr, 25), QString("%n клипов"));
+        // An untranslated counted string falls back to English, with English rules.
+        QCOMPARE(translator.translate("Main", "%n files", nullptr, 21), QString("%n files"));
         QCOMPARE(Translator::pluralCategory("ar", 11), QString("many"));
         QCOMPARE(Translator::pluralCategory("ja", 1), QString("other"));
     }

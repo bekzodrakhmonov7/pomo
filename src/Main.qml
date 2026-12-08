@@ -14,7 +14,7 @@ ApplicationWindow {
     title: "Pomo"
     color: theme.background
 
-    Material.theme: theme.dark ? Material.Dark : Material.Light
+    Material.theme: theme.light ? Material.Light : Material.Dark
     Material.foreground: theme.foreground
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
@@ -48,13 +48,12 @@ ApplicationWindow {
     // Text and surfaces are the theme's foreground at lower strengths, so
     // they read on any background, light or dark.
     function ink(alpha) {
-        const c = Qt.color(theme.foreground)
-        return Qt.rgba(c.r, c.g, c.b, alpha)
+        return Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, alpha)
     }
 
     // Breaks use a softer ring so the phase reads at a glance.
     readonly property color ringColor: backend.phase === 0
-        ? theme.accent : Qt.rgba(Qt.color(theme.accent).r, Qt.color(theme.accent).g, Qt.color(theme.accent).b, 0.55)
+        ? theme.accent : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.55)
 
     // mm:ss in the language's digits; reads translator.language so it
     // re-renders on a language switch.
@@ -252,7 +251,7 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent
             visible: win.helpVisible
-            color: Qt.rgba(Qt.color(theme.background).r, Qt.color(theme.background).g, Qt.color(theme.background).b, 0.92)
+            color: Qt.rgba(theme.background.r, theme.background.g, theme.background.b, 0.92)
 
             TapHandler { onTapped: win.helpVisible = false }
 

@@ -1,52 +1,64 @@
 #pragma once
 
+#include <QColor>
 #include <QFileSystemWatcher>
+#include <QHash>
+#include <QLocalSocket>
 #include <QObject>
 #include <QProcess>
 #include <QTimer>
+#include <QVariantMap>
 
+// Follows the Omarchy theme live: its whole palette, whether it is light or
+// dark, and Hyprland's window rounding as radius.
 class Theme : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QString accent READ accent NOTIFY changed)
-    Q_PROPERTY(QString accentForeground READ accentForeground NOTIFY changed)
+    Q_PROPERTY(QColor accent READ accent NOTIFY changed)
+    Q_PROPERTY(QColor accentForeground READ accentForeground NOTIFY changed)
+    Q_PROPERTY(QColor background READ background NOTIFY changed)
+    Q_PROPERTY(QColor foreground READ foreground NOTIFY changed)
+    Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
+    Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
-    Q_PROPERTY(QString background READ background NOTIFY changed)
-    Q_PROPERTY(QString foreground READ foreground NOTIFY changed)
-    Q_PROPERTY(bool dark READ dark NOTIFY changed)
 
 public:
-    explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr, const QString &hyprctl = {});
+    // Tests pass a temp directory, a fake hyprctl, and their own event socket.
+    explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr, const QString &hyprctl = {},
+                   const QString &hyprlandEvents = {});
     ~Theme() override;
 
-    QString accent() const { return m_accent; }
-    QString accentForeground() const;
+    QColor accent() const { return color("accent"); }
+    QColor accentForeground() const;
+    QColor background() const { return color("background"); }
+    QColor foreground() const { return color("foreground"); }
+    QVariantMap colors() const;
+    bool light() const { return m_light; }
     int radius() const { return m_radius; }
-    QString background() const { return m_background; }
-    QString foreground() const { return m_foreground; }
-    bool dark() const { return m_dark; }
 
-    static QString readAccent(const QString &path);
-    // Reads one "#rrggbb" key from colors.toml, or returns the fallback.
-    static QString readColor(const QString &path, const QString &key, const QString &fallback);
+    struct Palette {
+        QHash<QString, QColor> colors;
+        bool light = false;
+    };
+    static Palette readThemeColors(const QString &path);
 
 signals:
     void changed();
 
 private:
+    QColor color(const QString &key) const;
     void reload();
     void refreshRounding();
 
     QString m_directory;
-    QString m_accent = "#FFD60A";
-    // The same background Omarchy gives its terminals, so Pomo sits beside
-    // them as one surface.
-    QString m_background = "#0e0e10";
-    QString m_foreground = "#f2f2f2";
-    bool m_dark = true;
+    QHash<QString, QColor> m_colors;
+    bool m_light = false;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QString m_hyprctl;
     int m_radius = 0;
+    bool m_roundingAgain = false;
     QProcess m_roundingProcess;
-    QTimer m_roundingPoll, m_roundingTimeout;
+    QTimer m_roundingTimeout;
+    QLocalSocket m_events;
+    QTimer m_reconnect;
 };
