@@ -12,7 +12,7 @@ var mostTrouble = 300
 
 // The Pomo this widget shipped with. One of another version may publish
 // things the widget doesn't know, or lack commands the card sends.
-var version = "0.3.0"
+var version = "0.4.0"
 
 function whole(value, least, most, fallback) {
   var number = Math.floor(Number(value))

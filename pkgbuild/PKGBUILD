@@ -1,7 +1,7 @@
 # Named apart from the unrelated `pomo` in the AUR, so an AUR upgrade never
 # swaps this one for that; it still provides the `pomo` command.
 pkgname=pomo-omarchy
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='Pomodoro focus timer for Omarchy, with work and break cycles'
 arch=('x86_64' 'aarch64')
