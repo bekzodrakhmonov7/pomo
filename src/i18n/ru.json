@@ -36,5 +36,7 @@
   "Mute or unmute the alarm": "Включить или выключить сигнал",
   "Silence or allow notifications in focus": "Отключать или оставлять уведомления во время фокуса",
   "Show or hide shortcuts": "Показать или скрыть сочетания клавиш",
-  "Quit": "Выйти"
+  "Quit": "Выйти",
+  "Couldn't save the timer: %1 can't be written.": "Не удалось сохранить таймер: нет записи в %1.",
+  "Couldn't save the settings: %1 can't be written.": "Не удалось сохранить настройки: нет записи в %1."
 }

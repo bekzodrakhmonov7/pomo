@@ -11,6 +11,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <chrono>
 #include <cmath>
 
 namespace {
@@ -35,20 +36,33 @@ QString stateFileFor(const QString &settingsFile) {
     return base + "/pomo/timer.json";
 }
 
+// Time the computer has been awake: it stands still through a sleep.
+qint64 awakeMs() {
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+const qint64 Shortest = 60000, Longest = 180 * 60000;
+
 }  // namespace
 
-Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, QObject *parent)
+Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Clock awake, QObject *parent)
     : QObject(parent),
       m_settingsFile(settingsFile.isEmpty()
                          ? QDir::homePath() + "/.config/pomo/pomo.conf" : settingsFile),
       m_stateFile(stateFileFor(settingsFile)),
       m_clock(clock ? clock : [] { return QDateTime::currentMSecsSinceEpoch(); }),
+      m_awake(awake ? awake : clock ? clock : awakeMs),
       m_notifier(notifier ? notifier : sendNotification) {
     QSettings settings(m_settingsFile, QSettings::IniFormat);
     const char *keys[] = {"focus", "short_break", "long_break"};
     for (int i = 0; i < 3; ++i) {
-        const int minutes = settings.value(QString("minutes/") + keys[i], m_lengths[i] / 60000).toInt();
-        m_lengths[i] = std::clamp(minutes, 1, 180) * 60000;
+        // A length that isn't a whole number ("25m", "2.5", nothing) keeps
+        // the usual one rather than turning into a minute.
+        bool number = false;
+        const int minutes = settings.value(QString("minutes/") + keys[i]).toString().trimmed().toInt(&number);
+        if (number)
+            m_lengths[i] = std::clamp(minutes, 1, 180) * 60000;
     }
 
     m_totalMs = m_remainingMs = m_lengths[Focus];
@@ -71,13 +85,14 @@ void Backend::loadState() {
 
     const int phase = state.value("phase").toInt(-1);
     const qint64 totalMs = qint64(state.value("totalMs").toDouble());
-    if (phase < Focus || phase > LongBreak || totalMs < 60000 || totalMs > 180 * 60000)
+    if (phase < Focus || phase > LongBreak || totalMs < Shortest || totalMs > Longest)
         return;
 
     m_phase = Phase(phase);
     m_totalMs = totalMs;
     m_completed = std::max(0, state.value("completed").toInt());
-    m_running = state.value("running").toBool();
+    // Running with no end time can't be counted down, so it waits instead.
+    m_running = state.value("running").toBool() && state.value("endsAt").toDouble() > 0;
     if (m_running) {
         m_endMs = qint64(state.value("endsAt").toDouble());
         // An end time further away than the phase is long can't be right.
@@ -87,16 +102,18 @@ void Backend::loadState() {
             advance(false);
             return;
         }
-        m_ticker.start();
+        run();
     } else {
         m_remainingMs = std::clamp<qint64>(qint64(state.value("remainingMs").toDouble()), 0, m_totalMs);
-        if (m_remainingMs == 0)
-            m_remainingMs = m_totalMs;
+        // A phase that hasn't begun is as long as pomo.conf says now, which
+        // may not be what it said when the phase was lined up.
+        if (m_remainingMs == 0 || m_remainingMs == m_totalMs)
+            m_totalMs = m_remainingMs = m_lengths[m_phase];
     }
     m_lastSecond = remaining();
 }
 
-void Backend::saveState() {
+bool Backend::saveState() {
     QDir().mkpath(QFileInfo(m_stateFile).absolutePath());
     const QJsonObject state{
         {"phase", int(m_phase)},
@@ -107,10 +124,47 @@ void Backend::saveState() {
         {"completed", m_completed},
     };
     QSaveFile file(m_stateFile);
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(QJsonDocument(state).toJson(QJsonDocument::Compact));
-        file.commit();
-    }
+    const QByteArray json = QJsonDocument(state).toJson(QJsonDocument::Compact);
+    const bool saved = file.open(QIODevice::WriteOnly) && file.write(json) == json.size() && file.commit();
+    failed(m_stateUnsaved, !saved);
+    return saved;
+}
+
+// What went wrong, a line each, in the language of the moment.
+QString Backend::error() const {
+    QStringList lines;
+    if (m_notifyFailed)
+        lines << tr("Couldn't show a notification: notify-send is missing.");
+    if (m_stateUnsaved)
+        lines << tr("Couldn't save the timer: %1 can't be written.").arg(m_stateFile);
+    if (m_lengthsUnsaved)
+        lines << tr("Couldn't save the settings: %1 can't be written.").arg(m_settingsFile);
+    return lines.join('\n');
+}
+
+void Backend::failed(bool &flag, bool now) {
+    if (flag == now)
+        return;
+    flag = now;
+    emit errorChanged();
+}
+
+// Starts counting toward m_endMs.
+void Backend::run() {
+    m_running = true;
+    m_tickClock = m_clock();
+    m_tickAwake = m_awake();
+    m_ticker.start();
+}
+
+// True when the running phase is over and has now been counted. Whatever
+// was pressed in the moment before the next tick was aimed at the phase
+// that just ended, so it is dropped rather than spent on the next one.
+bool Backend::ranOut() {
+    if (!m_running || remainingMs() > 0)
+        return false;
+    advance();
+    return true;
 }
 
 QString Backend::phaseName() const {
@@ -143,14 +197,17 @@ void Backend::changed() {
 }
 
 void Backend::toggle() {
+    if (ranOut())
+        return;
+    // What was undone belonged to the timer as it stood before this.
+    m_redo.clear();
     if (m_running) {
         m_remainingMs = remainingMs();
         m_running = false;
         m_ticker.stop();
     } else {
         m_endMs = m_clock() + m_remainingMs;
-        m_running = true;
-        m_ticker.start();
+        run();
     }
     changed();
 }
@@ -158,6 +215,27 @@ void Backend::toggle() {
 void Backend::tick() {
     if (!m_running)
         return;
+    // How far the system time moved beyond the time the computer was awake.
+    const qint64 clock = m_clock(), awake = m_awake();
+    const qint64 apart = (clock - m_tickClock) - (awake - m_tickAwake);
+    m_tickClock = clock;
+    m_tickAwake = awake;
+    if (apart >= 60000 && m_phase == Focus && m_endMs > clock - apart) {
+        // The computer slept through focus. Nobody was focusing, so the
+        // phase waits where it was when the lid closed. A break is left
+        // to run out: time away is what a break is.
+        m_remainingMs = m_endMs - (clock - apart);
+        m_running = false;
+        m_ticker.stop();
+        changed();
+        return;
+    }
+    if (apart <= -2000) {
+        // The system time was set back, which would leave more time than
+        // the phase has; the phase ends when it would have.
+        m_endMs += apart;
+        saveState();
+    }
     if (remainingMs() <= 0) {
         advance();
         return;
@@ -180,6 +258,10 @@ void Backend::advance(bool notifyUser) {
         ++m_completed;
         next = m_completed % CycleLength == 0 ? LongBreak : ShortBreak;
     }
+    // A phase that ended by itself is settled: undo doesn't reach behind it
+    // to take a counted session back.
+    m_undo.clear();
+    m_redo.clear();
     // The phase changes before the notification goes out, so whatever kept
     // the desktop quiet for focus has heard that focus is over by then.
     startPhase(next);
@@ -207,12 +289,7 @@ void Backend::notify(const QString &title, const QString &body) {
     auto send = [self = QPointer<Backend>(this), title, body] {
         if (!self)
             return;
-        const QString error = self->m_notifier(title, body)
-            ? QString() : tr("Couldn't show a notification: notify-send is missing.");
-        if (error != self->m_error) {
-            self->m_error = error;
-            emit self->errorChanged();
-        }
+        self->failed(self->m_notifyFailed, !self->m_notifier(title, body));
     };
     if (m_gate)
         m_gate(send);
@@ -221,6 +298,8 @@ void Backend::notify(const QString &title, const QString &body) {
 }
 
 void Backend::skip() {
+    if (ranOut())
+        return;
     remember();
     // Skipping focus doesn't count it as done.
     if (m_phase == Focus)
@@ -230,6 +309,8 @@ void Backend::skip() {
 }
 
 void Backend::reset() {
+    if (ranOut())
+        return;
     remember();
     startPhase(m_phase);
 }
@@ -237,15 +318,22 @@ void Backend::reset() {
 // Changes the length of the current kind of phase, keeping the time already
 // spent, and remembers it for next time.
 void Backend::adjust(int minutes) {
-    const qint64 length = std::clamp<qint64>(m_lengths[m_phase] + qint64(minutes) * 60000, 60000, 180 * 60000);
-    const qint64 delta = length - m_lengths[m_phase];
+    if (ranOut())
+        return;
+    // Never shorter than the time already spent, so a held - ends the phase
+    // and leaves its length at what was worked, not at a minute.
+    const qint64 spent = m_totalMs - remainingMs();
+    qint64 length = std::clamp<qint64>(m_totalMs + qint64(minutes) * 60000, Shortest, Longest);
+    if (minutes < 0)
+        length = std::max(length, std::min(m_totalMs, (spent + 59999) / 60000 * 60000));
+    const qint64 delta = length - m_totalMs;
     if (delta == 0)
         return;
     remember();
     m_lengths[m_phase] = int(length);
     m_totalMs = length;
-    // Never shorten past what's left: at least one second remains, so the
-    // phase finishes through the normal path with its notification.
+    // At least one second remains, so the phase finishes through the normal
+    // path with its notification.
     if (m_running)
         m_endMs = std::max(m_endMs + delta, m_clock() + 1000);
     else
@@ -260,10 +348,12 @@ void Backend::saveLengths() {
     settings.setValue("minutes/focus", m_lengths[Focus] / 60000);
     settings.setValue("minutes/short_break", m_lengths[ShortBreak] / 60000);
     settings.setValue("minutes/long_break", m_lengths[LongBreak] / 60000);
+    settings.sync();
+    failed(m_lengthsUnsaved, settings.status() != QSettings::NoError);
 }
 
 Backend::Snapshot Backend::snapshot() const {
-    Snapshot s{m_phase, remainingMs(), m_totalMs, m_completed, m_running, {}};
+    Snapshot s{m_phase, m_endMs, remainingMs(), m_totalMs, m_completed, m_running, {}};
     std::copy(std::begin(m_lengths), std::end(m_lengths), s.lengths);
     return s;
 }
@@ -276,8 +366,8 @@ void Backend::restore(const Snapshot &s) {
     const bool lengthsChanged = !std::equal(std::begin(m_lengths), std::end(m_lengths), s.lengths);
     std::copy(s.lengths, s.lengths + 3, m_lengths);
     if (m_running) {
-        m_endMs = m_clock() + s.remainingMs;
-        m_ticker.start();
+        m_endMs = s.endMs;
+        run();
     } else {
         m_remainingMs = s.remainingMs;
         m_ticker.stop();
@@ -295,14 +385,14 @@ void Backend::remember() {
 }
 
 void Backend::undo() {
-    if (m_undo.isEmpty())
+    if (ranOut() || m_undo.isEmpty())
         return;
     m_redo.append(snapshot());
     restore(m_undo.takeLast());
 }
 
 void Backend::redo() {
-    if (m_redo.isEmpty())
+    if (ranOut() || m_redo.isEmpty())
         return;
     m_undo.append(snapshot());
     restore(m_redo.takeLast());

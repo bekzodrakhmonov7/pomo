@@ -214,6 +214,7 @@ int main(int argc, char *argv[]) {
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     // The phase name comes from C++, so nudge it to re-read on a switch.
     QObject::connect(&translator, &Translator::changed, &backend, &Backend::stateChanged);
+    QObject::connect(&translator, &Translator::changed, &backend, &Backend::errorChanged);
     QObject::connect(&translator, &Translator::changed, &alarm, &Alarm::changed);
     QObject::connect(&translator, &Translator::changed, &quiet, &Quiet::changed);
     engine.rootContext()->setContextProperty("translator", &translator);

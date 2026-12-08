@@ -26,6 +26,9 @@
   "Quit": "Quit",
   "Couldn't ring the alarm: %1 is missing.": "Couldn't ring the alarm: %1 is missing.",
   "Couldn't ring the alarm: %1 couldn't play the sound.": "Couldn't ring the alarm: %1 couldn't play the sound.",
+  "Couldn't show a notification: notify-send is missing.": "Couldn't show a notification: notify-send is missing.",
+  "Couldn't save the timer: %1 can't be written.": "Couldn't save the timer: %1 can't be written.",
+  "Couldn't save the settings: %1 can't be written.": "Couldn't save the settings: %1 can't be written.",
   "Short break": "Short break",
   "Long break": "Long break",
   "Focus": "Focus",
@@ -34,7 +37,6 @@
   "Focus session done. Take %n minutes off.": { "one": "Focus session done. Take %n minute off.", "other": "Focus session done. Take %n minutes off." },
   "Time to focus": "Time to focus",
   "Break's over. Press Space in Pomo to start.": "Break's over. Press Space in Pomo to start.",
-  "Couldn't show a notification: notify-send is missing.": "Couldn't show a notification: notify-send is missing.",
   "Couldn't silence notifications: the Omarchy shell didn't answer.": "Couldn't silence notifications: the Omarchy shell didn't answer.",
   "Couldn't turn notifications back on: the Omarchy shell didn't answer.": "Couldn't turn notifications back on: the Omarchy shell didn't answer."
 }

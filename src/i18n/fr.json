@@ -36,5 +36,7 @@
   "Mute or unmute the alarm": "Activer ou couper l’alarme",
   "Silence or allow notifications in focus": "Couper ou laisser les notifications en concentration",
   "Show or hide shortcuts": "Afficher ou masquer les raccourcis",
-  "Quit": "Quitter"
+  "Quit": "Quitter",
+  "Couldn't save the timer: %1 can't be written.": "Impossible d'enregistrer le minuteur : %1 n'est pas accessible en écriture.",
+  "Couldn't save the settings: %1 can't be written.": "Impossible d'enregistrer les réglages : %1 n'est pas accessible en écriture."
 }

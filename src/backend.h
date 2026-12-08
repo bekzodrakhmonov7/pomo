@@ -38,8 +38,12 @@ public:
     // handed the sending, and runs it when the time has come.
     using Gate = std::function<void(std::function<void()> send)>;
 
+    // `awake` is a clock that stands still while the computer sleeps; the
+    // difference between the two is how a sleep, or a change of the system
+    // time, is told from time passing. Tests that give one clock get no such
+    // difference.
     explicit Backend(const QString &settingsFile = {}, Clock clock = {}, Notifier notifier = {},
-                     QObject *parent = nullptr);
+                     Clock awake = {}, QObject *parent = nullptr);
 
     int phase() const { return m_phase; }
     QString phaseName() const;
@@ -52,7 +56,7 @@ public:
     int cycleLength() const { return CycleLength; }
     bool canUndo() const { return !m_undo.isEmpty(); }
     bool canRedo() const { return !m_redo.isEmpty(); }
-    QString error() const { return m_error; }
+    QString error() const;
 
     // Clock time the phase ends while running, or 0 while paused.
     qint64 endsAt() const { return m_running ? m_endMs : 0; }
@@ -83,9 +87,12 @@ signals:
     void timeUp(int phase);
 
 private:
+    // The timer as it was before a skip, a restart or a change of length. A
+    // running one keeps its end time rather than the time it had left, so
+    // undoing puts back the timer that would have been, not an old one.
     struct Snapshot {
         Phase phase;
-        qint64 remainingMs, totalMs;
+        qint64 endMs, remainingMs, totalMs;
         int completed;
         bool running;
         int lengths[3];
@@ -95,17 +102,21 @@ private:
     void restore(const Snapshot &s);
     void remember();
     void advance(bool notifyUser = true);
+    bool ranOut();
+    void run();
+    void failed(bool &flag, bool now);
     void startPhase(Phase phase);
     qint64 remainingMs() const;
     void saveLengths();
     void loadState();
-    void saveState();
+    bool saveState();
     void notify(const QString &title, const QString &body);
     void changed();
 
     QString m_settingsFile;
     QString m_stateFile;
     Clock m_clock;
+    Clock m_awake;
     Notifier m_notifier;
     Gate m_gate;
     QTimer m_ticker;
@@ -118,6 +129,10 @@ private:
     int m_completed = 0;
     int m_lengths[3] = {25 * 60000, 5 * 60000, 15 * 60000};
     int m_lastSecond = -1;
-    QString m_error;
+    // Both clocks at the last tick, to see one move without the other.
+    qint64 m_tickClock = 0, m_tickAwake = 0;
+    // Kept as what went wrong rather than as sentences, so the sentences
+    // follow a language switch.
+    bool m_notifyFailed = false, m_stateUnsaved = false, m_lengthsUnsaved = false;
     QVector<Snapshot> m_undo, m_redo;
 };

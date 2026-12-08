@@ -36,5 +36,7 @@
   "Mute or unmute the alarm": "Slå alarmen til eller fra",
   "Silence or allow notifications in focus": "Slå notifikationer fra eller til i fokus",
   "Show or hide shortcuts": "Vis eller skjul genveje",
-  "Quit": "Afslut"
+  "Quit": "Afslut",
+  "Couldn't save the timer: %1 can't be written.": "Kunne ikke gemme timeren: %1 kan ikke skrives.",
+  "Couldn't save the settings: %1 can't be written.": "Kunne ikke gemme indstillingerne: %1 kan ikke skrives."
 }

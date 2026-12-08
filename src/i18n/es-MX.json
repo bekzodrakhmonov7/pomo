@@ -36,5 +36,7 @@
   "Mute or unmute the alarm": "Activar o silenciar la alarma",
   "Silence or allow notifications in focus": "Silenciar o permitir notificaciones al enfocarse",
   "Show or hide shortcuts": "Mostrar u ocultar atajos",
-  "Quit": "Salir"
+  "Quit": "Salir",
+  "Couldn't save the timer: %1 can't be written.": "No se pudo guardar el temporizador: no se puede escribir en %1.",
+  "Couldn't save the settings: %1 can't be written.": "No se pudo guardar la configuración: no se puede escribir en %1."
 }

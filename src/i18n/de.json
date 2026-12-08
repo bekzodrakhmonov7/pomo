@@ -36,5 +36,7 @@
   "Mute or unmute the alarm": "Alarm ein- oder ausschalten",
   "Silence or allow notifications in focus": "Benachrichtigungen im Fokus stumm oder an",
   "Show or hide shortcuts": "Tastenkürzel ein- oder ausblenden",
-  "Quit": "Beenden"
+  "Quit": "Beenden",
+  "Couldn't save the timer: %1 can't be written.": "Timer nicht gespeichert: %1 kann nicht geschrieben werden.",
+  "Couldn't save the settings: %1 can't be written.": "Einstellungen nicht gespeichert: %1 kann nicht geschrieben werden."
 }
