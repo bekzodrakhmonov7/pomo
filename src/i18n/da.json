@@ -42,5 +42,6 @@
   "New cycle": "Ny cyklus",
   "Start the session count over": "Start sessionstællingen forfra",
   "Close the window; a running timer keeps going": "Luk vinduet; en kørende timer fortsætter",
-  "Pomo was updated. Press Ctrl+Q and open it again.": "Pomo blev opdateret. Tryk Ctrl+Q, og åbn det igen."
+  "Pomo was updated. Press Ctrl+Q and open it again.": "Pomo blev opdateret. Tryk Ctrl+Q, og åbn det igen.",
+  "Time's up. Press Space to start.": "Tiden er gået. Tryk mellemrum for at starte."
 }

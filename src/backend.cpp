@@ -16,9 +16,15 @@
 
 namespace {
 
-// Desktop notifications go through notify-send, which Omarchy's notification
-// daemon (mako) picks up. Reports failure so the window can say so.
-bool sendNotification(const QString &title, const QString &body) {
+// Desktop notifications go through Omarchy's own sender when it is there:
+// the notification then stays until it is answered, and carries a button
+// that starts the next phase. Anywhere else notify-send shows a plain one.
+// Reports failure so the window can say so.
+bool sendNotification(const QString &title, const QString &body, const QString &start) {
+    const QString omarchy = QStandardPaths::findExecutable("omarchy-notification-send");
+    if (!omarchy.isEmpty())
+        return QProcess::startDetached(omarchy, {"--app-name", "Pomo", "-i", "pomo", "-u", "normal", "--sticky",
+                                                 title, body, "--action", start, "pomo", "start"});
     const QString notifySend = QStandardPaths::findExecutable("notify-send");
     if (notifySend.isEmpty())
         return false;
@@ -53,7 +59,16 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
       m_stateFile(stateFileFor(settingsFile)),
       m_clock(clock ? clock : [] { return QDateTime::currentMSecsSinceEpoch(); }),
       m_awake(awake ? awake : clock ? clock : awakeMs),
-      m_notifier(notifier ? notifier : sendNotification) {
+      m_notifier(notifier ? notifier : [](const QString &title, const QString &body) {
+          return sendNotification(title, body, tr("Start"));
+      }) {
+    // Only the real notification is one to take down again.
+    if (!notifier)
+        m_dismisser = [](const QString &title) {
+            const QString shell = QStandardPaths::findExecutable("omarchy-shell");
+            if (!shell.isEmpty())
+                QProcess::startDetached(shell, {"-q", "notifications", "dismiss", title});
+        };
     QSettings settings(m_settingsFile, QSettings::IniFormat);
     const char *keys[] = {"focus", "short_break", "long_break"};
     for (int i = 0; i < 3; ++i) {
@@ -89,6 +104,11 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
         m_newDay.start(int(std::min<qint64>(now.msecsTo(turn), 24 * 3600000)));
     });
     m_newDay.start(0);
+}
+
+Backend::~Backend() {
+    if (m_dismisser && !m_noted.isEmpty())
+        m_dismisser(m_noted);
 }
 
 QString Backend::historyFile() const {
@@ -279,6 +299,13 @@ double Backend::progress() const {
 }
 
 void Backend::changed() {
+    // Whoever touched the timer has seen that the phase was over.
+    if (!m_advancing) {
+        m_waitingSince = 0;
+        if (m_dismisser && !m_noted.isEmpty())
+            m_dismisser(m_noted);
+        m_noted.clear();
+    }
     m_savedAt = m_clock();
     saveState();
     m_lastSecond = remaining();
@@ -359,7 +386,10 @@ void Backend::advance(bool notifyUser) {
     m_redo.clear();
     // The phase changes before the notification goes out, so whatever kept
     // the desktop quiet for focus has heard that focus is over by then.
+    m_waitingSince = notifyUser ? std::min(m_endMs, m_clock()) : 0;
+    m_advancing = true;
     startPhase(next);
+    m_advancing = false;
     if (!notifyUser)
         return;
     if (finished == Focus)
@@ -384,7 +414,11 @@ void Backend::notify(const QString &title, const QString &body) {
     auto send = [self = QPointer<Backend>(this), title, body] {
         if (!self)
             return;
+        // Answered before it could be shown, it is no longer news.
+        if (!self->waiting())
+            return;
         self->failed(self->m_notifyFailed, !self->m_notifier(title, body));
+        self->m_noted = title;
     };
     if (m_gate)
         m_gate(send);

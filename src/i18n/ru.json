@@ -42,5 +42,6 @@
   "New cycle": "Новый цикл",
   "Start the session count over": "Начать счёт сессий заново",
   "Close the window; a running timer keeps going": "Закрыть окно; идущий таймер продолжит работу",
-  "Pomo was updated. Press Ctrl+Q and open it again.": "Pomo обновлён. Нажмите Ctrl+Q и откройте его снова."
+  "Pomo was updated. Press Ctrl+Q and open it again.": "Pomo обновлён. Нажмите Ctrl+Q и откройте его снова.",
+  "Time's up. Press Space to start.": "Время вышло. Нажмите пробел, чтобы начать."
 }

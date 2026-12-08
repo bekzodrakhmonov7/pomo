@@ -28,6 +28,7 @@ ApplicationWindow {
     readonly property var notes: {
         const notes = []
         if (control.outdated) notes.push(qsTr("Pomo was updated. Press Ctrl+Q and open it again."))
+        if (backend.waiting) notes.push(qsTr("Time's up. Press Space to start."))
         if (quiet.holding) notes.push(qsTr("Notifications silenced"))
         if (!alarm.enabled) notes.push(qsTr("Alarm off"))
         return notes

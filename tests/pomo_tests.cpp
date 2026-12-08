@@ -819,6 +819,83 @@ private slots:
         QVERIFY(bell.alarm->error().isEmpty());
     }
 
+    void anUnansweredAlarmRingsAgainAFewTimes()
+    {
+        Bell bell;
+        bell.alarm->setRepeat(60, 2);
+        bell.rig.backend->toggle();
+        bell.rig.pass(25 * 60000);
+        QVERIFY(bell.rig.backend->waiting());
+        QTRY_COMPARE(readFile(bell.played).count('\n'), 3);
+        QTest::qWait(300);
+        QCOMPARE(readFile(bell.played).count('\n'), 3);
+
+        // Answered, it is not rung for again.
+        bell.rig.backend->toggle();
+        bell.rig.pass(5 * 60000);
+        QTRY_COMPARE(readFile(bell.played).count('\n'), 4);
+        bell.rig.backend->toggle();
+        QVERIFY(!bell.rig.backend->waiting());
+        QTest::qWait(300);
+        QCOMPARE(readFile(bell.played).count('\n'), 4);
+    }
+
+    void aMutedAlarmShowsItselfInstead()
+    {
+        Rig rig;
+        const QString shown = rig.dir.filePath("shown");
+        Alarm alarm(rig.backend.get(), "true", script(rig.dir.filePath("osd"), "echo \"$@\" >> '" + shown.toUtf8() + "'\n"));
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QTest::qWait(200);
+        QVERIFY(!QFile::exists(shown));
+
+        alarm.setEnabled(false);
+        rig.backend->toggle();
+        rig.pass(5 * 60000);
+        QTRY_COMPARE(readFile(shown), QString("-m Time to focus -d 6000\n"));
+    }
+
+    void theEndOfABreakMayHaveItsOwnSoundAndVolume()
+    {
+        Bell bell;
+        const QString gong = bell.rig.dir.filePath("gong, soft.oga");
+        writeFile(gong, "any file will do");
+        // Written the way a person would, unquoted, comma and all.
+        QFile conf(bell.rig.dir.filePath("pomo.conf"));
+        QVERIFY(conf.open(QIODevice::Append));
+        conf.write("sound_break=" + gong.toUtf8() + "\nvolume=40\n");
+        conf.close();
+
+        bell.rig.backend->toggle();
+        bell.rig.pass(25 * 60000);
+        QTRY_COMPARE(readFile(bell.played), "--volume=0.40 " + bell.sound + "\n");
+        bell.rig.backend->toggle();
+        bell.rig.pass(5 * 60000);
+        QTRY_COMPARE(readFile(bell.played), "--volume=0.40 " + bell.sound + "\n--volume=0.40 " + gong + "\n");
+    }
+
+    void aWaitingPhaseIsAnsweredByAnyTouch()
+    {
+        Rig rig;
+        QStringList dismissed;
+        rig.backend->setDismisser([&](const QString &title) { dismissed << title; });
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QVERIFY(rig.backend->waiting());
+        QCOMPARE(rig.backend->waitingSince(), rig.now);
+        QVERIFY(dismissed.isEmpty());
+
+        // Starting the break takes the notification down with it.
+        rig.backend->toggle();
+        QVERIFY(!rig.backend->waiting());
+        QCOMPARE(dismissed, QStringList{"Time for a break"});
+
+        // A skip is not a phase running out: nothing waits.
+        rig.backend->skip();
+        QVERIFY(!rig.backend->waiting());
+    }
+
     void skippingOrRestartingNeverRings()
     {
         Bell bell;
@@ -1784,6 +1861,18 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_Q, Qt::ControlModifier);
         QTRY_COMPARE(quit.count(), 2);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theWindowSaysWhenAPhaseIsWaiting()
+    {
+        Window w;
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        w.alarm.setEnabled(false);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QTRY_COMPARE(w.status(), QString("Time's up. Press Space to start. · Alarm off"));
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTRY_COMPARE(w.status(), QString("Alarm off"));
     }
 
     void redoTakesBackAnUndoFromTheKeyboard()

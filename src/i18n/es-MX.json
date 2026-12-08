@@ -42,5 +42,6 @@
   "New cycle": "Nuevo ciclo",
   "Start the session count over": "Reiniciar el conteo de sesiones",
   "Close the window; a running timer keeps going": "Cerrar la ventana; un temporizador en marcha sigue",
-  "Pomo was updated. Press Ctrl+Q and open it again.": "Pomo se actualizó. Presiona Ctrl+Q y ábrelo de nuevo."
+  "Pomo was updated. Press Ctrl+Q and open it again.": "Pomo se actualizó. Presiona Ctrl+Q y ábrelo de nuevo.",
+  "Time's up. Press Space to start.": "Se acabó el tiempo. Presiona Espacio para empezar."
 }

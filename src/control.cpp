@@ -142,6 +142,8 @@ void Control::publish() {
         // Lets the widget say when it and Pomo are of different versions,
         // or when the Pomo that is open predates an upgrade.
         {"version", POMO_VERSION},
+        // Since when a phase that ran out has waited for its user, or 0.
+        {"waitingSince", double(m_backend->waitingSince())},
         {"outdated", m_outdated},
     };
     // What went wrong, a line each, as the window lists it.

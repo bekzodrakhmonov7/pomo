@@ -28,6 +28,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY stateChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY stateChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(bool waiting READ waiting NOTIFY stateChanged)
 
 public:
     enum Phase { Focus, ShortBreak, LongBreak };
@@ -59,6 +60,11 @@ public:
     bool canRedo() const { return !m_redo.isEmpty(); }
     QString error() const;
 
+    // A phase ran out and the next one hasn't been touched yet: Pomo is
+    // waiting for its user. Since when, as clock time, or 0.
+    bool waiting() const { return m_waitingSince > 0; }
+    qint64 waitingSince() const { return m_waitingSince; }
+
     // Clock time the phase ends while running, or 0 while paused.
     qint64 endsAt() const { return m_running ? m_endMs : 0; }
 
@@ -75,6 +81,10 @@ public:
     // so a session that runs past midnight still belongs to the evening.
     static QDate dayOf(qint64 ms);
     void setNotificationGate(Gate gate) { m_gate = std::move(gate); }
+    // Takes a notification down again once it has been answered.
+    using Dismisser = std::function<void(const QString &title)>;
+    void setDismisser(Dismisser dismisser) { m_dismisser = std::move(dismisser); }
+    ~Backend() override;
 
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void skip();
@@ -131,6 +141,10 @@ private:
     Clock m_awake;
     Notifier m_notifier;
     Gate m_gate;
+    Dismisser m_dismisser;
+    QString m_noted;           // The notification still on the screen.
+    qint64 m_waitingSince = 0;
+    bool m_advancing = false;
     QTimer m_ticker;
     QTimer m_newDay;
 
