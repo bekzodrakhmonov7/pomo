@@ -92,6 +92,7 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
     connect(&m_ticker, &QTimer::timeout, this, &Backend::tick);
 
     loadState();
+    noteIdle();
 
     // A Pomo left open overnight starts its day over when the day turns.
     m_newDay.setSingleShot(true);
@@ -313,6 +314,7 @@ void Backend::changed() {
         m_noted.clear();
     }
     m_savedAt = m_clock();
+    noteIdle();
     saveState();
     m_lastSecond = remaining();
     emit stateChanged();
@@ -473,7 +475,7 @@ void Backend::adjust(int minutes) {
     const qint64 delta = length - m_totalMs;
     if (delta == 0)
         return;
-    remember();
+    remember(false);
     m_lengths[m_phase] = int(length);
     m_totalMs = length;
     // At least one second remains, so the phase finishes through the normal
@@ -496,24 +498,45 @@ void Backend::saveLengths() {
     failed(m_lengthsUnsaved, settings.status() != QSettings::NoError);
 }
 
+// How long the timer has stood still, in all, since Pomo started.
+qint64 Backend::idle() const {
+    return m_idleMs + (m_idleSince < 0 ? 0 : m_clock() - m_idleSince);
+}
+
+void Backend::noteIdle() {
+    const qint64 now = m_clock();
+    if (!m_running && m_idleSince < 0) {
+        m_idleSince = now;
+    } else if (m_running && m_idleSince >= 0) {
+        m_idleMs += now - m_idleSince;
+        m_idleSince = -1;
+    }
+}
+
 Backend::Snapshot Backend::snapshot() const {
-    Snapshot s{m_phase, m_endMs, remainingMs(), m_totalMs, m_completed, m_running, {}};
+    Snapshot s{m_phase, m_endMs, remainingMs(), m_totalMs, m_completed, m_running, {}, idle(), true};
     std::copy(std::begin(m_lengths), std::end(m_lengths), s.lengths);
     return s;
 }
 
 void Backend::restore(const Snapshot &s) {
+    // A timer that was running kept counting only while it ran: time it has
+    // stood still since, paused or reset, wasn't worked.
+    const qint64 left = s.running ? std::max<qint64>(s.endMs + idle() - s.idleMs - m_clock(), 1000)
+                                  : s.remainingMs;
     m_phase = s.phase;
     m_totalMs = s.totalMs;
     m_completed = s.completed;
-    m_running = s.running;
+    // Taking back a new length leaves a paused timer paused.
+    if (s.stops)
+        m_running = s.running;
     const bool lengthsChanged = !std::equal(std::begin(m_lengths), std::end(m_lengths), s.lengths);
     std::copy(s.lengths, s.lengths + 3, m_lengths);
     if (m_running) {
-        m_endMs = s.endMs;
+        m_endMs = m_clock() + left;
         run();
     } else {
-        m_remainingMs = s.remainingMs;
+        m_remainingMs = left;
         m_ticker.stop();
     }
     if (lengthsChanged)
@@ -521,8 +544,10 @@ void Backend::restore(const Snapshot &s) {
     changed();
 }
 
-void Backend::remember() {
-    m_undo.append(snapshot());
+void Backend::remember(bool stops) {
+    Snapshot s = snapshot();
+    s.stops = stops;
+    m_undo.append(s);
     if (m_undo.size() > 100)
         m_undo.removeFirst();
     m_redo.clear();
@@ -531,13 +556,19 @@ void Backend::remember() {
 void Backend::undo() {
     if (ranOut() || m_undo.isEmpty())
         return;
-    m_redo.append(snapshot());
-    restore(m_undo.takeLast());
+    const Snapshot back = m_undo.takeLast();
+    Snapshot now = snapshot();
+    now.stops = back.stops;
+    m_redo.append(now);
+    restore(back);
 }
 
 void Backend::redo() {
     if (ranOut() || m_redo.isEmpty())
         return;
-    m_undo.append(snapshot());
-    restore(m_redo.takeLast());
+    const Snapshot forth = m_redo.takeLast();
+    Snapshot now = snapshot();
+    now.stops = forth.stops;
+    m_undo.append(now);
+    restore(forth);
 }

@@ -116,11 +116,17 @@ private:
         int completed;
         bool running;
         int lengths[3];
+        // How long the timer had stood still by then, and whether the change
+        // that followed stopped it (a reset or a skip, not a new length).
+        qint64 idleMs;
+        bool stops;
     };
 
     Snapshot snapshot() const;
     void restore(const Snapshot &s);
-    void remember();
+    void remember(bool stops = true);
+    qint64 idle() const;
+    void noteIdle();
     void advance(bool notifyUser = true);
     bool ranOut();
     bool startOverIfANewDayBegan();
@@ -165,4 +171,5 @@ private:
     // follow a language switch.
     bool m_notifyFailed = false, m_stateUnsaved = false, m_lengthsUnsaved = false;
     QVector<Snapshot> m_undo, m_redo;
+    qint64 m_idleMs = 0, m_idleSince = -1;
 };

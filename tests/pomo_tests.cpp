@@ -588,6 +588,34 @@ private slots:
         QCOMPARE(QSettings(rig.dir.filePath("pomo.conf"), QSettings::IniFormat).value("minutes/focus").toInt(), 25);
     }
 
+    void undoDoesNotCountTimeTheTimerStoodStill()
+    {
+        // A minute added, then a pause: taking the minute back leaves the
+        // timer paused where it was.
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(5 * 60000);
+        rig.backend->adjust(1);
+        rig.backend->toggle();
+        rig.pass(30 * 60000);
+        rig.backend->undo();
+        QVERIFY(!rig.backend->running());
+        QCOMPARE(rig.backend->total(), 25 * 60);
+        QCOMPARE(rig.backend->remaining(), 20 * 60);
+        rig.backend->redo();
+        QVERIFY(!rig.backend->running());
+        QCOMPARE(rig.backend->remaining(), 21 * 60);
+
+        // A reset taken back an hour later picks up where the timer stopped.
+        rig.backend->toggle();
+        rig.pass(60000);
+        rig.backend->reset();
+        rig.pass(60 * 60000);
+        rig.backend->undo();
+        QVERIFY(rig.backend->running());
+        QCOMPARE(rig.backend->remaining(), 20 * 60);
+    }
+
     void undoDoesNotTakeBackAFinishedSession()
     {
         Rig rig;
