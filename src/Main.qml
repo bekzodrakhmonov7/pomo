@@ -72,6 +72,10 @@ ApplicationWindow {
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.toggle() }
     Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.skip() }
     Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.reset() }
+    Shortcut {
+        sequence: "Shift+R"; context: Qt.ApplicationShortcut; autoRepeat: false
+        onActivated: { backend.newCycle(); win.announce(qsTr("New cycle")) }
+    }
     Shortcut { sequences: ["+", "=", "Up"]; context: Qt.ApplicationShortcut; onActivated: backend.adjust(1) }
     Shortcut { sequences: ["-", "Down"]; context: Qt.ApplicationShortcut; onActivated: backend.adjust(-1) }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; onActivated: backend.undo() }
@@ -296,7 +300,7 @@ ApplicationWindow {
                         rowSpacing: 8
 
                         Repeater {
-                            model: ["Space", "S", "R", "+ / ↑", "- / ↓", "Ctrl+Z", "Ctrl+Shift+Z", "M", "D", "?", "Q"]
+                            model: ["Space", "S", "R", "Shift+R", "+ / ↑", "- / ↓", "Ctrl+Z", "Ctrl+Shift+Z", "M", "D", "?", "Q"]
                             delegate: Item {
                                 required property var modelData
                                 required property int index
@@ -320,7 +324,7 @@ ApplicationWindow {
                             }
                         }
                         Repeater {
-                            model: [qsTr("Start or pause"), qsTr("Skip to the next phase"), qsTr("Restart this phase"),
+                            model: [qsTr("Start or pause"), qsTr("Skip to the next phase"), qsTr("Restart this phase"), qsTr("Start the session count over"),
                                     qsTr("One minute longer"), qsTr("One minute shorter"), qsTr("Undo"), qsTr("Redo"),
                                     qsTr("Mute or unmute the alarm"), qsTr("Silence or allow notifications in focus"),
                                     qsTr("Show or hide shortcuts"), qsTr("Quit")]

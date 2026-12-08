@@ -1,6 +1,7 @@
 {
   "Notifications silenced": "Notifications silenced",
   "Alarm off": "Alarm off",
+  "New cycle": "New cycle",
   "Alarm on": "Alarm on",
   "Focus silences notifications": "Focus silences notifications",
   "Focus leaves notifications on": "Focus leaves notifications on",
@@ -16,6 +17,7 @@
   "Start or pause": "Start or pause",
   "Skip to the next phase": "Skip to the next phase",
   "Restart this phase": "Restart this phase",
+  "Start the session count over": "Start the session count over",
   "One minute longer": "One minute longer",
   "One minute shorter": "One minute shorter",
   "Undo": "Undo",

@@ -65,12 +65,86 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
             m_lengths[i] = std::clamp(minutes, 1, 180) * 60000;
     }
 
+    // Focus sessions before the long break.
+    bool number = false;
+    const int sessions = settings.value("cycle/sessions").toString().trimmed().toInt(&number);
+    if (number)
+        m_cycleLength = std::clamp(sessions, 1, 12);
+
     m_totalMs = m_remainingMs = m_lengths[Focus];
 
     m_ticker.setInterval(200);
     connect(&m_ticker, &QTimer::timeout, this, &Backend::tick);
 
     loadState();
+
+    // A Pomo left open overnight starts its day over when the day turns.
+    m_newDay.setSingleShot(true);
+    connect(&m_newDay, &QTimer::timeout, this, [this] {
+        startOverIfANewDayBegan();
+        const QDateTime now = QDateTime::currentDateTime();
+        QDateTime turn(now.date(), QTime(4, 0, 5));
+        if (turn <= now)
+            turn = turn.addDays(1);
+        m_newDay.start(int(std::min<qint64>(now.msecsTo(turn), 24 * 3600000)));
+    });
+    m_newDay.start(0);
+}
+
+QString Backend::historyFile() const {
+    return QFileInfo(m_stateFile).absolutePath() + "/history.log";
+}
+
+QDate Backend::dayOf(qint64 ms) {
+    return QDateTime::fromMSecsSinceEpoch(ms).addSecs(-4 * 3600).date();
+}
+
+// Yesterday's sessions are not today's: the first look at the timer on a new
+// day finds a fresh cycle, unless a phase is running through the turn.
+bool Backend::startOverIfANewDayBegan() {
+    if (m_running || m_savedAt <= 0 || dayOf(m_savedAt) == dayOf(m_clock()))
+        return false;
+    m_undo.clear();
+    m_redo.clear();
+    m_completed = 0;
+    startPhase(Focus);
+    return true;
+}
+
+void Backend::record(qint64 endedMs, qint64 lengthMs) {
+    QDir().mkpath(QFileInfo(historyFile()).absolutePath());
+    QFile file(historyFile());
+    if (!file.open(QIODevice::Append))
+        return;
+    file.write(QDateTime::fromMSecsSinceEpoch(endedMs).toString(Qt::ISODate).toUtf8() + '\t'
+               + QByteArray::number(lengthMs / 60000) + '\n');
+}
+
+Backend::Stats Backend::stats(const QString &historyFile, qint64 now) {
+    Stats stats;
+    QFile file(historyFile);
+    if (!file.open(QIODevice::ReadOnly))
+        return stats;
+    const QDate today = dayOf(now);
+    while (!file.atEnd()) {
+        const QList<QByteArray> fields = file.readLine(256).trimmed().split('\t');
+        const QDateTime ended = QDateTime::fromString(QString::fromUtf8(fields.value(0)), Qt::ISODate);
+        if (!ended.isValid())
+            continue;
+        const int minutes = std::clamp(fields.value(1).toInt(), 0, 180);
+        const qint64 ago = dayOf(ended.toMSecsSinceEpoch()).daysTo(today);
+        ++stats.all;
+        stats.allMinutes += minutes;
+        if (ago >= 0 && ago < 7) {
+            ++stats.week;
+            stats.weekMinutes += minutes;
+        }
+        if (ago == 0) {
+            ++stats.today;
+            stats.todayMinutes += minutes;
+        }
+    }
+    return stats;
 }
 
 // Picks up where the last Pomo left off. A phase that ran out while Pomo was
@@ -88,6 +162,12 @@ void Backend::loadState() {
     if (phase < Focus || phase > LongBreak || totalMs < Shortest || totalMs > Longest)
         return;
 
+    // A file from before Pomo noted the time says when by its own date.
+    m_savedAt = qint64(state.value("savedAt").toDouble());
+    if (m_savedAt <= 0)
+        m_savedAt = QFileInfo(m_stateFile).lastModified().toMSecsSinceEpoch();
+    const bool newDay = dayOf(m_savedAt) != dayOf(m_clock());
+
     m_phase = Phase(phase);
     m_totalMs = totalMs;
     m_completed = std::max(0, state.value("completed").toInt());
@@ -100,9 +180,17 @@ void Backend::loadState() {
             m_endMs = m_clock() + m_totalMs;
         if (remainingMs() <= 0) {
             advance(false);
+            if (newDay) {
+                m_completed = 0;
+                startPhase(Focus);
+            }
             return;
         }
         run();
+    } else if (newDay) {
+        m_completed = 0;
+        m_phase = Focus;
+        m_totalMs = m_remainingMs = m_lengths[Focus];
     } else {
         m_remainingMs = std::clamp<qint64>(qint64(state.value("remainingMs").toDouble()), 0, m_totalMs);
         // A phase that hasn't begun is as long as pomo.conf says now, which
@@ -122,6 +210,7 @@ bool Backend::saveState() {
         {"remainingMs", double(remainingMs())},
         {"totalMs", double(m_totalMs)},
         {"completed", m_completed},
+        {"savedAt", double(m_savedAt)},
     };
     QSaveFile file(m_stateFile);
     const QByteArray json = QJsonDocument(state).toJson(QJsonDocument::Compact);
@@ -190,6 +279,7 @@ double Backend::progress() const {
 }
 
 void Backend::changed() {
+    m_savedAt = m_clock();
     saveState();
     m_lastSecond = remaining();
     emit stateChanged();
@@ -198,6 +288,10 @@ void Backend::changed() {
 
 void Backend::toggle() {
     if (ranOut())
+        return;
+    // Space on a timer left from yesterday brings up today's, to be started
+    // with the next press.
+    if (startOverIfANewDayBegan())
         return;
     // What was undone belonged to the timer as it stood before this.
     m_redo.clear();
@@ -256,7 +350,8 @@ void Backend::advance(bool notifyUser) {
     Phase next = Focus;
     if (finished == Focus) {
         ++m_completed;
-        next = m_completed % CycleLength == 0 ? LongBreak : ShortBreak;
+        record(m_endMs, m_totalMs);
+        next = m_completed % m_cycleLength == 0 ? LongBreak : ShortBreak;
     }
     // A phase that ended by itself is settled: undo doesn't reach behind it
     // to take a counted session back.
@@ -303,7 +398,7 @@ void Backend::skip() {
     remember();
     // Skipping focus doesn't count it as done.
     if (m_phase == Focus)
-        startPhase(m_completed % CycleLength == CycleLength - 1 ? LongBreak : ShortBreak);
+        startPhase(m_completed % m_cycleLength == m_cycleLength - 1 ? LongBreak : ShortBreak);
     else
         startPhase(Focus);
 }
@@ -313,6 +408,14 @@ void Backend::reset() {
         return;
     remember();
     startPhase(m_phase);
+}
+
+void Backend::newCycle() {
+    if (ranOut())
+        return;
+    remember();
+    m_completed = 0;
+    startPhase(Focus);
 }
 
 // Changes the length of the current kind of phase, keeping the time already

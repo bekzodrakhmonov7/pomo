@@ -38,5 +38,7 @@
   "Show or hide shortcuts": "Tastenkürzel ein- oder ausblenden",
   "Quit": "Beenden",
   "Couldn't save the timer: %1 can't be written.": "Timer nicht gespeichert: %1 kann nicht geschrieben werden.",
-  "Couldn't save the settings: %1 can't be written.": "Einstellungen nicht gespeichert: %1 kann nicht geschrieben werden."
+  "Couldn't save the settings: %1 can't be written.": "Einstellungen nicht gespeichert: %1 kann nicht geschrieben werden.",
+  "New cycle": "Neuer Zyklus",
+  "Start the session count over": "Einheiten von vorn zählen"
 }

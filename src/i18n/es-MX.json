@@ -38,5 +38,7 @@
   "Show or hide shortcuts": "Mostrar u ocultar atajos",
   "Quit": "Salir",
   "Couldn't save the timer: %1 can't be written.": "No se pudo guardar el temporizador: no se puede escribir en %1.",
-  "Couldn't save the settings: %1 can't be written.": "No se pudo guardar la configuración: no se puede escribir en %1."
+  "Couldn't save the settings: %1 can't be written.": "No se pudo guardar la configuración: no se puede escribir en %1.",
+  "New cycle": "Nuevo ciclo",
+  "Start the session count over": "Reiniciar el conteo de sesiones"
 }

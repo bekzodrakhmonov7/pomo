@@ -38,5 +38,7 @@
   "Show or hide shortcuts": "Vis eller skjul genveje",
   "Quit": "Afslut",
   "Couldn't save the timer: %1 can't be written.": "Kunne ikke gemme timeren: %1 kan ikke skrives.",
-  "Couldn't save the settings: %1 can't be written.": "Kunne ikke gemme indstillingerne: %1 kan ikke skrives."
+  "Couldn't save the settings: %1 can't be written.": "Kunne ikke gemme indstillingerne: %1 kan ikke skrives.",
+  "New cycle": "Ny cyklus",
+  "Start the session count over": "Start sessionstællingen forfra"
 }

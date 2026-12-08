@@ -38,5 +38,7 @@
   "Show or hide shortcuts": "Afficher ou masquer les raccourcis",
   "Quit": "Quitter",
   "Couldn't save the timer: %1 can't be written.": "Impossible d'enregistrer le minuteur : %1 n'est pas accessible en écriture.",
-  "Couldn't save the settings: %1 can't be written.": "Impossible d'enregistrer les réglages : %1 n'est pas accessible en écriture."
+  "Couldn't save the settings: %1 can't be written.": "Impossible d'enregistrer les réglages : %1 n'est pas accessible en écriture.",
+  "New cycle": "Nouveau cycle",
+  "Start the session count over": "Recommencer le compte des sessions"
 }

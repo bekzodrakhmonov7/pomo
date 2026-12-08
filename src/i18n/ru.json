@@ -38,5 +38,7 @@
   "Show or hide shortcuts": "Показать или скрыть сочетания клавиш",
   "Quit": "Выйти",
   "Couldn't save the timer: %1 can't be written.": "Не удалось сохранить таймер: нет записи в %1.",
-  "Couldn't save the settings: %1 can't be written.": "Не удалось сохранить настройки: нет записи в %1."
+  "Couldn't save the settings: %1 can't be written.": "Не удалось сохранить настройки: нет записи в %1.",
+  "New cycle": "Новый цикл",
+  "Start the session count over": "Начать счёт сессий заново"
 }

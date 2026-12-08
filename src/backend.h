@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDate>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -52,8 +53,8 @@ public:
     int total() const { return m_totalMs / 1000; }
     double progress() const;
     int completed() const { return m_completed; }
-    int cyclePosition() const { return m_completed % CycleLength + 1; }
-    int cycleLength() const { return CycleLength; }
+    int cyclePosition() const { return m_completed % m_cycleLength + 1; }
+    int cycleLength() const { return m_cycleLength; }
     bool canUndo() const { return !m_undo.isEmpty(); }
     bool canRedo() const { return !m_redo.isEmpty(); }
     QString error() const;
@@ -64,6 +65,15 @@ public:
     int lengthMinutes(Phase phase) const { return m_lengths[phase] / 60000; }
     QString settingsFile() const { return m_settingsFile; }
     QString stateFile() const { return m_stateFile; }
+    // One line for every focus session that ran to its end.
+    QString historyFile() const;
+
+    // Sessions finished today, in the last seven days, and ever.
+    struct Stats { int today = 0, week = 0, all = 0; int todayMinutes = 0, weekMinutes = 0, allMinutes = 0; };
+    static Stats stats(const QString &historyFile, qint64 now);
+    // The day a moment belongs to. A day turns over at four in the morning,
+    // so a session that runs past midnight still belongs to the evening.
+    static QDate dayOf(qint64 ms);
     void setNotificationGate(Gate gate) { m_gate = std::move(gate); }
 
     Q_INVOKABLE void toggle();
@@ -72,11 +82,11 @@ public:
     Q_INVOKABLE void adjust(int minutes);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
+    // Starts the count of sessions over, with a fresh focus phase.
+    Q_INVOKABLE void newCycle();
 
     // Checks the clock; the window's timer calls it a few times a second.
     void tick();
-
-    static constexpr int CycleLength = 4;
 
 signals:
     void stateChanged();
@@ -103,6 +113,8 @@ private:
     void remember();
     void advance(bool notifyUser = true);
     bool ranOut();
+    bool startOverIfANewDayBegan();
+    void record(qint64 endedMs, qint64 lengthMs);
     void run();
     void failed(bool &flag, bool now);
     void startPhase(Phase phase);
@@ -120,6 +132,7 @@ private:
     Notifier m_notifier;
     Gate m_gate;
     QTimer m_ticker;
+    QTimer m_newDay;
 
     Phase m_phase = Focus;
     bool m_running = false;
@@ -127,6 +140,8 @@ private:
     qint64 m_remainingMs = 0;  // Time left, while paused.
     qint64 m_totalMs = 0;
     int m_completed = 0;
+    int m_cycleLength = 4;
+    qint64 m_savedAt = 0;      // Clock time of the last change.
     int m_lengths[3] = {25 * 60000, 5 * 60000, 15 * 60000};
     int m_lastSecond = -1;
     // Both clocks at the last tick, to see one move without the other.

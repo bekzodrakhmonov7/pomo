@@ -30,7 +30,8 @@
 // A fake clock and notifier, so a 25-minute phase passes instantly.
 struct Rig {
     QTemporaryDir dir;
-    qint64 now = 1000000;
+    // Noon, so no test crosses into another day without meaning to.
+    qint64 now = QDateTime(QDate(2026, 3, 10), QTime(12, 0)).toMSecsSinceEpoch();
     // Time the computer was awake; it stays behind when the computer sleeps.
     qint64 awake = 0;
     QStringList notes;
@@ -439,6 +440,119 @@ private slots:
         QCOMPARE(reopened.remaining(), 5 * 60);
     }
 
+    void aNewDayStartsTheCountOver()
+    {
+        Rig rig;
+        for (int i = 0; i < 3; ++i) {
+            rig.backend->toggle();
+            rig.pass(25 * 60000);
+            rig.backend->skip();
+        }
+        QCOMPARE(rig.backend->cyclePosition(), 4);
+        rig.backend->toggle();
+        rig.pass(10 * 60000);
+        rig.backend->toggle();
+        rig.backend.reset();
+
+        // Later the same day everything is as it was left.
+        rig.now += 3 * 3600000;
+        {
+            Rig::Reopen same(rig);
+            QCOMPARE(same->completed(), 3);
+            QCOMPARE(same->remaining(), 15 * 60);
+        }
+        // The next day begins with session 1 of 4 and a whole focus phase.
+        rig.now += 24 * 3600000;
+        Rig::Reopen next(rig);
+        QCOMPARE(next->completed(), 0);
+        QCOMPARE(next->cyclePosition(), 1);
+        QCOMPARE(next->phase(), int(Backend::Focus));
+        QCOMPARE(next->remaining(), 25 * 60);
+        QVERIFY(!next->running());
+    }
+
+    void aPomoLeftOpenOvernightStartsOverAtTheFirstPress()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QCOMPARE(rig.backend->phase(), int(Backend::ShortBreak));
+        rig.now += 24 * 3600000;
+        rig.awake += 24 * 3600000;
+
+        rig.backend->toggle();
+        QCOMPARE(rig.backend->phase(), int(Backend::Focus));
+        QCOMPARE(rig.backend->completed(), 0);
+        QVERIFY(!rig.backend->running());
+        rig.backend->toggle();
+        QVERIFY(rig.backend->running());
+    }
+
+    void aNewCycleStartsTheCountOverAndCanBeUndone()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        rig.backend->newCycle();
+        QCOMPARE(rig.backend->completed(), 0);
+        QCOMPARE(rig.backend->phase(), int(Backend::Focus));
+        rig.backend->undo();
+        QCOMPARE(rig.backend->completed(), 1);
+        QCOMPARE(rig.backend->phase(), int(Backend::ShortBreak));
+    }
+
+    void theLongBreakComesAfterAsManySessionsAsPomoConfSays()
+    {
+        QTemporaryDir dir;
+        writeFile(dir.filePath("pomo.conf"), "[cycle]\nsessions=2\n");
+        qint64 now = 1000000;
+        Backend backend(dir.filePath("pomo.conf"), [&] { return now; }, [](auto &, auto &) { return true; });
+        QCOMPARE(backend.cycleLength(), 2);
+        backend.toggle();
+        now += 25 * 60000;
+        backend.tick();
+        QCOMPARE(backend.phase(), int(Backend::ShortBreak));
+        backend.skip();
+        QCOMPARE(backend.cyclePosition(), 2);
+        // Skipping the last focus of a cycle leads to the long break as well.
+        backend.skip();
+        QCOMPARE(backend.phase(), int(Backend::LongBreak));
+        backend.undo();
+        backend.toggle();
+        now += 25 * 60000;
+        backend.tick();
+        QCOMPARE(backend.phase(), int(Backend::LongBreak));
+    }
+
+    void everyFinishedSessionGoesInTheHistory()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        rig.backend->skip();
+        rig.backend->skip();  // A skipped focus is not a finished one.
+        rig.backend->skip();
+        rig.backend->adjust(5);
+        rig.backend->toggle();
+        rig.pass(30 * 60000);
+        QCOMPARE(readFile(rig.backend->historyFile()).count('\n'), 2);
+
+        Backend::Stats stats = Backend::stats(rig.backend->historyFile(), rig.now);
+        QCOMPARE(stats.today, 2);
+        QCOMPARE(stats.todayMinutes, 55);
+        QCOMPARE(stats.week, 2);
+        stats = Backend::stats(rig.backend->historyFile(), rig.now + 3 * 24 * 3600000LL);
+        QCOMPARE(stats.today, 0);
+        QCOMPARE(stats.week, 2);
+        stats = Backend::stats(rig.backend->historyFile(), rig.now + 30 * 24 * 3600000LL);
+        QCOMPARE(stats.week, 0);
+        QCOMPARE(stats.all, 2);
+        QCOMPARE(stats.allMinutes, 55);
+        // A file that isn't a history counts as none.
+        writeFile(rig.backend->historyFile(), "what\n\n2026-13-45T99:00:00\t25\n");
+        QCOMPARE(Backend::stats(rig.backend->historyFile(), rig.now).all, 0);
+    }
+
     void holdingMinusEndsThePhaseWithoutShrinkingTheNextOne()
     {
         Rig rig;
@@ -606,7 +720,8 @@ private slots:
         Rig rig;
         const QString path = rig.backend->stateFile();
         rig.backend.reset();
-        write(path, R"({"phase":0,"running":true,"totalMs":1500000,"remainingMs":600000,"completed":2})");
+        write(path, R"({"phase":0,"running":true,"totalMs":1500000,"remainingMs":600000,"completed":2,"savedAt":)"
+                        + QByteArray::number(rig.now) + "}");
         Rig::Reopen reopened(rig);
         QCOMPARE(reopened->phase(), int(Backend::Focus));
         QVERIFY(!reopened->running());
