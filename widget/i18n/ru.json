@@ -14,7 +14,7 @@
   "card.toggleHint": "Старт или пауза (Space)",
   "card.skipHint": "Перейти к следующей фазе (S)",
   "card.resetHint": "Начать фазу заново (R)",
-  "card.quiet": "Отключать уведомления в фокусе",
+  "card.quiet": "Отключать уведомления во время фокуса",
   "card.alarm": "Подавать сигнал в конце фазы",
   "card.open": "Открыть Pomo",
   "card.openHint": "Показать окно Pomo (O)"
