@@ -11,22 +11,37 @@
 #include <QJsonObject>
 #include <QLocalSocket>
 #include <QSaveFile>
+#include <QDateTime>
+#include <QFileInfo>
 #include <QStandardPaths>
+#include <QTimer>
+#include <unistd.h>
 
 QString Control::defaultDirectory() {
     QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    // Without a runtime directory of the user's own, one in the shared
+    // temporary folder is at least named for the user.
     if (runtime.isEmpty())
-        runtime = QDir::tempPath();
+        return QDir::tempPath() + "/pomo-" + QString::number(::getuid());
     return runtime + "/pomo";
 }
 
 Control::Control(Backend *backend, const QString &directory, QObject *parent)
-    : QObject(parent), m_backend(backend), m_directory(directory.isEmpty() ? defaultDirectory() : directory) {
+    : QObject(parent), m_backend(backend), m_directory(directory.isEmpty() ? defaultDirectory() : directory),
+      m_lock(m_directory + "/lock") {
     QDir().mkpath(m_directory);
     QFile::setPermissions(m_directory, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
 
-    // A socket left behind by a crash would block listening; a live Pomo
-    // answers send() first in main, so whatever is there now is stale.
+    // Two Pomos started in the same moment both find nobody to hand over
+    // to; the lock lets one of them in. A lock a crash left behind names a
+    // process that is gone, and is taken over.
+    m_lock.setStaleLockTime(0);
+    m_owner = m_lock.tryLock(0);
+    if (!m_owner)
+        return;
+
+    // A socket left behind by a crash would block listening; the lock is
+    // ours, so whatever is there now is stale.
     const QString socket = m_directory + "/control";
     QLocalServer::removeServer(socket);
     m_server.setSocketOptions(QLocalServer::UserAccessOption);
@@ -52,6 +67,8 @@ Control::Control(Backend *backend, const QString &directory, QObject *parent)
 void Control::attach(Alarm *alarm, Quiet *quiet) {
     m_alarm = alarm;
     m_quiet = quiet;
+    if (!m_owner)
+        return;
     if (alarm)
         connect(alarm, &Alarm::changed, this, &Control::publish);
     if (quiet)
@@ -60,6 +77,9 @@ void Control::attach(Alarm *alarm, Quiet *quiet) {
 }
 
 Control::~Control() {
+    // Another Pomo's files are not this one's to remove.
+    if (!m_owner)
+        return;
     // No file means no Pomo, so the bar widget hides itself.
     QFile::remove(statePath());
     m_server.close();
@@ -67,11 +87,28 @@ Control::~Control() {
 
 bool Control::handle(const QString &command) {
     if (command == "toggle") m_backend->toggle();
+    // Start and pause say where the timer should end up, so one sent twice,
+    // or pressed on a notification that is no longer news, lands once.
+    else if (command == "start") {
+        // A first press on a timer left from yesterday brings up today's.
+        for (int press = 0; press < 2 && !m_backend->running(); ++press)
+            m_backend->toggle();
+    } else if (command == "pause") {
+        if (m_backend->running())
+            m_backend->toggle();
+    }
+    else if (command == "undo") m_backend->undo();
+    else if (command == "redo") m_backend->redo();
+    else if (command == "new") m_backend->newCycle();
+    // Once the answer is on its way.
+    else if (command == "quit") QTimer::singleShot(0, this, &Control::quitRequested);
     else if (command == "skip") m_backend->skip();
     else if (command == "reset") m_backend->reset();
     else if (command == "longer") m_backend->adjust(1);
     else if (command == "shorter") m_backend->adjust(-1);
     else if (command == "show") emit showRequested();
+    // Asks only whether a Pomo is there.
+    else if (command == "ping") {}
     // On or off rather than a toggle, so a command sent twice lands once.
     else if (m_alarm && (command == "alarm on" || command == "alarm off")) m_alarm->setEnabled(command.endsWith("on"));
     else if (m_quiet && (command == "quiet on" || command == "quiet off")) m_quiet->setEnabled(command.endsWith("on"));
@@ -80,6 +117,14 @@ bool Control::handle(const QString &command) {
 }
 
 void Control::publish() {
+    if (!m_owner)
+        return;
+    // An upgrade replaces the program on disk while this one keeps running.
+    const bool outdated = QFileInfo("/proc/self/exe").symLinkTarget().endsWith(" (deleted)");
+    if (outdated != m_outdated) {
+        m_outdated = outdated;
+        emit outdatedChanged();
+    }
     static const char *phases[] = {"focus", "short_break", "long_break"};
     QJsonObject state{
         {"phase", phases[m_backend->phase()]},
@@ -94,6 +139,10 @@ void Control::publish() {
         {"cycleLength", m_backend->cycleLength()},
         // Lets the widget tell a live Pomo from a file a crash left behind.
         {"pid", double(QCoreApplication::applicationPid())},
+        // Lets the widget say when it and Pomo are of different versions,
+        // or when the Pomo that is open predates an upgrade.
+        {"version", POMO_VERSION},
+        {"outdated", m_outdated},
     };
     // What went wrong, a line each, as the window lists it.
     QStringList trouble{m_backend->error()};
@@ -122,7 +171,25 @@ Control::Answer Control::ask(const QString &command, const QString &directory) {
         return Nobody;
     socket.write(command.toUtf8() + "\n");
     socket.flush();
-    if (!socket.waitForReadyRead(1000))
-        return Nobody;
+    if (!socket.waitForReadyRead(2000))
+        return Late;
     return socket.readLine().trimmed() == "ok" ? Done : Unknown;
+}
+
+QJsonObject Control::liveState(const QString &directory) {
+    QFile file((directory.isEmpty() ? defaultDirectory() : directory) + "/state.json");
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QJsonObject state = QJsonDocument::fromJson(file.read(65536)).object();
+    // A Pomo that was killed leaves its file behind.
+    const qint64 pid = qint64(state.value("pid").toDouble());
+    QFile name(QString("/proc/%1/comm").arg(pid));
+    if (pid <= 0 || !name.open(QIODevice::ReadOnly) || name.readAll().trimmed() != "pomo")
+        return {};
+    // The file is written when the timer changes, not every second.
+    if (state.value("running").toBool()) {
+        const qint64 left = qint64(state.value("endsAt").toDouble()) - QDateTime::currentMSecsSinceEpoch();
+        state["remaining"] = int(std::clamp<qint64>((left + 999) / 1000, 0, 86400));
+    }
+    return state;
 }

@@ -1,4 +1,5 @@
 {
+  "Pomo was updated. Press Ctrl+Q and open it again.": "Pomo was updated. Press Ctrl+Q and open it again.",
   "Notifications silenced": "Notifications silenced",
   "Alarm off": "Alarm off",
   "New cycle": "New cycle",
@@ -25,6 +26,7 @@
   "Mute or unmute the alarm": "Mute or unmute the alarm",
   "Silence or allow notifications in focus": "Silence or allow notifications in focus",
   "Show or hide shortcuts": "Show or hide shortcuts",
+  "Close the window; a running timer keeps going": "Close the window; a running timer keeps going",
   "Quit": "Quit",
   "Couldn't ring the alarm: %1 is missing.": "Couldn't ring the alarm: %1 is missing.",
   "Couldn't ring the alarm: %1 couldn't play the sound.": "Couldn't ring the alarm: %1 couldn't play the sound.",

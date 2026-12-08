@@ -40,5 +40,7 @@
   "Couldn't save the timer: %1 can't be written.": "Kunne ikke gemme timeren: %1 kan ikke skrives.",
   "Couldn't save the settings: %1 can't be written.": "Kunne ikke gemme indstillingerne: %1 kan ikke skrives.",
   "New cycle": "Ny cyklus",
-  "Start the session count over": "Start sessionstællingen forfra"
+  "Start the session count over": "Start sessionstællingen forfra",
+  "Close the window; a running timer keeps going": "Luk vinduet; en kørende timer fortsætter",
+  "Pomo was updated. Press Ctrl+Q and open it again.": "Pomo blev opdateret. Tryk Ctrl+Q, og åbn det igen."
 }

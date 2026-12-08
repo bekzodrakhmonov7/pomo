@@ -40,5 +40,7 @@
   "Couldn't save the timer: %1 can't be written.": "Не удалось сохранить таймер: нет записи в %1.",
   "Couldn't save the settings: %1 can't be written.": "Не удалось сохранить настройки: нет записи в %1.",
   "New cycle": "Новый цикл",
-  "Start the session count over": "Начать счёт сессий заново"
+  "Start the session count over": "Начать счёт сессий заново",
+  "Close the window; a running timer keeps going": "Закрыть окно; идущий таймер продолжит работу",
+  "Pomo was updated. Press Ctrl+Q and open it again.": "Pomo обновлён. Нажмите Ctrl+Q и откройте его снова."
 }

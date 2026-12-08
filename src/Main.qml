@@ -27,6 +27,7 @@ ApplicationWindow {
     property string flash: ""
     readonly property var notes: {
         const notes = []
+        if (control.outdated) notes.push(qsTr("Pomo was updated. Press Ctrl+Q and open it again."))
         if (quiet.holding) notes.push(qsTr("Notifications silenced"))
         if (!alarm.enabled) notes.push(qsTr("Alarm off"))
         return notes
@@ -68,7 +69,10 @@ ApplicationWindow {
     // the timer or hop through phases, so only + and - repeat.
     Shortcut { sequences: ["?", "F1"]; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: win.helpVisible = false }
+    // Q closes the window, which leaves a running timer going in the
+    // background; Ctrl+Q quits Pomo whatever the timer is doing.
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: Qt.quit() }
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.toggle() }
     Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.skip() }
     Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.reset() }
@@ -300,7 +304,7 @@ ApplicationWindow {
                         rowSpacing: 8
 
                         Repeater {
-                            model: ["Space", "S", "R", "Shift+R", "+ / ↑", "- / ↓", "Ctrl+Z", "Ctrl+Shift+Z", "M", "D", "?", "Q"]
+                            model: ["Space", "S", "R", "Shift+R", "+ / ↑", "- / ↓", "Ctrl+Z", "Ctrl+Shift+Z", "M", "D", "?", "Q", "Ctrl+Q"]
                             delegate: Item {
                                 required property var modelData
                                 required property int index
@@ -327,7 +331,8 @@ ApplicationWindow {
                             model: [qsTr("Start or pause"), qsTr("Skip to the next phase"), qsTr("Restart this phase"), qsTr("Start the session count over"),
                                     qsTr("One minute longer"), qsTr("One minute shorter"), qsTr("Undo"), qsTr("Redo"),
                                     qsTr("Mute or unmute the alarm"), qsTr("Silence or allow notifications in focus"),
-                                    qsTr("Show or hide shortcuts"), qsTr("Quit")]
+                                    qsTr("Show or hide shortcuts"), qsTr("Close the window; a running timer keeps going"),
+                                    qsTr("Quit")]
                             delegate: Label {
                                 required property var modelData
                                 required property int index

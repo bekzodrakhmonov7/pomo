@@ -140,6 +140,7 @@ struct Window {
     Theme theme{rig.dir.path()};
     Alarm alarm{rig.backend.get(), "true"};
     Quiet quiet{rig.backend.get(), "true"};
+    Control control{rig.backend.get(), rig.dir.filePath("run")};
     QStringList warnings;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
@@ -153,6 +154,7 @@ struct Window {
         engine.rootContext()->setContextProperty("backend", rig.backend.get());
         engine.rootContext()->setContextProperty("alarm", &alarm);
         engine.rootContext()->setContextProperty("quiet", &quiet);
+        engine.rootContext()->setContextProperty("control", &control);
         engine.load(QUrl("qrc:/Main.qml"));
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     }
@@ -1149,6 +1151,75 @@ private slots:
         QCOMPARE(Control::ask("toggle", runtime.path() + "/nowhere"), Control::Nobody);
     }
 
+    void startAndPauseLandOnceHoweverOftenTheyAreSent()
+    {
+        Rig rig;
+        QTemporaryDir runtime;
+        Control control(rig.backend.get(), runtime.path());
+        QVERIFY(control.handle("start"));
+        QVERIFY(control.handle("start"));
+        QVERIFY(rig.backend->running());
+        QVERIFY(control.handle("pause"));
+        QVERIFY(control.handle("pause"));
+        QVERIFY(!rig.backend->running());
+
+        QVERIFY(control.handle("skip"));
+        QVERIFY(control.handle("undo"));
+        QCOMPARE(rig.backend->phase(), int(Backend::Focus));
+        QVERIFY(control.handle("redo"));
+        QCOMPARE(rig.backend->phase(), int(Backend::ShortBreak));
+
+        rig.backend->skip();
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QVERIFY(control.handle("new"));
+        QCOMPARE(rig.backend->completed(), 0);
+        QVERIFY(control.handle("ping"));
+
+        // Yesterday's timer: start brings up today's and starts that.
+        rig.now += 24 * 3600000;
+        rig.awake += 24 * 3600000;
+        QVERIFY(control.handle("start"));
+        QVERIFY(rig.backend->running());
+        QCOMPARE(rig.backend->phase(), int(Backend::Focus));
+
+        QSignalSpy quit(&control, &Control::quitRequested);
+        QVERIFY(control.handle("quit"));
+        QTRY_COMPARE(quit.count(), 1);
+    }
+
+    void aSecondPomoLeavesTheFirstOnesFilesAlone()
+    {
+        Rig rig, other;
+        QTemporaryDir runtime;
+        Control first(rig.backend.get(), runtime.path());
+        QVERIFY(first.owner());
+        {
+            // Started in the same moment, before the first could be asked.
+            Control second(other.backend.get(), runtime.path());
+            QVERIFY(!second.owner());
+            QVERIFY(!second.listening());
+            other.backend->toggle();
+            QVERIFY(!readFile(first.statePath()).contains("\"running\":true"));
+        }
+        // The second is gone; the first still has its socket and its state.
+        QVERIFY(QFile::exists(first.statePath()));
+        QFuture<bool> sent = QtConcurrent::run([&] { return Control::send("toggle", runtime.path()); });
+        QTRY_VERIFY(sent.isFinished());
+        QVERIFY(sent.result());
+        QVERIFY(rig.backend->running());
+    }
+
+    void controlPublishesItsVersion()
+    {
+        Rig rig;
+        QTemporaryDir runtime;
+        Control control(rig.backend.get(), runtime.path());
+        const QJsonObject state = QJsonDocument::fromJson(readFile(control.statePath()).toUtf8()).object();
+        QCOMPARE(state.value("version").toString(), QString(POMO_VERSION));
+        QCOMPARE(state.value("outdated").toBool(true), false);
+    }
+
     void controlTakesTheCardsCommands()
     {
         Rig rig;
@@ -1689,6 +1760,29 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_Escape);
         QVERIFY(!w.window->property("helpVisible").toBool());
 
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void closingTheWindowKeepsARunningTimerGoing()
+    {
+        Window w;
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QSignalSpy quit(&w.engine, &QQmlEngine::quit);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_Q);
+        QTRY_VERIFY(!w.window->isVisible());
+        QCOMPARE(quit.count(), 0);
+        QVERIFY(w.rig.backend->running());
+
+        // Paused, closing the window is quitting; Ctrl+Q quits either way.
+        w.window->show();
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_Q);
+        QTRY_COMPARE(quit.count(), 1);
+        w.window->show();
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_Q, Qt::ControlModifier);
+        QTRY_COMPARE(quit.count(), 2);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

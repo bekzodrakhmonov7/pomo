@@ -1,0 +1,111 @@
+#!/bin/bash
+# Drives the built pomo from end to end, the way a user's shell and keys do:
+# its commands, a Pomo in the background, the hand-over between two launches,
+# and quitting. Everything happens in a throwaway home, with stand-ins for
+# the programs that would touch the desktop, so nothing reaches the real one.
+#
+# Usage: tests/smoke.sh <path to pomo>
+
+set -u
+ulimit -c 0
+
+P="$(realpath "$1")"
+box="$(mktemp -d "${TMPDIR:-/tmp}/pomo-smoke.XXXXXX")"
+trap 'kill $(jobs -p) 2>/dev/null; "$P" quit 2>/dev/null; rm -rf "$box"' EXIT
+
+export HOME="$box/home" XDG_CONFIG_HOME="$box/home/.config" XDG_STATE_HOME="$box/home/.local/state"
+export XDG_RUNTIME_DIR="$box/run" QT_QPA_PLATFORM=offscreen
+unset WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE DBUS_SESSION_BUS_ADDRESS
+mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$box/bin"
+chmod 700 "$XDG_RUNTIME_DIR"
+
+log="$box/stubs.log"
+: > "$log"
+for name in notify-send omarchy-notification-send omarchy-osd omarchy-hook pw-play paplay omarchy hyprctl \
+            omarchy-launch-or-focus uwsm-app; do
+  printf '#!/bin/bash\necho "%s $*" >> "%s"\n' "$name" "$log" > "$box/bin/$name"
+done
+# Do Not Disturb, kept in a file.
+cat > "$box/bin/omarchy-shell" <<STUB
+#!/bin/bash
+echo "omarchy-shell \$*" >> "$log"
+[[ \$1 == -q ]] && shift
+case "\$2" in
+  isDnd) cat "$box/dnd" 2>/dev/null || echo off ;;
+  setDnd) echo "\$3" > "$box/dnd"; echo "\$3" ;;
+esac
+STUB
+chmod +x "$box/bin/"*
+export PATH="$box/bin:/usr/bin:/bin"
+
+fail=0
+ok() {
+  if eval "$2"; then echo "ok   - $1"; else echo "FAIL - $1"; fail=1; fi
+}
+state="$XDG_RUNTIME_DIR/pomo/state.json"
+until_true() {
+  for _ in $(seq 100); do eval "$1" && return 0; sleep 0.1; done
+  return 1
+}
+alive() { kill -0 "$1" 2>/dev/null; }
+
+ok "--help lists the commands"            '"$P" --help | grep -q "widget install"'
+ok "--version prints a version"           '"$P" --version | grep -Eq "^pomo [0-9]+\.[0-9]+\.[0-9]+$"'
+ok "an unknown command exits 1"           '! "$P" bogus 2>/dev/null'
+ok "alarm without on or off exits 1"      '! "$P" alarm 2>/dev/null'
+"$P" status 2>/dev/null; rc=$?
+ok "status with no Pomo exits 3"          '[ $rc -eq 3 ]'
+"$P" pause 2>/dev/null; rc=$?
+ok "pause with no Pomo exits 3"           '[ $rc -eq 3 ]'
+ok "quit with no Pomo is no error"        '"$P" quit'
+ok "stats count nothing yet"              '"$P" stats | grep -q "Today: *0 sessions"'
+
+plugin="$XDG_CONFIG_HOME/omarchy/plugins/pomo.timer"
+mkdir -p "$HOME/.config"
+ok "widget install copies the widget"     '"$P" widget install >/dev/null && [ -s "$HOME/.config/omarchy/plugins/pomo.timer/BarWidget.qml" ]'
+ok "widget install puts it on the bar"    'grep -q "omarchy plugin enable pomo.timer --section centerBegin" "$log"'
+: > "$log"; touch "$HOME/.config/omarchy/plugins/pomo.timer/Stale.qml"
+ok "installing again leaves its place"    '"$P" widget install >/dev/null && ! grep -q "plugin enable" "$log"'
+ok "installing again clears old files"    '[ ! -e "$HOME/.config/omarchy/plugins/pomo.timer/Stale.qml" ]'
+ok "widget remove takes it away"          '"$P" widget remove >/dev/null && [ ! -e "$HOME/.config/omarchy/plugins/pomo.timer" ] && grep -q "plugin disable pomo.timer" "$log"'
+
+# A key bound to `pomo toggle`, pressed with Pomo closed.
+ok "toggle with no Pomo starts one"       '"$P" toggle && until_true "grep -qs \"\\\"running\\\":true\" \"$state\""'
+pid="$(sed -n 's/.*"pid":\([0-9]*\).*/\1/p' "$state")"
+ok "a second launch hands over"           'timeout 10 "$P"'
+ok "status says focus runs"               '"$P" status | grep -q "^focus running 2[45]:[0-9][0-9] session 1/4$"'
+ok "status --json counts the time left"   '"$P" status --json | grep -q "\"remaining\":1[45][0-9][0-9]"'
+ok "focus turned Do Not Disturb on"       'until_true "grep -q \"setDnd on\" \"$log\""'
+ok "start leaves a running timer running" '"$P" start && "$P" status >/dev/null'
+"$P" pause; "$P" pause; "$P" status >/dev/null; rc=$?
+ok "pause pauses, once"                   '[ $rc -eq 1 ]'
+ok "the other commands answer"            '"$P" reset && "$P" skip && "$P" undo && "$P" redo && "$P" longer && "$P" shorter && "$P" new && "$P" alarm off && "$P" quiet off && "$P" quiet on'
+"$P" start
+ok "quit ends a Pomo with a phase running" '"$P" quit && until_true "! alive $pid"'
+ok "quitting lifts Do Not Disturb"        '[ "$(cat "$box/dnd")" = off ]'
+ok "quitting removes state.json"          '[ ! -e "$state" ]'
+ok "the running timer was saved"          'grep -q "\"running\":true" "$XDG_STATE_HOME/pomo/timer.json"'
+
+# A login after a phase was cut short.
+ok "resume brings a running timer back"   '"$P" resume & until_true "grep -qs \"\\\"running\\\":true\" \"$state\""'
+"$P" pause; "$P" quit; until_true "[ ! -e \"$state\" ]"
+"$P" resume
+sleep 0.5
+ok "resume leaves a paused timer closed"  '[ ! -e "$state" ]'
+
+# Two launches in the same moment.
+"$P" & one=$!
+"$P" & two=$!
+until_true "[ -e \"$state\" ]"; sleep 1.5
+count=0; alive $one && count=$((count + 1)); alive $two && count=$((count + 1))
+ok "two launches at once leave one Pomo"  '[ $count -eq 1 ]'
+ok "and its commands still land"          '"$P" start && "$P" status >/dev/null'
+kill -TERM $one $two 2>/dev/null; wait $one $two 2>/dev/null
+ok "SIGTERM removes state.json"           '[ ! -e "$state" ]'
+
+look="$box/look"; mkdir -p "$look"
+OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="Space ?" \
+  OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 timeout 30 "$P"
+ok "a look saves a screenshot"            '[ -s "$look/o.png" ]'
+
+exit $fail

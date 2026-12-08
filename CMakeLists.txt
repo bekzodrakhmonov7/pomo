@@ -33,6 +33,8 @@ add_executable(pomo_tests tests/pomo_tests.cpp src/resources.qrc)
 target_link_libraries(pomo_tests PRIVATE pomo_core Qt6::Concurrent Qt6::Test)
 add_test(NAME pomo_tests COMMAND pomo_tests)
 set_tests_properties(pomo_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+# The built program itself, from its commands to quitting, in a throwaway home.
+add_test(NAME smoke COMMAND ${CMAKE_SOURCE_DIR}/tests/smoke.sh $<TARGET_FILE:pomo>)
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.

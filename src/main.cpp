@@ -8,6 +8,9 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QIcon>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QDateTime>
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -67,12 +70,81 @@ static int runCommand(const QString &command) {
     case Control::Unknown:
         // Pomo was upgraded while it was open: the window still runs the old one.
         QTextStream(stderr) << "pomo: the Pomo that is open is older than '" << command
-                            << "'. Close it and open it again.\n";
+                            << "'. Quit it (pomo quit) and open it again.\n";
         return 1;
+    case Control::Late:
+        QTextStream(stderr) << "pomo: Pomo didn't answer in time; '" << command << "' may still land\n";
+        return 2;
     default:
         QTextStream(stderr) << "pomo: Pomo isn't running\n";
+        return 3;
+    }
+}
+
+// The program to start another Pomo from: the installed one when there is
+// one, since this file may have been replaced since it was started.
+static QString self(const char *argv0) {
+    const QString installed = QStandardPaths::findExecutable("pomo");
+    const QString running = QFileInfo("/proc/self/exe").symLinkTarget();
+    if (QFileInfo::exists(running))
+        return running;
+    return installed.isEmpty() ? QString::fromLocal8Bit(argv0) : installed;
+}
+
+// Starts a Pomo with no window and has it take the command, so a key bound
+// to `pomo toggle` works whether or not Pomo is open.
+static int startHidden(const char *argv0, const QString &command) {
+    if (!QProcess::startDetached(self(argv0), {"--hidden", command})) {
+        QTextStream(stderr) << "pomo: couldn't start Pomo\n";
         return 1;
     }
+    return 0;
+}
+
+static QString clockText(int seconds) {
+    return QString("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QChar('0'));
+}
+
+// What the timer is doing, for scripts and status lines. Exits 0 while it
+// runs, 1 while it waits, and 3 when Pomo isn't open.
+static int printStatus(bool json) {
+    const QJsonObject state = Control::liveState();
+    QTextStream out(stdout);
+    if (state.isEmpty()) {
+        if (json)
+            out << "{}\n";
+        else
+            QTextStream(stderr) << "pomo: Pomo isn't running\n";
+        return 3;
+    }
+    const bool running = state.value("running").toBool();
+    if (json) {
+        out << QJsonDocument(state).toJson(QJsonDocument::Compact) << "\n";
+    } else {
+        out << state.value("phase").toString() << (running ? " running " : " paused ")
+            << clockText(state.value("remaining").toInt()) << " session "
+            << state.value("cyclePosition").toInt() << "/" << state.value("cycleLength").toInt() << "\n";
+    }
+    return running ? 0 : 1;
+}
+
+static int printStats() {
+    // The history sits beside the saved timer; no Pomo needs to be open.
+    Backend::Stats stats;
+    {
+        QString base = qEnvironmentVariable("XDG_STATE_HOME");
+        if (base.isEmpty())
+            base = QDir::homePath() + "/.local/state";
+        stats = Backend::stats(base + "/pomo/history.log", QDateTime::currentMSecsSinceEpoch());
+    }
+    auto line = [](const char *label, int sessions, int minutes) {
+        QTextStream(stdout) << label << sessions << (sessions == 1 ? " session, " : " sessions, ")
+                            << minutes / 60 << " h " << minutes % 60 << " min of focus\n";
+    };
+    line("Today:       ", stats.today, stats.todayMinutes);
+    line("Last 7 days: ", stats.week, stats.weekMinutes);
+    line("All time:    ", stats.all, stats.allMinutes);
+    return 0;
 }
 
 // Copies the bar widget compiled into this binary into the user's Omarchy
@@ -81,10 +153,13 @@ static int runCommand(const QString &command) {
 static int installWidget() {
     const QString target = QDir::homePath() + "/.config/omarchy/plugins/pomo.timer";
     const bool updating = QFileInfo::exists(target + "/BarWidget.qml");
+    // Files an older widget had and this one doesn't are not left behind.
+    QStringList shipped;
     QDirIterator it(":/widget", QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString source = it.next();
         const QString destination = target + source.mid(QString(":/widget").size());
+        shipped << destination;
         QDir().mkpath(QFileInfo(destination).absolutePath());
         QFile in(source);
         QSaveFile out(destination);
@@ -94,11 +169,22 @@ static int installWidget() {
             return 1;
         }
     }
+    QDirIterator old(target, QDir::Files, QDirIterator::Subdirectories);
+    while (old.hasNext()) {
+        const QString file = old.next();
+        if (!shipped.contains(file))
+            QFile::remove(file);
+    }
     QTextStream(stdout) << "Installed the bar widget in " << target << "\n";
 
     if (QStandardPaths::findExecutable("omarchy").isEmpty()) {
         QTextStream(stderr) << "pomo: omarchy isn't installed, so the widget wasn't added to the bar\n";
         return 1;
+    }
+    // Already on the bar, it stays where the user put it.
+    if (updating) {
+        QTextStream(stdout) << "Run `omarchy restart shell` to load the updated widget\n";
+        return 0;
     }
     // The shell rescans in the background, so the widget may take a moment to
     // become known; try enabling it for a few seconds before giving up.
@@ -109,10 +195,6 @@ static int installWidget() {
         enable.waitForFinished(10000);
         if (enable.exitStatus() == QProcess::NormalExit && enable.exitCode() == 0) {
             QTextStream(stdout) << "Added Pomo to the bar\n";
-            // The shell's hot reload keeps the widget it compiled first, so an
-            // updated widget only shows up after a restart.
-            if (updating)
-                QTextStream(stdout) << "Run `omarchy restart shell` to load the updated widget\n";
             return 0;
         }
         if (attempt == 9) {
@@ -124,37 +206,99 @@ static int installWidget() {
     return 1;
 }
 
+// Takes the widget off the bar and removes its files. Uninstalling the
+// package leaves both behind, since they live in the user's own folder.
+static int removeWidget() {
+    const QString target = QDir::homePath() + "/.config/omarchy/plugins/pomo.timer";
+    if (!QStandardPaths::findExecutable("omarchy").isEmpty())
+        QProcess::execute("omarchy", {"plugin", "disable", "pomo.timer"});
+    if (QFileInfo::exists(target) && !QDir(target).removeRecursively()) {
+        QTextStream(stderr) << "pomo: couldn't remove " << target << "\n";
+        return 1;
+    }
+    QTextStream(stdout) << "Removed the bar widget\n";
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
-    const QString command = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
+    QString command = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
+    const QString second = argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString();
 
     // These drive the Pomo that is open and need no display.
-    if (command == "toggle" || command == "skip" || command == "reset" || command == "longer" || command == "shorter")
+    static const QStringList commands{"toggle", "start", "pause", "skip", "reset", "longer", "shorter",
+                                      "undo", "redo", "new", "quit"};
+    if (commands.contains(command)) {
+        // Starting the timer opens Pomo when it isn't, out of sight.
+        if ((command == "toggle" || command == "start") && Control::ask("ping") == Control::Nobody)
+            return startHidden(argv[0], command);
+        if (command == "quit" && Control::ask("ping") == Control::Nobody)
+            return 0;
         return runCommand(command);
+    }
     if (command == "alarm" || command == "quiet") {
-        const QString value = argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString();
-        if (value == "on" || value == "off")
-            return runCommand(command + " " + value);
+        if (second == "on" || second == "off")
+            return runCommand(command + " " + second);
         QTextStream(stderr) << "Usage: pomo " << command << " on|off\n";
         return 1;
     }
+    if (command == "status")
+        return printStatus(second == "--json");
+    if (command == "stats")
+        return printStats();
+    if (command == "--version" || command == "-v" || command == "version") {
+        QTextStream(stdout) << "pomo " << POMO_VERSION << "\n";
+        return 0;
+    }
     if (command == "widget") {
-        if (argc > 2 && QString(argv[2]) == "install")
+        if (second == "install")
             return installWidget();
-        QTextStream(stderr) << "Usage: pomo widget install\n";
+        if (second == "remove")
+            return removeWidget();
+        QTextStream(stderr) << "Usage: pomo widget install|remove\n";
         return 1;
     }
     if (command == "--help" || command == "-h" || command == "help") {
         QTextStream(stdout) << "Usage: pomo [command]\n"
                                "  open            Open the timer window (the default)\n"
-                               "  toggle          Start or pause the running timer\n"
+                               "  toggle          Start or pause the timer, opening Pomo out of sight if it isn't open\n"
+                               "  start, pause    Start the timer, or pause it; sent twice, it lands once\n"
                                "  skip            Skip to the next phase\n"
                                "  reset           Restart the current phase\n"
+                               "  new             Start the session count over\n"
                                "  longer          Make the current phase a minute longer\n"
                                "  shorter         Make the current phase a minute shorter\n"
+                               "  undo, redo      Take back a skip, a restart or a change of length, or put it back\n"
                                "  alarm on|off    Ring when a phase runs out, or stay silent\n"
                                "  quiet on|off    Silence notifications while focus runs, or leave them on\n"
-                               "  widget install  Add the Pomo timer to the Omarchy bar\n";
+                               "  status [--json] Say what the timer is doing; exits 0 running, 1 paused, 3 not open\n"
+                               "  stats           Count the focus sessions finished today, this week, and ever\n"
+                               "  resume          Open Pomo out of sight if a phase was running when it last quit\n"
+                               "  quit            Quit Pomo, even while a phase runs\n"
+                               "  widget install  Add the Pomo timer to the Omarchy bar\n"
+                               "  widget remove   Take it off the bar again\n"
+                               "  --version       Print the version\n";
         return 0;
+    }
+    // A Pomo for the background: `--hidden <command>` from a key pressed while
+    // Pomo was closed, `resume` from a login.
+    bool hidden = false;
+    QString firstCommand;
+    if (command == "--hidden") {
+        hidden = true;
+        firstCommand = second;
+        command.clear();
+    } else if (command == "resume") {
+        QString base = qEnvironmentVariable("XDG_STATE_HOME");
+        if (base.isEmpty())
+            base = QDir::homePath() + "/.local/state";
+        QFile saved(base + "/pomo/timer.json");
+        if (!saved.open(QIODevice::ReadOnly)
+            || !QJsonDocument::fromJson(saved.read(65536)).object().value("running").toBool())
+            return 0;
+        if (Control::ask("ping") != Control::Nobody)
+            return 0;
+        hidden = true;
+        command.clear();
     }
     if (!command.isEmpty() && command != "open") {
         QTextStream(stderr) << "pomo: unknown command '" << command << "'. Try pomo --help.\n";
@@ -175,7 +319,7 @@ int main(int argc, char *argv[]) {
     }
 
     // One Pomo at a time: a second launch brings the first one forward.
-    if (!looking && Control::send("show"))
+    if (!looking && !hidden && Control::send("show"))
         return 0;
 
     QGuiApplication app(argc, argv);
@@ -203,6 +347,18 @@ int main(int argc, char *argv[]) {
     Backend backend(looking ? lookFiles + "/pomo.conf" : QString(), {},
                     looking ? [](const QString &, const QString &) { return true; } : Backend::Notifier());
     Control control(&backend, looking ? lookFiles + "/run" : QString());
+    if (!control.owner()) {
+        // Another Pomo got there first, a moment ago: it has the timer.
+        for (int attempt = 0; attempt < 20 && !hidden; ++attempt) {
+            if (Control::send("show", looking ? lookFiles + "/run" : QString()))
+                break;
+            QThread::msleep(100);
+        }
+        return 0;
+    }
+    if (!control.listening())
+        QTextStream(stderr) << "pomo: couldn't open the control socket in " << Control::defaultDirectory()
+                            << ", so pomo's commands and the bar widget won't reach this Pomo\n";
     // A look is silent and leaves Do Not Disturb alone: `true` stands in for
     // the sound player and for the shell.
     Alarm alarm(&backend, looking ? "true" : QString());
@@ -222,11 +378,17 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("alarm", &alarm);
     engine.rootContext()->setContextProperty("quiet", &quiet);
+    engine.rootContext()->setContextProperty("control", &control);
+    if (hidden)
+        engine.setInitialProperties({{"visible", false}});
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
 
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QObject::connect(&control, &Control::quitRequested, &app, &QCoreApplication::quit);
+    if (!firstCommand.isEmpty())
+        control.handle(firstCommand);
     QObject::connect(&control, &Control::showRequested, window, [window] {
         window->show();
         window->raise();

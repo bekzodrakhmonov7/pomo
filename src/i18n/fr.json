@@ -40,5 +40,7 @@
   "Couldn't save the timer: %1 can't be written.": "Impossible d'enregistrer le minuteur : %1 n'est pas accessible en écriture.",
   "Couldn't save the settings: %1 can't be written.": "Impossible d'enregistrer les réglages : %1 n'est pas accessible en écriture.",
   "New cycle": "Nouveau cycle",
-  "Start the session count over": "Recommencer le compte des sessions"
+  "Start the session count over": "Recommencer le compte des sessions",
+  "Close the window; a running timer keeps going": "Fermer la fenêtre ; un minuteur en cours continue",
+  "Pomo was updated. Press Ctrl+Q and open it again.": "Pomo a été mis à jour. Appuyez sur Ctrl+Q et rouvrez-le."
 }
