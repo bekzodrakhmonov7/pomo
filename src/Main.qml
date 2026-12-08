@@ -64,22 +64,26 @@ ApplicationWindow {
         return m.toLocaleString(loc, 'f', 0) + ":" + (s < 10 ? loc.zeroDigit : "") + s.toLocaleString(loc, 'f', 0)
     }
 
-    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
+    // A held key repeats forty times a second, which would start and pause
+    // the timer or hop through phases, so only + and - repeat.
+    Shortcut { sequences: ["?", "F1"]; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: win.helpVisible = false }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: win.close() }
-    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.toggle() }
-    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; onActivated: backend.skip() }
-    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; onActivated: backend.reset() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.close() }
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.toggle() }
+    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.skip() }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.reset() }
     Shortcut { sequences: ["+", "=", "Up"]; context: Qt.ApplicationShortcut; onActivated: backend.adjust(1) }
     Shortcut { sequences: ["-", "Down"]; context: Qt.ApplicationShortcut; onActivated: backend.adjust(-1) }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; onActivated: backend.undo() }
-    Shortcut { sequences: [StandardKey.Redo, "Ctrl+Shift+Z"]; context: Qt.ApplicationShortcut; onActivated: backend.redo() }
+    // StandardKey.Redo is Ctrl+Shift+Z here already; naming it twice made
+    // the two tie, and a tie never fires.
+    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; onActivated: backend.redo() }
     Shortcut {
-        sequence: "M"; context: Qt.ApplicationShortcut
+        sequence: "M"; context: Qt.ApplicationShortcut; autoRepeat: false
         onActivated: { alarm.toggle(); win.announce(alarm.enabled ? qsTr("Alarm on") : qsTr("Alarm off")) }
     }
     Shortcut {
-        sequence: "D"; context: Qt.ApplicationShortcut
+        sequence: "D"; context: Qt.ApplicationShortcut; autoRepeat: false
         onActivated: {
             quiet.toggle()
             win.announce(quiet.enabled ? qsTr("Focus silences notifications") : qsTr("Focus leaves notifications on"))
@@ -108,6 +112,7 @@ ApplicationWindow {
 
             Item {
                 id: ringBox
+                objectName: "ring"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 readonly property real size: Math.min(width, height)
@@ -175,7 +180,9 @@ ApplicationWindow {
                     }
                 }
 
-                TapHandler { onTapped: backend.toggle() }
+                // Off under the shortcuts, so the click that closes them
+                // doesn't start the timer as well.
+                TapHandler { enabled: !win.helpVisible; onTapped: backend.toggle() }
             }
 
             RowLayout {
@@ -183,8 +190,11 @@ ApplicationWindow {
                 spacing: 10
 
                 Button {
+                    objectName: "reset"
                     text: qsTr("Reset")
                     flat: true
+                    // Not inherited from the window, so said again here.
+                    Material.roundedScale: theme.radius
                     focusPolicy: Qt.NoFocus
                     onClicked: backend.reset()
                 }
@@ -214,6 +224,8 @@ ApplicationWindow {
                 Button {
                     text: qsTr("Skip")
                     flat: true
+                    // Not inherited from the window, so said again here.
+                    Material.roundedScale: theme.radius
                     focusPolicy: Qt.NoFocus
                     onClicked: backend.skip()
                 }

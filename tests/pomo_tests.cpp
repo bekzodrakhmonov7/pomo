@@ -7,6 +7,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlError>
+#include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
@@ -156,6 +157,18 @@ struct Window {
         return label ? label->property("text").toString() : QString();
     }
 };
+
+// The window's item with this objectName. What a layout or a Repeater makes
+// isn't a QObject child of the window, so walk the items instead.
+static QQuickItem *item(QQuickItem *from, const QString &name) {
+    for (QQuickItem *child : from->childItems()) {
+        if (child->objectName() == name)
+            return child;
+        if (QQuickItem *found = item(child, name))
+            return found;
+    }
+    return nullptr;
+}
 
 // The bar widget's Model.js, loaded the way the shell loads it: imported by
 // QML. Answers cross as JSON, so a test sees just what the widget would.
@@ -1380,6 +1393,66 @@ private slots:
         QVERIFY(!w.window->property("helpVisible").toBool());
 
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void redoTakesBackAnUndoFromTheKeyboard()
+    {
+        Window w;
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aHeldKeyActsOnce()
+    {
+        Window w;
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        auto hold = [&](Qt::Key key, const QString &text) {
+            QTest::keyPress(w.window, key);
+            for (int i = 0; i < 5; ++i) {
+                QKeyEvent repeat(QEvent::KeyPress, key, Qt::NoModifier, text, true);
+                QCoreApplication::sendEvent(w.window, &repeat);
+            }
+            QTest::keyRelease(w.window, key);
+        };
+        hold(Qt::Key_Space, " ");
+        QVERIFY(w.rig.backend->running());
+        hold(Qt::Key_S, "s");
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        hold(Qt::Key_M, "m");
+        QVERIFY(!w.alarm.enabled());
+        // A minute more or less is the one thing worth holding a key for.
+        hold(Qt::Key_Plus, "+");
+        QCOMPARE(w.rig.backend->total(), 11 * 60);
+    }
+
+    void closingTheShortcutsWithAClickLeavesTheTimerAlone()
+    {
+        Window w;
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QPoint middle(w.window->width() / 2, w.window->height() / 3);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier, middle);
+        QVERIFY(!w.window->property("helpVisible").toBool());
+        QVERIFY(!w.rig.backend->running());
+
+        // With the shortcuts away, a click on the ring starts the timer.
+        QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier, middle);
+        QTRY_VERIFY(w.rig.backend->running());
+    }
+
+    void theFlatButtonsTakeTheThemesCorners()
+    {
+        Window w;
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QQuickItem *reset = item(w.window->contentItem(), "reset");
+        QVERIFY(reset);
+        QCOMPARE(reset->property("background").value<QQuickItem *>()->property("radius").toInt(), w.theme.radius());
     }
 
 private:

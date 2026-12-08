@@ -26,7 +26,7 @@ FocusScope {
   readonly property bool current: !!timer && timer.quiet !== null && timer.alarm !== null
 
   // One cursor for the keyboard and the pointer: whatever either last
-  // reached is what Space and Enter act on. It starts on the main button,
+  // reached is what Enter acts on. It starts on the main button,
   // unlit until an arrow key or the pointer moves it.
   readonly property var actionKeys: ["reset", "toggle", "skip"]
   readonly property var rows: current ? ["actions", "quiet", "alarm", "open"] : ["actions", "open"]
@@ -106,6 +106,11 @@ FocusScope {
     var action = ({ "s": "skip", "r": "reset", "+": "longer", "=": "longer", "-": "shorter",
                     "m": "alarm", "d": "quiet", "o": "open" })[Model.keyName(event.text, event.nativeScanCode)]
     if (!action) return
+    // A held key repeats; only a minute more or less is meant to.
+    if (event.isAutoRepeat && action !== "longer" && action !== "shorter") {
+      event.accepted = true
+      return
+    }
     card.act(action)
     event.accepted = true
   }
@@ -114,7 +119,17 @@ FocusScope {
     anchors.fill: parent
     focus: true
     onMoveRequested: function(dx, dy) { card.moveCursor(dx, dy) }
-    onActivateRequested: card.act(card.cursorRow === "actions" ? card.actionKeys[card.actionIndex] : card.cursorRow)
+    // Space starts or pauses wherever the cursor rests, as it does in the
+    // window; Enter is what presses the control under the cursor. The catcher
+    // announces a Return just before the activation it shares with Space.
+    property bool returned: false
+    onReturnRequested: returned = true
+    onActivateRequested: {
+      var entered = returned
+      returned = false
+      if (!entered) card.act("toggle")
+      else card.act(card.cursorRow === "actions" ? card.actionKeys[card.actionIndex] : card.cursorRow)
+    }
     onCloseRequested: card.pomo.close()
     onTabRequested: function(direction) { card.pomo.switchPanel(direction) }
 
