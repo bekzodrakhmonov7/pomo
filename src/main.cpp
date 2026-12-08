@@ -30,6 +30,7 @@
 #include "alarm.h"
 #include "backend.h"
 #include "control.h"
+#include "hooks.h"
 #include "quiet.h"
 #include "theme.h"
 #include "translator.h"
@@ -364,6 +365,10 @@ int main(int argc, char *argv[]) {
     Alarm alarm(&backend, looking ? "true" : QString());
     Quiet quiet(&backend, looking ? "true" : QString());
     control.attach(&alarm, &quiet);
+    // A look runs nobody's scripts.
+    std::unique_ptr<Hooks> hooks;
+    if (!looking)
+        hooks = std::make_unique<Hooks>(&backend);
     quitGracefully(&app);
 
     QQmlApplicationEngine engine;

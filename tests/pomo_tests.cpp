@@ -21,6 +21,7 @@
 #include "alarm.h"
 #include "backend.h"
 #include "control.h"
+#include "hooks.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "quiet.h"
@@ -1244,6 +1245,31 @@ private slots:
         hush.rig.pass(25 * 60000);
         QTRY_COMPARE(hush.state(), QString("off"));
         QTRY_VERIFY(!QFile::exists(hush.note));
+    }
+
+    void hooksHearWhatTheTimerDoes()
+    {
+        Rig rig;
+        const QString heard = rig.dir.filePath("heard");
+        Hooks hooks(rig.backend.get(), script(rig.dir.filePath("hook"), "echo \"$@\" >> '" + heard.toUtf8() + "'\n"));
+        auto said = [&] { return readFile(heard).split('\n', Qt::SkipEmptyParts); };
+
+        rig.backend->toggle();
+        QTRY_COMPARE(said(), (QStringList{"pomo start focus"}));
+        rig.backend->toggle();
+        QTRY_COMPARE(said().last(), QString("pomo pause focus"));
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        // Running out is an end, not a pause.
+        QTRY_COMPARE(said().last(), QString("pomo end focus"));
+        QCOMPARE(said().size(), 4);
+
+        rig.backend->toggle();
+        QTRY_COMPARE(said().last(), QString("pomo start short_break"));
+        // Nor is a skip: nothing is said of it.
+        rig.backend->skip();
+        QTest::qWait(200);
+        QCOMPARE(said().size(), 5);
     }
 
     void controlPublishesStateForTheBar()
