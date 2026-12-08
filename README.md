@@ -7,7 +7,7 @@ notifications are silenced. The next phase waits for you to press Space, so a
 break never starts while you're away.
 
 ```sh
-git clone https://github.com/bekzodrakhmonov7/pomo && pomo/bin/install
+git clone https://github.com/bekzodrakhmonov7/pomo-omarchy && pomo-omarchy/bin/install
 ```
 
 ![Pomo in a focus session](screenshots/focus.png)
