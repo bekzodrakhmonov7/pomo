@@ -989,6 +989,17 @@ private slots:
         }
     }
 
+    void theVersionIsTheSameEverywhere()
+    {
+        // CMakeLists.txt holds it; the bar widget and the recipe repeat it.
+        const QString version = POMO_VERSION;
+        QVERIFY(QRegularExpression("^\\d+\\.\\d+\\.\\d+$").match(version).hasMatch());
+        const QJsonObject manifest = QJsonDocument::fromJson(readFile(":/widget/manifest.json").toUtf8()).object();
+        QCOMPARE(manifest.value("version").toString(), version);
+        const QString recipe = readFile(QFINDTESTDATA("../pkgbuild/PKGBUILD"));
+        QVERIFY(recipe.contains("\npkgver=" + version + "\n"));
+    }
+
     void reportsAMissingNotifier()
     {
         Rig rig;

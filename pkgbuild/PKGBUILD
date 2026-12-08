@@ -1,24 +1,51 @@
-pkgname=pomo
+# Named apart from the unrelated `pomo` in the AUR, so an AUR upgrade never
+# swaps this one for that; it still provides the `pomo` command.
+pkgname=pomo-omarchy
 pkgver=0.3.0
 pkgrel=1
-pkgdesc='Pomodoro focus timer with work and break cycles'
+pkgdesc='Pomodoro focus timer for Omarchy, with work and break cycles'
 arch=('x86_64' 'aarch64')
+url='https://github.com/bekzodrakhmonov7/pomo'
 license=('MIT')
-depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'libnotify' 'pipewire-audio' 'sound-theme-freedesktop')
-makedepends=('gcc' 'make')
 options=('!debug')
-source=()
-sha256sums=()
+depends=('hicolor-icon-theme' 'qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'libnotify'
+         'pipewire-audio' 'sound-theme-freedesktop')
+optdepends=('omarchy: the bar widget, quiet focus, and following the theme and language'
+            'libpulse: paplay, for the alarm when pw-play is missing')
+makedepends=('cmake' 'gcc' 'git' 'make')
+provides=('pomo')
+conflicts=('pomo' 'pomo-debug')
+replaces=('pomo')
+# What is committed in the repository this recipe sits in, never the files
+# lying in the working copy, so a version always names one build.
+source=("pomo::git+file://${startdir%/*}")
+sha256sums=('SKIP')
+
+# The release when HEAD is its tag, otherwise the release, the commits since
+# and the commit: 0.3.1.r4.g1a2b3c4.
+pkgver() {
+  cd "$srcdir/pomo"
+  local version commits
+  version="$(sed -n 's/^project(pomo VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+  if git describe --tags --exact-match --match "v$version" >/dev/null 2>&1; then
+    printf '%s' "$version"
+  else
+    commits="$(git rev-list --count "v$version..HEAD" 2>/dev/null || git rev-list --count HEAD)"
+    printf '%s.r%s.g%s' "$version" "$commits" "$(git rev-parse --short=7 HEAD)"
+  fi
+}
 
 build() {
-  cd "$startdir/.."
+  cd "$srcdir/pomo"
   ./bin/build
 }
 
+check() {
+  cd "$srcdir/pomo"
+  ctest --test-dir build --output-on-failure
+}
+
 package() {
-  cd "$startdir/.."
-  install -Dm755 build/pomo "$pkgdir/usr/bin/pomo"
-  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 "$startdir/pomo.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/pomo.svg"
-  install -Dm644 "$startdir/pomo.desktop" "$pkgdir/usr/share/applications/pomo.desktop"
+  cd "$srcdir/pomo"
+  DESTDIR="$pkgdir" cmake --install build --prefix /usr
 }

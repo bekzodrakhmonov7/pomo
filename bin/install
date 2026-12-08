@@ -1,7 +1,8 @@
-#!/bin/sh
-set -eu
+#!/bin/bash
+set -euo pipefail
 
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-"$ROOT/bin/build"
-cd "$ROOT/pkgbuild"
+# Builds the package from what is committed and installs it, so Pomo shows up
+# in the app launcher. Arguments go to makepkg.
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root/pkgbuild"
 exec makepkg -fsi "$@"
