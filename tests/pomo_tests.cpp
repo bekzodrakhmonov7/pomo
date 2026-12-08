@@ -150,6 +150,9 @@ struct Window {
             for (const QQmlError &error : errors)
                 warnings << error.toString();
         });
+        // As main() does, so a test can put the window in another language.
+        QCoreApplication::installTranslator(&translator);
+        QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", rig.backend.get());
@@ -2103,6 +2106,34 @@ private slots:
         QQuickItem *reset = item(w.window->contentItem(), "reset");
         QVERIFY(reset);
         QCOMPARE(reset->property("background").value<QQuickItem *>()->property("radius").toInt(), w.theme.radius());
+    }
+
+    void theButtonsStayInsideANarrowWindow()
+    {
+        // German's are the widest: at the smallest window they don't fit in
+        // one row, so the main button takes its own.
+        Window w;
+        write(w.rig.dir.filePath("language"), "de\n");
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QQuickItem *reset = item(w.window->contentItem(), "reset");
+        QQuickItem *skip = item(w.window->contentItem(), "skip");
+        QQuickItem *start = item(w.window->contentItem(), "main");
+        QQuickItem *done = item(w.window->contentItem(), "done");
+        QVERIFY(reset && skip && start && done);
+        QVERIFY(done->isVisible());
+        QTRY_COMPARE(skip->property("text").toString(), QString("Überspringen"));
+        QTRY_COMPARE(reset->mapToScene(QPointF()).y(), start->mapToScene(QPointF()).y() + (start->height() - reset->height()) / 2);
+
+        w.window->resize(360, 480);
+        QTRY_VERIFY(reset->mapToScene(QPointF()).y() > start->mapToScene(QPointF()).y() + start->height() - 1);
+        for (QQuickItem *button : {reset, skip, start}) {
+            QVERIFY(button->mapToScene(QPointF()).x() >= 0);
+            QVERIFY(button->mapToScene(QPointF(button->width(), 0)).x() <= 360);
+        }
+
+        // The lines under the time go before a small ring crosses them out.
+        w.window->resize(360, 300);
+        QTRY_VERIFY(!done->isVisible());
     }
 
 private:

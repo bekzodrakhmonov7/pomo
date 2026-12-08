@@ -53,6 +53,22 @@ ApplicationWindow {
         return Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, alpha)
     }
 
+    // The quieter lines of text: the foreground at this strength, or as much
+    // stronger as the theme needs for them to stay readable (4.5 to 1).
+    function soft(alpha) {
+        function light(c) {
+            function part(v) { return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b)
+        }
+        const f = theme.foreground, b = theme.background, under = light(b)
+        for (let a = alpha; a < 1; a += 0.04) {
+            const over = light(Qt.rgba(f.r * a + b.r * (1 - a), f.g * a + b.g * (1 - a), f.b * a + b.b * (1 - a), 1))
+            if ((Math.max(over, under) + 0.05) / (Math.min(over, under) + 0.05) >= 4.5)
+                return ink(a)
+        }
+        return ink(1)
+    }
+
     // Breaks use a softer ring so the phase reads at a glance.
     readonly property color ringColor: backend.phase === 0
         ? theme.accent : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.55)
@@ -116,7 +132,9 @@ ApplicationWindow {
                 text: backend.phaseName
                 font.pixelSize: 22
                 font.weight: Font.DemiBold
-                color: win.ringColor
+                // The full accent on breaks too: the softer one is for the
+                // ring, and is too faint to read as text.
+                color: theme.accent
             }
 
             Item {
@@ -129,6 +147,8 @@ ApplicationWindow {
 
                 Shape {
                     id: ring
+                    // A ring too small to go around the time would cross it.
+                    visible: ringBox.size >= 120
                     width: ringBox.size
                     height: ringBox.size
                     anchors.centerIn: parent
@@ -164,6 +184,9 @@ ApplicationWindow {
                 ColumnLayout {
                     anchors.centerIn: parent
                     spacing: 6
+                    // What fits inside the ring: in a small tile the lines
+                    // under the time go, before the ring crosses them out.
+                    readonly property real room: ringBox.size - 2 * ringBox.stroke - 24
 
                     Label {
                         Layout.alignment: Qt.AlignHCenter
@@ -178,13 +201,16 @@ ApplicationWindow {
                         text: { translator.language; return qsTr("Session %1 of %2")
                                 .arg(backend.cyclePosition.toLocaleString(Qt.locale(), 'f', 0))
                                 .arg(backend.cycleLength.toLocaleString(Qt.locale(), 'f', 0)) }
-                        color: win.ink(0.6)
+                        visible: ringBox.size >= 190 && implicitWidth <= parent.room
+                        color: win.soft(0.75)
                         font.pixelSize: 14
                     }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
+                        objectName: "done"
                         text: qsTr("%n sessions done", "", backend.completed)
-                        color: win.ink(0.42)
+                        visible: ringBox.size >= 220 && implicitWidth <= parent.room
+                        color: win.soft(0.65)
                         font.pixelSize: 13
                     }
                 }
@@ -194,12 +220,26 @@ ApplicationWindow {
                 TapHandler { enabled: !win.helpVisible; onTapped: backend.toggle() }
             }
 
-            RowLayout {
+            // Reset, the main button and Skip in a row; where a narrow tile
+            // or a long language doesn't fit them, the main button takes a
+            // row of its own above the other two.
+            GridLayout {
+                id: buttons
                 Layout.alignment: Qt.AlignHCenter
-                spacing: 10
+                // Against the window, not the column: the column is never
+                // narrower than this row, so it would always seem to fit.
+                readonly property bool wide: resetButton.implicitWidth + skipButton.implicitWidth
+                    + Math.max(128, mainButton.implicitWidth) + 20 <= win.width - 56
+                columns: wide ? 3 : 2
+                columnSpacing: 10
+                rowSpacing: 6
 
                 Button {
+                    id: resetButton
                     objectName: "reset"
+                    Layout.row: buttons.wide ? 0 : 1
+                    Layout.column: 0
+                    Layout.alignment: Qt.AlignRight
                     text: qsTr("Reset")
                     flat: true
                     // Not inherited from the window, so said again here.
@@ -211,6 +251,11 @@ ApplicationWindow {
                     text: backend.running ? qsTr("Pause")
                         : backend.progress > 0 ? qsTr("Resume") : qsTr("Start")
                     id: mainButton
+                    objectName: "main"
+                    Layout.row: 0
+                    Layout.column: buttons.wide ? 1 : 0
+                    Layout.columnSpan: buttons.wide ? 1 : 2
+                    Layout.alignment: Qt.AlignHCenter
                     focusPolicy: Qt.NoFocus
                     Layout.minimumWidth: 128
                     onClicked: backend.toggle()
@@ -231,6 +276,11 @@ ApplicationWindow {
                     }
                 }
                 Button {
+                    id: skipButton
+                    objectName: "skip"
+                    Layout.row: buttons.wide ? 0 : 1
+                    Layout.column: buttons.wide ? 2 : 1
+                    Layout.alignment: Qt.AlignLeft
                     text: qsTr("Skip")
                     flat: true
                     // Not inherited from the window, so said again here.
@@ -263,7 +313,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 text: win.flash !== "" ? win.flash
                     : win.notes.length > 0 ? win.notes.join(" · ") : qsTr("Press ? for shortcuts")
-                color: win.ink(win.flash !== "" || win.notes.length > 0 ? 0.55 : 0.35)
+                color: win.soft(win.flash !== "" || win.notes.length > 0 ? 0.75 : 0.65)
                 font.pixelSize: 12
             }
         }
