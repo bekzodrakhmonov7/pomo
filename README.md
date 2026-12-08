@@ -6,6 +6,10 @@ notification and an alarm each time a phase ends. While you focus, other
 notifications are silenced. The next phase waits for you to press Space, so a
 break never starts while you're away.
 
+```sh
+git clone https://github.com/bekzodrakhmonov7/pomo && pomo/bin/install
+```
+
 ![Pomo in a focus session](screenshots/focus.png)
 
 | A break | Shortcuts (`?`) |
@@ -21,12 +25,29 @@ window rounding. It follows the Omarchy language too.
 Phase lengths start at 25, 5, and 15 minutes; change the current one with
 `+` and `-`, and Pomo remembers it in `~/.config/pomo/pomo.conf`.
 
-Closing Pomo loses nothing. Close the window while a phase runs and Pomo
-keeps going in the background, still in the bar, and notifies you when the
-phase ends; open Pomo again to bring the window back. The timer and your
-finished sessions are also saved to `~/.local/state/pomo/timer.json`, so even
-after a crash or a reboot Pomo picks up where it was, counting any phase that
-ran out in the meantime.
+Closing Pomo loses nothing. Close the window (`Q`) while a phase runs and
+Pomo keeps going in the background, still in the bar, and notifies you when
+the phase ends; open Pomo again to bring the window back. `Ctrl+Q`, or
+`pomo quit`, quits Pomo even while a phase runs. The timer and your finished
+sessions are also saved to `~/.local/state/pomo/timer.json`, so even after a
+crash or a reboot Pomo picks up where it was, counting any phase that ran out
+in the meantime.
+
+The session count is for the day: the first look at the timer after 4 in the
+morning finds session 1 again, unless a phase is running through the turn.
+`Shift+R` starts the count over by hand.
+
+Sleep isn't focus. When the computer sleeps for a minute or more in a focus
+phase, Pomo pauses the phase where it was when the lid closed. A break keeps
+counting through a sleep.
+
+## When a phase ends
+
+Pomo rings, and shows a notification that stays until you answer it, with a
+button that starts the next phase. Until then the timer in the bar lights up
+and counts how long the phase has waited, and the alarm rings again every few
+minutes, three times at most. Touching the timer, from anywhere, quiets all
+of it.
 
 ## Quiet focus
 
@@ -43,13 +64,44 @@ a fullscreen window keeps the notification off the screen. It stops as soon
 as you touch the timer. `M` mutes it, and Pomo remembers. A phase that ran
 out while the computer was asleep doesn't ring when it wakes.
 
-The sound is `alarm-clock-elapsed` from the desktop's sound theme. To ring
-something else, name the file in `~/.config/pomo/pomo.conf`:
+The sound is `alarm-clock-elapsed` from the desktop's sound theme; another
+file, its volume, and how often it rings again are set in `pomo.conf`, below.
+With the alarm muted, the end of a phase shows on the screen instead.
+
+## pomo.conf
+
+`~/.config/pomo/pomo.conf` holds the settings. Every key is optional; this is
+all of them, with what they are when left out:
 
 ```ini
+[minutes]
+focus=25
+short_break=5
+long_break=15
+
+[cycle]
+# Focus sessions before the long break, 1 to 12.
+sessions=4
+
 [alarm]
+enabled=true
+# A sound file to ring instead of the desktop's alarm clock,
 sound=~/Music/gong.oga
+# and another for the end of a break, when that should sound different.
+sound_break=~/Music/bell.oga
+# Percent of full volume.
+volume=100
+# Minutes between rings while a finished phase waits; 0 rings once.
+repeat=3
+
+[quiet]
+enabled=true
 ```
+
+Lengths are whole minutes; anything else is ignored. Pomo writes this file
+itself when you press `+`, `-`, `M` or `D`, and writing it drops comments, so
+keep notes somewhere else. Lengths are read when Pomo starts; the alarm's
+sound, volume and repeat are read each time it rings.
 
 ## In the bar
 
@@ -62,7 +114,8 @@ puts the running timer in the Omarchy bar, beside the clock.
 ![The timer in the Omarchy bar](screenshots/bar.png)
 
 It shows the time left with an hourglass during focus and a cup during
-breaks, dimmed while paused, and hides when Pomo is closed. Click it for a
+breaks, dimmed while paused, lit up while a finished phase waits for you, and
+hides when Pomo is closed. Click it for a
 card with the timer and its controls, like the bar's Wi-Fi and Bluetooth
 panels:
 
@@ -70,20 +123,96 @@ panels:
 
 The card has the window's three buttons and a switch each for quiet focus
 and the alarm, and it takes the window's keys: Space, `S`, `R`, `+` and
-`-`, `M`, and `D`, with `O` to bring Pomo's window forward. The arrow keys
+`-`, `Ctrl+Z`, `M`, and `D`, with `O` to bring Pomo's window forward. The arrow keys
 move between its controls, and Escape closes it. On the timer itself, right
 click starts or pauses and middle click skips, without opening the card.
 
 To open the card from the keyboard, bind a key to
 `omarchy-shell shell toggle pomo.timer`; with Pomo closed, the same key
 opens Pomo. After upgrading Pomo, run `pomo widget install` again, then
-`omarchy restart shell`.
+`omarchy restart shell`; the card says so when it is older or newer than the
+Pomo it talks to. `pomo widget remove` takes the timer off the bar.
 
-Pomo also takes commands from scripts and keybindings while it's open:
-`pomo toggle`, `pomo skip`, `pomo reset`, `pomo longer` and `pomo shorter`
-for a minute more or less, and `pomo alarm on|off` and `pomo quiet on|off`
-for the alarm and quiet focus. It writes its state to
-`$XDG_RUNTIME_DIR/pomo/state.json` for anything else that wants to show it.
+## Commands
+
+For scripts and keybindings:
+
+| Command | What it does |
+| --- | --- |
+| `pomo` | Open the window |
+| `pomo toggle` | Start or pause |
+| `pomo start`, `pomo pause` | Start, or pause; sent twice, it lands once |
+| `pomo skip`, `pomo reset` | Skip to the next phase, restart this one |
+| `pomo new` | Start the session count over |
+| `pomo longer`, `pomo shorter` | A minute more or less |
+| `pomo undo`, `pomo redo` | Take back a skip, a restart or a new length |
+| `pomo alarm on\|off`, `pomo quiet on\|off` | The alarm and quiet focus |
+| `pomo status [--json]` | What the timer is doing |
+| `pomo stats` | Focus sessions finished today, this week, and ever |
+| `pomo resume` | Carry on in the background if a phase was running |
+| `pomo quit` | Quit Pomo, even while a phase runs |
+
+`toggle` and `start` work with Pomo closed too: they open it out of sight,
+in the bar only, so one key starts a focus session from anywhere. In
+`~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + CTRL + P", "Pomo: start or pause", "pomo toggle")
+```
+
+To have a phase that was running when you logged out carry on at the next
+login, add to `~/.config/hypr/autostart.lua`:
+
+```lua
+o.launch_on_start("pomo resume")
+```
+
+`pomo status` prints one line, such as `focus running 24:10 session 2/4`,
+and exits 0 when the timer runs, 1 when it is paused, and 3 when Pomo isn't
+open. `--json` prints the state below instead.
+
+While it's open, Pomo keeps its state in `$XDG_RUNTIME_DIR/pomo/state.json`
+for anything that wants to show it:
+
+| Field | Meaning |
+| --- | --- |
+| `phase` | `focus`, `short_break` or `long_break` |
+| `running` | Whether the timer is counting |
+| `remaining`, `total` | Seconds left when the file was written, and the phase's length |
+| `endsAt` | When a running phase ends, in milliseconds since 1970; 0 when paused |
+| `waitingSince` | When the phase before this one ran out, if nobody has touched the timer since; else 0 |
+| `completed` | Focus sessions finished today |
+| `cyclePosition`, `cycleLength` | Session 2 of 4 |
+| `alarm`, `quiet` | Whether each is switched on |
+| `silenced` | Whether Pomo is holding Do Not Disturb right now |
+| `trouble` | What went wrong, as the window shows it; empty when nothing did |
+| `version`, `pid` | The Pomo that wrote the file |
+| `outdated` | True when Pomo was upgraded while this one kept running |
+
+The file is rewritten when something changes, not every second: count down
+to `endsAt` yourself.
+
+## Hooks
+
+Pomo runs your Omarchy hook when a phase starts, pauses or ends. Put a
+script at `~/.config/omarchy/hooks/pomo`, or several in
+`~/.config/omarchy/hooks/pomo.d/`; it gets the event (`start`, `pause` or
+`end`) and the phase (`focus`, `short_break` or `long_break`):
+
+```sh
+#!/bin/bash
+# Music while focusing, silence on breaks.
+case "$1 $2" in
+  "start focus") playerctl play ;;
+  "end focus")   playerctl pause ;;
+esac
+```
+
+## History
+
+Every finished focus session adds a line to
+`~/.local/state/pomo/history.log`: when it ended and how many minutes it
+was. `pomo stats` counts them.
 
 ## Shortcuts
 
@@ -92,26 +221,34 @@ for the alarm and quiet focus. It writes its state to
 | Space | Start or pause |
 | S | Skip to the next phase |
 | R | Restart this phase |
+| Shift+R | Start the session count over |
 | + / ↑ | One minute longer |
 | - / ↓ | One minute shorter |
 | Ctrl+Z | Undo a skip, restart, or length change |
 | Ctrl+Shift+Z | Redo |
 | M | Mute or unmute the alarm |
 | D | Silence or allow notifications in focus |
-| ? | Show or hide shortcuts |
-| Q | Quit |
+| ? / F1 | Show or hide shortcuts |
+| Q | Close the window; a running timer keeps going |
+| Ctrl+Q | Quit |
 
 ## Build
 
 ```sh
 bin/build      # build/pomo
-bin/test       # backend, control, theme, and translation tests, offscreen
+bin/test       # the unit tests and an end-to-end run of the built app, offscreen
 bin/install    # makepkg -fsi, so Pomo shows up in the app launcher
 ```
 
-Needs `qmake6`, `make`, and Qt 6 (base, declarative, wayland), plus
-`notify-send` for notifications, and `pw-play` and the freedesktop sound
-theme for the alarm; all ship with Omarchy.
+Needs `cmake`, a C++ compiler, and Qt 6 (base, declarative, svg, wayland),
+plus `notify-send` for notifications, and `pw-play` and the freedesktop sound
+theme for the alarm; all ship with Omarchy. `bin/install` builds what is
+committed, as the package `pomo-omarchy`; the name keeps it apart from the
+unrelated `pomo` in the AUR, which it replaces.
+
+To remove Pomo: `pomo widget remove`, then `sudo pacman -R pomo-omarchy`.
+Your settings stay in `~/.config/pomo`, and the timer and history in
+`~/.local/state/pomo`.
 
 ## License
 
