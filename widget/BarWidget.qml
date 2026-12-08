@@ -44,7 +44,9 @@ Panel {
   readonly property bool onBreak: timer !== null && timer.phase !== "focus"
   // A phase ran out, and the next one waits for its user, for this long.
   readonly property int waited: live ? Model.waited(timer, now) : 0
-  readonly property bool waiting: waited > 0
+  // Not from waited, which turns every second: the seconds timer below runs
+  // on this and sets the time itself.
+  readonly property bool waiting: live && !timer.running && timer.waitingSince > 0
   readonly property int remaining: Model.remaining(timer, now)
   readonly property real progress: Model.progress(timer, now)
   readonly property string phaseName: {
