@@ -246,6 +246,10 @@ theme for the alarm; all ship with Omarchy. `bin/install` builds what is
 committed, as the package `pomo-omarchy`; the name keeps it apart from the
 unrelated `pomo` in the AUR, which it replaces.
 
+Pushes to `master` are tested by `.github/workflows/test.yml` on a
+self-hosted GitHub Actions runner labelled `pomo`: a machine with Omarchy's
+Qt, registered under the repository's Settings, Actions, Runners.
+
 To remove Pomo: `pomo widget remove`, then `sudo pacman -R pomo-omarchy`.
 Your settings stay in `~/.config/pomo`, and the timer and history in
 `~/.local/state/pomo`.

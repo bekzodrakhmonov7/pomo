@@ -1,7 +1,8 @@
 name: Test
 
+# On pushes only: the runner is the author's own desktop, and a pull request
+# from a fork would run a stranger's code there.
 on:
-  pull_request:
   push:
     branches: [main, master]
 
@@ -11,32 +12,16 @@ permissions:
 jobs:
   test:
     name: Build and test
-    runs-on: ubuntu-latest
-    # Pomo ships as an Arch package built against Arch's Qt, so it's tested there.
-    container: archlinux:latest
-    defaults:
-      run:
-        shell: bash
+    # A self-hosted runner on an Omarchy desktop, which has the Qt that Pomo
+    # ships against. See the README for setting one up.
+    runs-on: [self-hosted, pomo]
     steps:
-      - name: Install git for the checkout
-        run: pacman -Syu --noconfirm --needed git
-
       - uses: actions/checkout@v4
 
-      - name: Install what Pomo builds with
-        run: pacman -S --noconfirm --needed base-devel cmake qt6-base qt6-declarative qt6-svg
-
-      - name: Set up a user and a locale like a desktop's
-        # Root can write to any folder, so tests about ones that can't be
-        # written need an ordinary user; and the container generates no locale.
+      - name: Build and test
+        # Nothing of the desktop's session reaches the tests, and a test that
+        # crashed wouldn't leave a core dump for the desktop to announce.
         run: |
-          useradd -m tester
-          chown -R tester .
-          sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
-          locale-gen
-
-      - name: Build
-        run: su tester -c bin/build
-
-      - name: Test
-        run: su tester -c 'LANG=en_US.UTF-8 bin/test'
+          unset WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE DBUS_SESSION_BUS_ADDRESS
+          ulimit -c 0
+          bin/test
