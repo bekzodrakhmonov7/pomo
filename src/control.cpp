@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalSocket>
+#include <QProcess>
 #include <QSaveFile>
 #include <QDateTime>
 #include <QFileInfo>
@@ -59,6 +60,14 @@ Control::Control(Backend *backend, const QString &directory, QObject *parent)
         }
     });
 
+    // One word to the shell for a burst of changes.
+    m_tell.setSingleShot(true);
+    m_tell.setInterval(40);
+    connect(&m_tell, &QTimer::timeout, this, [this] {
+        if (!m_shell.isEmpty())
+            QProcess::startDetached(m_shell, {"-q", "pomo.timer", "refresh"});
+    });
+
     connect(m_backend, &Backend::stateChanged, this, &Control::publish);
     connect(m_backend, &Backend::errorChanged, this, &Control::publish);
     publish();
@@ -82,6 +91,8 @@ Control::~Control() {
         return;
     // No file means no Pomo, so the bar widget hides itself.
     QFile::remove(statePath());
+    if (!m_shell.isEmpty())
+        QProcess::startDetached(m_shell, {"-q", "pomo.timer", "refresh"});
     m_server.close();
 }
 
@@ -164,6 +175,8 @@ void Control::publish() {
         file.write(QJsonDocument(state).toJson(QJsonDocument::Compact));
         file.commit();
     }
+    if (!m_shell.isEmpty())
+        m_tell.start();
 }
 
 Control::Answer Control::ask(const QString &command, const QString &directory) {

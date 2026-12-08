@@ -364,6 +364,8 @@ int main(int argc, char *argv[]) {
     // the sound player and for the shell.
     Alarm alarm(&backend, looking ? "true" : QString());
     Quiet quiet(&backend, looking ? "true" : QString());
+    if (!looking)
+        control.setShell(QStandardPaths::findExecutable("omarchy-shell"));
     control.attach(&alarm, &quiet);
     // A look runs nobody's scripts.
     std::unique_ptr<Hooks> hooks;

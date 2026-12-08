@@ -17,5 +17,9 @@
   "card.quiet": "Отключать уведомления во время фокуса",
   "card.alarm": "Подавать сигнал в конце фазы",
   "card.open": "Открыть Pomo",
-  "card.openHint": "Показать окно Pomo (O)"
+  "card.openHint": "Показать окно Pomo (O)",
+  "tooltip.waiting": "%1 ждёт · сессия %2 из %3\nКлик — управление · правый клик — старт · средний клик — пропустить",
+  "card.waiting": "Ждёт вас уже %1",
+  "card.outdated": "Pomo обновлён. Закройте его командой pomo quit и откройте снова.",
+  "card.mismatch": "Этот виджет от другой версии Pomo. Выполните pomo widget install."
 }

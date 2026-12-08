@@ -195,6 +195,10 @@ struct BarModel {
                 function remaining(text, now) { return Model.remaining(Model.parseState(text), now) }
                 function progress(text, now) { return Model.progress(Model.parseState(text), now) }
                 function key(text, scanCode) { return Model.keyName(text, scanCode) }
+                function waited(text, now) { return Model.waited(Model.parseState(text), now) }
+                function untilNextSecond(text, now) { return Model.untilNextSecond(Model.parseState(text), now) }
+                function staleness(text) { return Model.staleness(Model.parseState(text)) }
+                function version() { return Model.version }
             }
         )", QUrl("qrc:/widget/BarModelTest.qml"));
         object.reset(component.create());
@@ -1502,6 +1506,51 @@ private slots:
         const QByteArray paused = readFile(control.statePath()).toUtf8();
         QCOMPARE(model.call("remaining", paused, double(rig.now + 3600000)).toInt(), 15 * 60);
         QCOMPARE(model.call("progress", paused, double(rig.now + 3600000)).toDouble(), 0.4);
+    }
+
+    void theBarLightsUpForAPhaseThatWaits()
+    {
+        Rig rig;
+        QTemporaryDir runtime;
+        Control control(rig.backend.get(), runtime.path());
+        BarModel model;
+        QVERIFY2(model.object, qPrintable(model.problem));
+        auto published = [&] { return readFile(control.statePath()).toUtf8(); };
+
+        QCOMPARE(model.call("waited", published(), double(rig.now)).toInt(), 0);
+        control.handle("toggle");
+        QCOMPARE(model.call("waited", published(), double(rig.now + 60000)).toInt(), 0);
+        rig.pass(25 * 60000);
+        // Waiting from the moment the phase ran out, and counting.
+        QCOMPARE(model.call("waited", published(), double(rig.now)).toInt(), 1);
+        QCOMPARE(model.call("waited", published(), double(rig.now + 192500)).toInt(), 192);
+        control.handle("toggle");
+        QCOMPARE(model.call("waited", published(), double(rig.now + 192500)).toInt(), 0);
+
+        // The seconds turn when the window's do: 400 ms into a second of a
+        // running phase, the next one is 400 ms away.
+        QCOMPARE(model.call("untilNextSecond", published(), double(rig.now + 600)).toInt(), 410);
+        // The clock set back shows no more time than the phase has.
+        QCOMPARE(model.call("remaining", published(), double(rig.now - 3600000)).toInt(), 5 * 60);
+    }
+
+    void theBarSaysWhenPomoAndItsWidgetDoNotBelongTogether()
+    {
+        BarModel model;
+        QVERIFY2(model.object, qPrintable(model.problem));
+        QVariant version;
+        QMetaObject::invokeMethod(model.object.get(), "version", Q_RETURN_ARG(QVariant, version));
+        QCOMPARE(version.toString(), QString(POMO_VERSION));
+
+        auto staleness = [&](const QJsonObject &state) {
+            return model.call("staleness", QString::fromUtf8(QJsonDocument(state).toJson())).toString();
+        };
+        QCOMPARE(staleness({{"version", POMO_VERSION}, {"outdated", false}}), QString());
+        // Upgraded under a Pomo that is still open, or one from before it said.
+        QCOMPARE(staleness({{"version", POMO_VERSION}, {"outdated", true}}), QString("outdated"));
+        QCOMPARE(staleness({{"phase", "focus"}}), QString("outdated"));
+        QCOMPARE(staleness({{"version", "<b>9</b>"}}), QString("outdated"));
+        QCOMPARE(staleness({{"version", "99.0.0"}}), QString("mismatch"));
     }
 
     void theBarKeepsOnlyWhatItKnowsFromTheStateFile()

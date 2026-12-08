@@ -24,6 +24,8 @@ FocusScope {
   // A Pomo from before the card publishes neither switch and knows none of
   // the newer commands, so the card keeps to what that Pomo can do.
   readonly property bool current: !!timer && timer.quiet !== null && timer.alarm !== null
+  // Whether the Pomo behind the card and the widget belong together.
+  readonly property string staleness: Model.staleness(timer)
 
   // One cursor for the keyboard and the pointer: whatever either last
   // reached is what Enter acts on. It starts on the main button,
@@ -102,6 +104,12 @@ FocusScope {
   // The window's letters and signs. The catcher below has had its turn at
   // the arrows, Space, Enter, Tab, and Escape by the time a key gets here.
   Keys.onPressed: function(event) {
+    // Ctrl+Z takes back a stray skip or restart, as it does in the window.
+    if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier) && card.current) {
+      if (!event.isAutoRepeat) pomo.send((event.modifiers & Qt.ShiftModifier) ? "redo" : "undo")
+      event.accepted = true
+      return
+    }
     if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return
     var action = ({ "s": "skip", "r": "reset", "+": "longer", "=": "longer", "-": "shorter",
                     "m": "alarm", "d": "quiet", "o": "open" })[Model.keyName(event.text, event.nativeScanCode)]
@@ -142,10 +150,12 @@ FocusScope {
         foreground: card.foreground
         fontFamily: card.fontFamily
         title: card.pomo.phaseName
-        meta: card.pomo.strings.t(card.pomo.running ? "card.session" : "card.sessionPaused")
-          .arg(I18n.formatNumber(card.timer ? card.timer.cyclePosition : 1))
-          .arg(I18n.formatNumber(card.timer ? card.timer.cycleLength : 4))
-        iconOpacity: card.pomo.running ? 1 : 0.5
+        meta: card.pomo.waiting
+          ? card.pomo.strings.t("card.waiting").arg(card.pomo.clock(card.pomo.waited))
+          : card.pomo.strings.t(card.pomo.running ? "card.session" : "card.sessionPaused")
+              .arg(I18n.formatNumber(card.timer ? card.timer.cyclePosition : 1))
+              .arg(I18n.formatNumber(card.timer ? card.timer.cycleLength : 4))
+        iconOpacity: card.pomo.running || card.pomo.waiting ? 1 : 0.5
 
         iconComponent: Text {
           textFormat: Text.PlainText
@@ -239,12 +249,15 @@ FocusScope {
         }
       }
 
-      // Whatever Pomo couldn't do, in its own words.
+      // Whatever Pomo couldn't do, in its own words, and before that
+      // whether this Pomo and this widget belong together at all.
       Text {
         visible: text !== ""
         width: parent.width
         textFormat: Text.PlainText
-        text: card.timer ? card.timer.trouble : ""
+        text: [card.staleness === "outdated" ? card.pomo.strings.t("card.outdated")
+               : card.staleness === "mismatch" ? card.pomo.strings.t("card.mismatch") : "",
+               card.timer ? card.timer.trouble : ""].filter(function(line) { return line !== "" }).join("\n")
         color: Commons.Color.urgent
         font.family: card.fontFamily
         font.pixelSize: Style.font.caption

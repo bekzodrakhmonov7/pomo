@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
 
 class Alarm;
 class Backend;
@@ -54,6 +55,9 @@ public:
 
     // The state the bar widget reads, written atomically.
     void publish();
+    // The Omarchy shell, to be told when the state changed, so the widget
+    // has no need to keep looking. Without one, nobody is told.
+    void setShell(const QString &shell) { m_shell = shell; }
 
 signals:
     void showRequested();
@@ -69,4 +73,6 @@ private:
     bool m_owner = false;
     bool m_outdated = false;
     QLocalServer m_server;
+    QString m_shell;
+    QTimer m_tell;
 };

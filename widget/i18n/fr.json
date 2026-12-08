@@ -17,5 +17,9 @@
   "card.quiet": "Couper les notifications en concentration",
   "card.alarm": "Sonner l’alarme à la fin d’une phase",
   "card.open": "Ouvrir Pomo",
-  "card.openHint": "Afficher la fenêtre de Pomo (O)"
+  "card.openHint": "Afficher la fenêtre de Pomo (O)",
+  "tooltip.waiting": "%1 en attente · session %2 sur %3\nClic pour les commandes · clic droit pour démarrer · clic du milieu pour passer",
+  "card.waiting": "Vous attend depuis %1",
+  "card.outdated": "Pomo a été mis à jour. Quittez-le avec pomo quit, puis rouvrez-le.",
+  "card.mismatch": "Ce widget vient d'une autre version de Pomo. Lancez pomo widget install."
 }

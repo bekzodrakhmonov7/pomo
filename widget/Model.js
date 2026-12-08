@@ -10,6 +10,10 @@ var phases = ["focus", "short_break", "long_break"]
 var longestPhase = 86400
 var mostTrouble = 300
 
+// The Pomo this widget shipped with. One of another version may publish
+// things the widget doesn't know, or lack commands the card sends.
+var version = "0.3.0"
+
 function whole(value, least, most, fallback) {
   var number = Math.floor(Number(value))
   if (!isFinite(number)) return fallback
@@ -37,6 +41,11 @@ function parseState(text) {
     cyclePosition: whole(data.cyclePosition, 1, 99, 1),
     cycleLength: whole(data.cycleLength, 1, 99, 4),
     pid: whole(data.pid, 0, 4194304, 0),
+    // Since when a phase that ran out has waited to be started, or 0.
+    waitingSince: Number(data.waitingSince) > 0 ? Number(data.waitingSince) : 0,
+    // A version that doesn't read as one is as good as none.
+    version: /^[0-9]+(\.[0-9]+){1,3}$/.test(String(data.version)) ? String(data.version) : "",
+    outdated: data.outdated === true,
     // A Pomo from before the card says nothing of its switches, and the card
     // leaves out the ones it can't show.
     alarm: typeof data.alarm === "boolean" ? data.alarm : null,
@@ -50,7 +59,34 @@ function parseState(text) {
 function remaining(timer, now) {
   if (!timer) return 0
   if (!timer.running) return timer.remaining
-  return Math.min(longestPhase, Math.max(0, Math.ceil((timer.endsAt - now) / 1000)))
+  // Never more than the phase has, whatever the clock was set to.
+  var most = timer.total > 0 ? timer.total : longestPhase
+  return Math.min(most, Math.max(0, Math.ceil((timer.endsAt - now) / 1000)))
+}
+
+// Seconds a phase that ran out has waited for its user; 0 when none has.
+function waited(timer, now) {
+  if (!timer || timer.running || !(timer.waitingSince > 0)) return 0
+  return Math.min(longestPhase, Math.max(1, Math.floor((now - timer.waitingSince) / 1000)))
+}
+
+// Milliseconds until the shown second changes, so the bar's seconds turn
+// when the window's do rather than up to a second later.
+function untilNextSecond(timer, now) {
+  var from = timer && timer.running ? timer.endsAt - now : timer ? now - timer.waitingSince : 0
+  var part = ((from % 1000) + 1000) % 1000
+  var left = timer && timer.running ? part : 1000 - part
+  return Math.max(20, Math.min(1000, Math.round(left) + 10))
+}
+
+// What the card should say about the Pomo behind it: "outdated" when the
+// one that is open predates an upgrade, "mismatch" when it and the widget
+// are of different versions, "" when all is well.
+function staleness(timer) {
+  if (!timer) return ""
+  if (timer.outdated) return "outdated"
+  if (timer.version === "") return "outdated"
+  return timer.version === version ? "" : "mismatch"
 }
 
 // How much of the phase is behind, from 0 to 1.

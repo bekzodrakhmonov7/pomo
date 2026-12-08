@@ -17,5 +17,9 @@
   "card.quiet": "Silence notifications in focus",
   "card.alarm": "Ring an alarm when a phase ends",
   "card.open": "Open Pomo",
-  "card.openHint": "Show the Pomo window (O)"
+  "card.openHint": "Show the Pomo window (O)",
+  "tooltip.waiting": "%1 is waiting · session %2 of %3\nClick for controls · right click to start · middle click to skip",
+  "card.waiting": "Waiting for you for %1",
+  "card.outdated": "Pomo was updated. Quit it with pomo quit, then open it again.",
+  "card.mismatch": "This widget is from another version of Pomo. Run pomo widget install."
 }

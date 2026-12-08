@@ -7,9 +7,11 @@ import qs.Ui
 import "Model.js" as Model
 
 // The running Pomo timer, in the bar, and the card that opens from it. Pomo
-// writes its state to $XDG_RUNTIME_DIR/pomo/state.json whenever it changes;
-// the widget counts down to the end time itself, so the file isn't rewritten
-// every second. It hides when Pomo isn't open.
+// writes its state to $XDG_RUNTIME_DIR/pomo/state.json whenever it changes,
+// and tells the widget to read it again; the widget counts down to the end
+// time itself, so the file isn't rewritten every second. It hides when Pomo
+// isn't open, and then costs nothing. A phase that ran out and waits to be
+// started lights up rather than dims.
 //
 // Left click opens the card, right click starts or pauses, middle click skips.
 Panel {
@@ -40,6 +42,9 @@ Panel {
   // keeps nothing ticking.
   readonly property bool running: live && timer.running
   readonly property bool onBreak: timer !== null && timer.phase !== "focus"
+  // A phase ran out, and the next one waits for its user, for this long.
+  readonly property int waited: live ? Model.waited(timer, now) : 0
+  readonly property bool waiting: waited > 0
   readonly property int remaining: Model.remaining(timer, now)
   readonly property real progress: Model.progress(timer, now)
   readonly property string phaseName: {
@@ -64,7 +69,9 @@ Panel {
 
   // Brings Pomo's window forward, starting Pomo when it isn't running.
   function launch() {
-    if (bar) bar.run("omarchy-launch-or-focus pomo 'uwsm-app -- pomo'")
+    // The pattern is anchored: a bare word would also match a terminal
+    // sitting in ~/Work/pomo or a browser tab that mentions it.
+    if (bar) bar.run("omarchy-launch-or-focus '^pomo$' 'uwsm-app -- pomo'")
   }
 
   // The bar and the shell's hotkeys open and close the card through these.
@@ -124,11 +131,12 @@ Panel {
     onPathChanged: if (path === "") root.alive = false
   }
 
-  // Pomo replaces the file atomically, which can drop the inotify watch, and
-  // a Pomo started after the shell creates it fresh; a slow re-read covers both.
+  // Pomo says when its state changed (refresh, below), so nothing is read
+  // while Pomo is closed. While one is believed open, a slow look checks
+  // that it still is: a Pomo that was killed says nothing on its way out.
   Timer {
-    interval: 3000
-    running: true
+    interval: 5000
+    running: root.timer !== null
     repeat: true
     onTriggered: {
       stateFile.reload()
@@ -136,13 +144,19 @@ Panel {
     }
   }
 
-  // Ticks only while the timer runs, so a paused Pomo costs nothing.
+  // Turns the seconds as they turn, while there is something to count: the
+  // time left, or how long a phase has waited. A paused Pomo costs nothing.
   Timer {
+    id: seconds
     interval: 1000
-    running: root.running
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: root.now = Date.now()
+    running: root.running || root.waiting
+    repeat: false
+    onRunningChanged: if (running) root.now = Date.now()
+    onTriggered: {
+      root.now = Date.now()
+      interval = Model.untilNextSecond(root.timer, root.now)
+      restart()
+    }
   }
 
   ShellIpc {
@@ -164,10 +178,11 @@ Panel {
     text: root.vertical
       ? I18n.formatNumber(Math.ceil(root.remaining / 60))
       : root.glyph + "  " + root.clock(root.remaining)
-    dimmed: !root.running
+    dimmed: !root.running && !root.waiting
+    active: root.waiting
     horizontalMargin: 8.75
     verticalPadding: 8.75
-    tooltipText: root.strings.t(root.running ? "tooltip.running" : "tooltip.paused")
+    tooltipText: root.strings.t(root.running ? "tooltip.running" : root.waiting ? "tooltip.waiting" : "tooltip.paused")
       .arg(root.phaseName)
       .arg(I18n.formatNumber(root.timer ? root.timer.cyclePosition : 1))
       .arg(I18n.formatNumber(root.timer ? root.timer.cycleLength : 4))

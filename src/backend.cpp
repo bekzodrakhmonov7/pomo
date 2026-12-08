@@ -88,7 +88,7 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
 
     m_totalMs = m_remainingMs = m_lengths[Focus];
 
-    m_ticker.setInterval(200);
+    m_ticker.setSingleShot(true);
     connect(&m_ticker, &QTimer::timeout, this, &Backend::tick);
 
     loadState();
@@ -263,7 +263,13 @@ void Backend::run() {
     m_running = true;
     m_tickClock = m_clock();
     m_tickAwake = m_awake();
-    m_ticker.start();
+    wait();
+}
+
+// Wakes for the next tick just as the shown second turns, so the window and
+// the bar change together, with one wake a second rather than five.
+void Backend::wait() {
+    m_ticker.start(int(std::clamp<qint64>(remainingMs() % 1000 + 10, 20, 1000)));
 }
 
 // True when the running phase is over and has now been counted. Whatever
@@ -365,6 +371,7 @@ void Backend::tick() {
         m_lastSecond = remaining();
         emit remainingChanged();
     }
+    wait();
 }
 
 // A phase ran out: count it, line up the next one paused, so a break never

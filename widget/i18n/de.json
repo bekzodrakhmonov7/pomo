@@ -17,5 +17,9 @@
   "card.quiet": "Im Fokus nicht stören",
   "card.alarm": "Alarm am Ende einer Phase",
   "card.open": "Pomo öffnen",
-  "card.openHint": "Pomo-Fenster zeigen (O)"
+  "card.openHint": "Pomo-Fenster zeigen (O)",
+  "tooltip.waiting": "%1 wartet · Einheit %2 von %3\nKlick für Bedienelemente · Rechtsklick zum Starten · Mittelklick zum Überspringen",
+  "card.waiting": "Wartet seit %1 auf dich",
+  "card.outdated": "Pomo wurde aktualisiert. Beende es mit pomo quit und öffne es erneut.",
+  "card.mismatch": "Dieses Widget stammt aus einer anderen Pomo-Version. Führe pomo widget install aus."
 }

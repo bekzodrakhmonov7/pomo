@@ -17,5 +17,9 @@
   "card.quiet": "Slå notifikationer fra i fokus",
   "card.alarm": "Ring med en alarm, når en fase slutter",
   "card.open": "Åbn Pomo",
-  "card.openHint": "Vis Pomos vindue (O)"
+  "card.openHint": "Vis Pomos vindue (O)",
+  "tooltip.waiting": "%1 venter · session %2 af %3\nKlik for knapper · højreklik for at starte · midterklik for at springe over",
+  "card.waiting": "Har ventet på dig i %1",
+  "card.outdated": "Pomo blev opdateret. Afslut det med pomo quit, og åbn det igen.",
+  "card.mismatch": "Denne widget er fra en anden version af Pomo. Kør pomo widget install."
 }

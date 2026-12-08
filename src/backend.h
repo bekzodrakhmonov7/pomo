@@ -126,6 +126,7 @@ private:
     bool startOverIfANewDayBegan();
     void record(qint64 endedMs, qint64 lengthMs);
     void run();
+    void wait();
     void failed(bool &flag, bool now);
     void startPhase(Phase phase);
     qint64 remainingMs() const;
