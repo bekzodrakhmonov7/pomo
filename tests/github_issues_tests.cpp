@@ -15,7 +15,7 @@ private slots:
             rig.backend->setTask("");
             switchGitHubOn(rig);
             Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
-                                Gh::issue("beka/notes", 3, "Write up the meeting")});
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
         });
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
@@ -101,7 +101,7 @@ private slots:
             rig.backend->setTask("");
             switchGitHubOn(rig);
             Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
-                                Gh::issue("beka/notes", 3, "Write up the meeting")});
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
         });
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
@@ -124,7 +124,7 @@ private slots:
         // repository and number.
         QTest::keyClick(w.window, Qt::Key_Space);
         w.rig.pass(25 * 60000);
-        QVERIFY(readFile(w.rig.backend->historyFile()).endsWith("\t25\tWrite up the meeting\tbeka/notes#3\n"));
+        QVERIFY(readFile(w.rig.backend->historyFile()).endsWith("\t25\tWrite up the meeting\thome/notes#3\n"));
         QCOMPARE(sessionsByTask(w.rig), (QStringList{"Lecture 3: 1", "Write up the meeting: 1"}));
 
         // The task list has it first, as the current task, and its row says
@@ -132,7 +132,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_T);
         QTRY_COMPARE(w.names(), (QStringList{"Write up the meeting", "Lecture 3", "Fix the crash on resume"}));
         QCOMPARE(w.names("current"), QStringList{"Write up the meeting"});
-        QCOMPARE(w.marks(), (QStringList{"beka/notes#3", "", "acme/app#12"}));
+        QCOMPARE(w.marks(), (QStringList{"home/notes#3", "", "acme/app#12"}));
         QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "1 session · 25 min", ""}));
 
         // A Pomo opened on these files finds the issue its current task.
@@ -156,7 +156,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_N);
         QTest::keyClick(w.window, Qt::Key_T);
         QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting", "Fix the crash on resume"}));
-        QCOMPARE(w.marks(), (QStringList{"", "beka/notes#3", "acme/app#12"}));
+        QCOMPARE(w.marks(), (QStringList{"", "home/notes#3", "acme/app#12"}));
         QCOMPARE(w.taken(), (QStringList{"2 sessions · 50 min", "1 session · 25 min", ""}));
         QCOMPARE(sessionsByTask(w.rig), (QStringList{"Lecture 3: 2", "Write up the meeting: 1"}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
@@ -473,7 +473,7 @@ private slots:
     {
         // A local task, and two open issues assigned to me.
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         Window w([&](Rig &rig) {
             rig.backend->setTask("Lecture 3");
             rig.backend->setTask("");
@@ -507,7 +507,7 @@ private slots:
         QVERIFY(w.answered());
         QCOMPARE(w.gh.said().size(), 3);
         QCOMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting"}));
-        QCOMPARE(w.marks(), (QStringList{"", "beka/notes#3"}));
+        QCOMPARE(w.marks(), (QStringList{"", "home/notes#3"}));
         QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Write up the meeting"}));
         // Its session is in the stats as before, under its title.
         QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
@@ -531,7 +531,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_T);
         QVERIFY(w.answered());
         QCOMPARE(w.names(), (QStringList{"Fix the crash on resume", "Lecture 3", "Write up the meeting"}));
-        QCOMPARE(w.marks(), (QStringList{"acme/app#12", "", "beka/notes#3"}));
+        QCOMPARE(w.marks(), (QStringList{"acme/app#12", "", "home/notes#3"}));
         QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "", ""}));
         QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
 
@@ -603,7 +603,7 @@ private slots:
         // A local task and two issues. The first issue is the current task,
         // and its focus phase has run for ten minutes.
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         Window w([&](Rig &rig) {
             rig.backend->setTask("Lecture 3");
             rig.backend->setTask("");
@@ -733,7 +733,7 @@ private slots:
     void f5BringsTheIssuesUpToDateAndAsksOnlyOnceAtATime()
     {
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         Window w([&](Rig &rig) {
             rig.backend->setTask("Lecture 3");
             rig.backend->setTask("");
@@ -837,7 +837,7 @@ private slots:
         };
         const QString hint("Press ? for shortcuts");
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         for (const Way &way : ways) {
             // A local task and an issue, which GitHub has answered with.
             Window w([&](Rig &rig) {
@@ -972,7 +972,7 @@ private slots:
     {
         // A Pomo that has GitHub's answer: two issues, beside a local task.
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         const QJsonObject settings = Gh::issue("acme/app", 20, "Tidy the settings");
         auto first = std::make_unique<Window>([&](Rig &rig) {
             rig.backend->setTask("Lecture 3");
@@ -1004,7 +1004,7 @@ private slots:
             // time, while GitHub is being asked and has not answered.
             QCOMPARE(w.view(), QString("tasks"));
             QCOMPARE(w.names(), lastTime);
-            QCOMPARE(w.marks(), (QStringList{"", "acme/app#12", "beka/notes#3"}));
+            QCOMPARE(w.marks(), (QStringList{"", "acme/app#12", "home/notes#3"}));
             QVERIFY(w.github->refreshing());
             QTRY_COMPARE(w.gh.said().size(), 1);
             QCOMPARE(w.names(), lastTime);
@@ -1046,7 +1046,7 @@ private slots:
     void gitHubIsAskedNothingWhileTheWindowIsClosed()
     {
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         Window w([&](Rig &rig) {
             rig.backend->setTask("Lecture 3");
             rig.backend->setTask("");
@@ -1103,7 +1103,7 @@ private slots:
         // session was spent on the first issue, which is the current task
         // still, with the break after it waiting.
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         auto first = std::make_unique<Window>([&](Rig &rig) {
             rig.backend->setTask("Lecture 3");
             rig.backend->setTask("");
@@ -1182,7 +1182,7 @@ private slots:
         QCOMPARE(w.view(), QString("tasks"));
         const QStringList back{"Fix the crash on resume", "Lecture 3", "Write up the meeting"};
         QCOMPARE(w.names(), back);
-        QCOMPARE(w.marks(), (QStringList{"acme/app#12", "", "beka/notes#3"}));
+        QCOMPARE(w.marks(), (QStringList{"acme/app#12", "", "home/notes#3"}));
         QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "", ""}));
         QCOMPARE(openTasks(w.rig.dir), back);
         QVERIFY(w.github->refreshing());

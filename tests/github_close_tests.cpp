@@ -15,7 +15,7 @@ private slots:
             rig.backend->setTask("");
             switchGitHubOn(rig);
             Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
-                                Gh::issue("beka/notes", 3, "Write up the meeting")});
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
         });
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
@@ -59,7 +59,7 @@ private slots:
         Window w([](Rig &rig) {
             switchGitHubOn(rig);
             Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
-                                Gh::issue("beka/notes", 3, "Write up the meeting")});
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
         });
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
@@ -104,7 +104,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_X);
         QCOMPARE(w.status(), QString("Closing on GitHub: Write up the meeting"));
         QTRY_COMPARE(w.gh.told(), (QStringList{"issue close https://github.com/acme/app/issues/12",
-                                               "issue close https://github.com/beka/notes/issues/3"}));
+                                               "issue close https://github.com/home/notes/issues/3"}));
         QCOMPARE(w.names(), (QStringList{"Fix the crash on resume", "Write up the meeting", "Read chapter 4"}));
 
         // When GitHub answers, both are done, each closed once, and the
@@ -181,7 +181,7 @@ private slots:
         Window w([](Rig &rig) {
             switchGitHubOn(rig);
             Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
-                                Gh::issue("beka/notes", 3, "Write up the meeting")});
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
         });
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
@@ -206,7 +206,7 @@ private slots:
         QCOMPARE(w.view(), QString("timer"));
         QVERIFY(w.rig.backend->running());
         // A closed issue is not among those GitHub gives from here on.
-        w.gh.assign({Gh::issue("beka/notes", 3, "Write up the meeting")});
+        w.gh.assign({Gh::issue("home/notes", 3, "Write up the meeting")});
 
         // The phase runs out: the session is added to the issue, and after
         // that there is no current task.
@@ -230,7 +230,7 @@ private slots:
         QVERIFY(!task->isVisible());
         QCOMPARE(openTasks(w.rig.dir), QStringList());
         QCOMPARE(w.gh.told(), (QStringList{"issue close https://github.com/acme/app/issues/12",
-                                           "issue close https://github.com/beka/notes/issues/3"}));
+                                           "issue close https://github.com/home/notes/issues/3"}));
         QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
@@ -594,7 +594,7 @@ private slots:
     {
         // Two issues, the first of which is marked done, and so closed.
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         Window w([&](Rig &rig) {
             switchGitHubOn(rig);
             Gh(rig.dir).assign({crash, meeting});
@@ -656,7 +656,7 @@ private slots:
         // A local task and two issues. The first issue has a finished focus
         // session, and nothing is the current task.
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         const QString close = "issue close https://github.com/acme/app/issues/12";
         auto first = std::make_unique<Window>([&](Rig &rig) {
             rig.backend->setTask("Lecture 3");
@@ -707,7 +707,7 @@ private slots:
             // with the session it had, and nothing is said of it.
             w.rig.pass(5 * 60000);
             QCOMPARE(refreshed(), (QStringList{"Fix the crash on resume", "Write up the meeting"}));
-            QCOMPARE(w.marks(), (QStringList{"acme/app#12", "beka/notes#3"}));
+            QCOMPARE(w.marks(), (QStringList{"acme/app#12", "home/notes#3"}));
             QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", ""}));
             QCOMPARE(openTasks(w.rig.dir), (QStringList{"Fix the crash on resume", "Write up the meeting"}));
             QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
@@ -788,7 +788,7 @@ private slots:
         // Two issues. The first is the current task, and is marked done, and
         // so closed: what GitHub answers from here on has it no longer.
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         Window w([&](Rig &rig) {
             switchGitHubOn(rig);
             Gh(rig.dir).assign({crash, meeting});
@@ -874,7 +874,7 @@ private slots:
         // Two issues. X on the first: GitHub is told to close it, and gh is
         // slow to say that it has.
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject meeting = Gh::issue("home/notes", 3, "Write up the meeting");
         Window w([&](Rig &rig) {
             switchGitHubOn(rig);
             Gh(rig.dir).assign({crash, meeting});
