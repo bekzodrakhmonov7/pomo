@@ -341,9 +341,13 @@ while an answer is still on its way starts no second search.
 
 Pomo asks through [`gh`](https://cli.github.com), GitHub's own command, as
 whoever is signed in to it with `gh auth login`, and keeps no token of its
-own. With the setting left out, Pomo never runs `gh`; and when `gh` isn't
-installed, isn't signed in or can't reach GitHub, the task list stays as it
-was.
+own. With the setting left out, Pomo never runs `gh`.
+
+A refresh that fails gets in nobody's way. The task list keeps the issues of
+the last answer, local tasks and the timer work as ever, and a line at the
+bottom of the window says what is wrong: `gh` is not installed, `gh` is not
+signed in, or GitHub didn't answer, which is what a computer with no network
+gets. The line goes once a refresh works.
 
 Issues and local tasks, the ones made in Pomo itself, are one list, in the
 one order. An issue's row says where it is from under its name, its

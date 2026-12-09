@@ -18,9 +18,12 @@
 // signed in already. Pomo keeps no token of its own.
 //
 // Nothing waits for gh. It is started and left to answer, and the window and
-// the timer go on meanwhile.
+// the timer go on meanwhile. When no answer comes of it the task list keeps
+// the issues of the last one, and failure() says what was wrong until a
+// refresh works.
 class GitHub : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QString failure READ failure NOTIFY failureChanged)
 
 public:
     // gh is looked for on the PATH each time it is needed; tests pass their
@@ -40,9 +43,26 @@ public:
     // yet.
     bool refreshing() const { return m_refreshing; }
 
+    // What was wrong when the issues were last to be refreshed, for the
+    // window to say in its notes: "no gh" when gh is not installed, "not
+    // signed in" when nobody is signed in to it, "no answer" for anything
+    // else, which as far as gh tells is no network. Empty once a refresh has
+    // worked, and before any was tried. It is a word and not a sentence, so
+    // that the sentence follows the language. The task list has the issues
+    // of the last answer meanwhile.
+    QString failure() const;
+
+    // From here on GitHub is asked for nothing: the task list keeps the
+    // issues it has, and there is no failure to tell of. A look at the
+    // window does this, which is to show what its files hold and go nowhere.
+    void stayOffline() { m_offline = true; }
+
     // How long gh is given to answer before it is given up on. Tests shorten
     // it.
     void setPatience(int ms) { m_patience = ms; }
+
+signals:
+    void failureChanged();
 
 private:
     // What came of running gh: it did what it was asked and printed this, or
@@ -64,7 +84,10 @@ private:
     QPointer<Backend> m_backend;
     QString m_gh;
     bool m_enabled = false;
+    bool m_offline = false;
     bool m_refreshing = false;
+    // How the last refresh ended.
+    Answer::Kind m_ended = Answer::Fine;
     // A search took a second or so over a good network when this was written.
     int m_patience = 30000;
 };

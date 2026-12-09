@@ -55,7 +55,7 @@ GitHub::~GitHub() {
 }
 
 void GitHub::refresh() {
-    if (!m_enabled || m_refreshing)
+    if (!m_enabled || m_offline || m_refreshing)
         return;
     m_refreshing = true;
     run(Search, [this](const Answer &answer) { refreshed(answer); });
@@ -67,9 +67,24 @@ void GitHub::refreshed(Answer answer) {
     // A gh that says it is fine and prints something else has not answered.
     if (answer.kind == Answer::Fine && !issuesIn(answer.printed, &issues))
         answer.kind = Answer::Failed;
-    // Whatever went wrong, the task list stays as the last answer left it.
+    // Whatever went wrong, the task list stays as the last answer left it,
+    // and what went wrong is there to be said until a refresh works.
     if (answer.kind == Answer::Fine && m_backend)
         m_backend->takeIssues(issues);
+    if (answer.kind != m_ended) {
+        m_ended = answer.kind;
+        emit failureChanged();
+    }
+}
+
+QString GitHub::failure() const {
+    switch (m_ended) {
+    case Answer::NoGh: return "no gh";
+    case Answer::NotSignedIn: return "not signed in";
+    case Answer::Failed: return "no answer";
+    case Answer::Fine: break;
+    }
+    return {};
 }
 
 void GitHub::run(const QStringList &arguments, std::function<void(const Answer &)> then) {

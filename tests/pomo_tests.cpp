@@ -5927,6 +5927,144 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void aRefreshThatFailsLeavesTheLastAnswerAndSaysWhatIsWrong()
+    {
+        // The three things that can be wrong, and the line for each. The
+        // second and third last for as long as the stand-in's marker file is
+        // there, with the exit code gh has for each in it.
+        struct Way {
+            const char *what;
+            std::function<void(const Gh &)> breaks;
+            QString line, german;
+        };
+        const QList<Way> ways{
+            {"gh is not installed", [](const Gh &gh) { QFile::remove(gh.program); },
+             "Couldn't refresh the issues: gh is not installed.",
+             "Issues nicht aktualisiert: gh ist nicht installiert."},
+            {"nobody is signed in to gh", [](const Gh &gh) { writeFile(gh.broken, "4"); },
+             "Couldn't refresh the issues: gh is not signed in.",
+             "Issues nicht aktualisiert: gh ist nicht angemeldet."},
+            {"gh fails, as it does with no network", [](const Gh &gh) { writeFile(gh.broken, "1"); },
+             "Couldn't refresh the issues: GitHub didn't answer.",
+             "Issues nicht aktualisiert: GitHub hat nicht geantwortet."},
+        };
+        const QString hint("Press ? for shortcuts");
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        for (const Way &way : ways) {
+            // A local task and an issue, which GitHub has answered with.
+            Window w([&](Rig &rig) {
+                rig.backend->setTask("Lecture 3");
+                rig.backend->setTask("");
+                switchGitHubOn(rig);
+                Gh(rig.dir).assign({crash});
+            });
+            QVERIFY2(w.window, way.what);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            const QStringList lastTime{"Lecture 3", "Fix the crash on resume"};
+            QTRY_VERIFY2(w.names() == lastTime, way.what);
+            QVERIFY(w.answered());
+            QVERIFY2(w.status() == hint, way.what);
+
+            // gh breaks. What its answer would be now is no issue at all,
+            // which the stand-in prints before it fails: Pomo goes by how
+            // gh ended. The refresh fails, the bottom line says what is
+            // wrong, and the task list is as the last answer left it.
+            way.breaks(w.gh);
+            w.gh.assign({});
+            QTest::keyClick(w.window, Qt::Key_F5);
+            QVERIFY(w.answered());
+            QVERIFY2(w.status() == way.line, qPrintable(w.status()));
+            QVERIFY2(w.names() == lastTime, way.what);
+            QVERIFY2(openTasks(w.rig.dir) == lastTime, way.what);
+
+            // For as long as it is broken, every refresh ends the same way.
+            QTest::keyClick(w.window, Qt::Key_T);
+            QTest::keyClick(w.window, Qt::Key_T);
+            QVERIFY(w.answered());
+            QVERIFY2(w.status() == way.line, qPrintable(w.status()));
+            QVERIFY2(w.names() == lastTime, way.what);
+
+            // The line is in the language of the moment.
+            write(w.rig.dir.filePath("language"), "de\n");
+            QTRY_VERIFY2(w.status() == way.german, qPrintable(w.status()));
+            write(w.rig.dir.filePath("language"), "en\n");
+            QTRY_VERIFY2(w.status() == way.line, qPrintable(w.status()));
+
+            // Local tasks work as usual, and so does the timer: a task is
+            // added and picked, and a focus session started for it. The
+            // line is one of the bottom line's notes, with the others.
+            QTest::keyClick(w.window, Qt::Key_A);
+            QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+            w.type("Read chapter 4");
+            QTest::keyClick(w.window, Qt::Key_Return);
+            QTRY_VERIFY2(w.names() == (QStringList{"Lecture 3", "Fix the crash on resume", "Read chapter 4"}), way.what);
+            QVERIFY2(w.names("cursor") == QStringList{"Read chapter 4"}, way.what);
+            QTest::keyClick(w.window, Qt::Key_Return);
+            QVERIFY2(w.view() == "timer" && w.rig.backend->task() == "Read chapter 4", way.what);
+            QVERIFY2(w.status() == way.line, qPrintable(w.status()));
+            QTest::keyClick(w.window, Qt::Key_Space);
+            QVERIFY(w.rig.backend->running());
+            QTRY_VERIFY2(w.status() == "Notifications silenced · " + way.line, qPrintable(w.status()));
+            w.rig.pass(60000);
+            QTest::keyClick(w.window, Qt::Key_Space);
+            QVERIFY2(w.rig.backend->remaining() == 24 * 60, way.what);
+            QTRY_VERIFY2(w.status() == way.line, qPrintable(w.status()));
+            // An issue from last time is there to pick as well.
+            QTest::keyClick(w.window, Qt::Key_T);
+            QVERIFY(w.answered());
+            QVERIFY2(w.names() == (QStringList{"Read chapter 4", "Lecture 3", "Fix the crash on resume"}), way.what);
+            QTest::keyClick(w.window, Qt::Key_Down);
+            QTest::keyClick(w.window, Qt::Key_Down);
+            QTest::keyClick(w.window, Qt::Key_Return);
+            QVERIFY2(w.rig.backend->task() == "Fix the crash on resume", way.what);
+            QVERIFY2(w.status() == way.line, qPrintable(w.status()));
+
+            // Mended, gh answers the next refresh: the issues are up to
+            // date, and the line has gone.
+            const Gh mended(w.rig.dir);
+            QFile::remove(mended.broken);
+            mended.assign({crash, meeting});
+            QTest::keyClick(w.window, Qt::Key_T);
+            QVERIFY(w.answered());
+            QVERIFY2(w.names() == (QStringList{"Fix the crash on resume", "Lecture 3", "Read chapter 4", "Write up the meeting"}),
+                     qPrintable(w.names().join(", ")));
+            QVERIFY2(w.status() == hint, qPrintable(w.status()));
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+    }
+
+    void aSourceToldToStayOfflineAsksNothingAndSaysNothing()
+    {
+        // What a look at the window does: its source is on, and shows the
+        // issues its files have, but it is not to go on the network.
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        Window w([&](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QVERIFY(w.answered());
+        QCOMPARE(w.gh.said().size(), 1);
+
+        // From here on the task list shown again asks nothing, and F5
+        // neither: the list keeps the issues it has, and the bottom line has
+        // nothing to say of GitHub.
+        w.github->stayOffline();
+        w.gh.assign({});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(!w.github->refreshing());
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(!w.github->refreshing());
+        QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+        QCOMPARE(w.gh.said().size(), 1);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
 private:
     // Where a gh that Pomo finds by itself is found, in place of the real one.
     QTemporaryDir m_guard;

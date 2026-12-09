@@ -459,9 +459,12 @@ int main(int argc, char *argv[]) {
         hooks = std::make_unique<Hooks>(&backend);
     // The task list, a row for each task, for the window to show.
     TaskModel tasks(&backend);
-    // A look goes nowhere near GitHub, whatever its pomo.conf says: `true`
-    // stands in for gh as well, and answers nothing.
+    // A look goes nowhere near GitHub, whatever its pomo.conf says: it shows
+    // the issues its files hold and asks for no others. Should it ask all
+    // the same, `true` stands in for gh as well, and answers nothing.
     GitHub github(&backend, looking ? "true" : QString());
+    if (looking)
+        github.stayOffline();
     quitGracefully(&app);
 
     QQmlApplicationEngine engine;
