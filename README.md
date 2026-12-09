@@ -504,6 +504,7 @@ list.
 ```sh
 bin/build      # build/pomo
 bin/test       # the unit tests and an end-to-end run of the built app, offscreen
+bin/look       # a picture of the window, drawn offscreen: bin/look out.png
 bin/install    # makepkg -fsi, so Pomo shows up in the app launcher
 ```
 

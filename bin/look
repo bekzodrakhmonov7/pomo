@@ -1,0 +1,68 @@
+#!/bin/bash
+set -euo pipefail
+
+# Saves a picture of Pomo's window where there is no display: builds, then has
+# the app draw itself offscreen and quit. The look has a throwaway home and
+# files of its own, so it touches neither the desktop nor the Pomo open on it.
+# docs/agents/test-rigs.md says what a look can and cannot show.
+usage() {
+  cat >&2 <<'EOF'
+usage: bin/look [-k keys] [-s WxH] [-f files] [-t theme] [-l language] [-w ms] out.png
+
+  bin/look out.png                  a new Pomo, in the colors of no theme
+  bin/look -k "T Space" out.png     after these keys, pressed one by one
+  bin/look -s 360x480 out.png       at this size rather than the usual one
+  bin/look -f files out.png         opened on what a Pomo saved in files/:
+                                    pomo.conf, timer.json, tasks.json, history.log
+  bin/look -t nord -l de out.png    in a theme and a language of Omarchy's
+  bin/look -w 2000 out.png          saved this long after the last key, not 500 ms
+EOF
+  exit 2
+}
+
+keys="" size="" files="" theme="" language="" wait=500
+while getopts "k:s:f:t:l:w:" option; do
+  case "$option" in
+    k) keys="$OPTARG" ;;
+    s) size="$OPTARG" ;;
+    f) files="$OPTARG" ;;
+    t) theme="$OPTARG" ;;
+    l) language="$OPTARG" ;;
+    w) wait="$OPTARG" ;;
+    *) usage ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 1 ] || usage
+out="$(realpath -m "$1")"
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+"$root/bin/build" >/dev/null
+
+box="$(mktemp -d "${TMPDIR:-/tmp}/pomo-look.XXXXXX")"
+trap 'rm -rf "$box"' EXIT
+home="$box/home"
+mkdir -p "$home/.config/omarchy" "$home/.local/state/omarchy/current/theme" "$box/files"
+mkdir -m 700 "$box/run"
+
+# A copy, since the look saves its own timer and task list there.
+[ -z "$files" ] || cp -r "$files"/. "$box/files/"
+# A theme by its name in Omarchy, or the folder that holds its colors.toml.
+if [ -n "$theme" ]; then
+  [ -d "$theme" ] || theme="${OMARCHY_PATH:-/usr/share/omarchy}/themes/$theme"
+  cp "$theme/colors.toml" "$home/.local/state/omarchy/current/theme/"
+fi
+[ -z "$language" ] || printf '%s\n' "$language" > "$home/.config/omarchy/language"
+
+# Qt keeps what the QML warns about for the journal unless told otherwise, and
+# a window that failed to load would leave nothing here to say why.
+env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u DBUS_SESSION_BUS_ADDRESS \
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" \
+  XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" XDG_RUNTIME_DIR="$box/run" \
+  QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 \
+  POMO_LOOK_FILES="$box/files" OMARCHY_LOOK_SCREENSHOT="$out" OMARCHY_LOOK_KEYS="$keys" \
+  OMARCHY_LOOK_SIZE="$size" OMARCHY_LOOK_DELAY_MS="$wait" \
+  timeout 60 "$root/build/pomo"
+
+[ -s "$out" ] || { echo "look: Pomo saved no picture" >&2; exit 1; }
+echo "$out"
