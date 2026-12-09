@@ -6136,6 +6136,54 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void whatGitHubAnswersAfterACloseNeitherBringsTheIssueBackNorTakesItAwayAgain()
+    {
+        // Two issues, the first of which is marked done, and so closed.
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        Window w([&](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash, meeting});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Fix the crash on resume", "Write up the meeting"}));
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), QStringList{"Write up the meeting"});
+        QSignalSpy said(w.rig.backend.get(), &Backend::announced);
+        const auto shownAgain = [&] {
+            QTest::keyClick(w.window, Qt::Key_T);
+            QTest::keyClick(w.window, Qt::Key_T);
+            return w.names();
+        };
+
+        // GitHub's search can go on naming an issue for a while after it
+        // was closed. The task list is shown again, which asks GitHub, and
+        // the answer still has the issue, beside one that is new, by which
+        // the answer is seen to have arrived: the task marked done is not
+        // back.
+        w.gh.assign({crash, meeting, Gh::issue("acme/app", 13, "Tidy the settings")});
+        QTRY_COMPARE(shownAgain(), (QStringList{"Write up the meeting", "Tidy the settings"}));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Write up the meeting", "Tidy the settings"}));
+
+        // Then GitHub's answer has the closed issue no longer. Nothing is
+        // left for that to take away: the task is done as it was, and no
+        // word is said of it.
+        w.gh.assign({meeting, Gh::issue("acme/app", 13, "Tidy the settings"), Gh::issue("acme/app", 14, "Write the docs")});
+        QTRY_COMPARE(shownAgain(), (QStringList{"Write up the meeting", "Tidy the settings", "Write the docs"}));
+        QCOMPARE(said.count(), 0);
+
+        // Ctrl+Z still takes the mark back, by opening the issue again, and
+        // the one mark is all there is to take back.
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(w.names(), (QStringList{"Fix the crash on resume", "Write up the meeting", "Tidy the settings", "Write the docs"}));
+        QCOMPARE(w.status(), QString("Open again: Fix the crash on resume"));
+        QCOMPARE(w.gh.told(), (QStringList{"issue close https://github.com/acme/app/issues/12",
+                                           "issue reopen https://github.com/acme/app/issues/12"}));
+        QVERIFY(!w.rig.backend->canUndo());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
 private:
     // Where a gh that Pomo finds by itself is found, in place of the real one.
     QTemporaryDir m_guard;
