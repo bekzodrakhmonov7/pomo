@@ -38,12 +38,15 @@ public:
     Q_INVOKABLE QString groupAt(int row) const;
     Q_INVOKABLE int rowOf(const QString &group) const;
 
+    // Adds the stats up anew, for the moment it is now. The view asks for
+    // this as it comes up: the timer tells of a new day only once it has
+    // noticed one, which after a night with the lid closed can be a while.
+    Q_INVOKABLE void refresh();
+
 signals:
     void changed();
 
 private:
-    void refresh();
-
     Backend *m_backend;
     // The stats as the timer last gave them.
     Stats::Summary m_stats;

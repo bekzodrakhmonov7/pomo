@@ -552,6 +552,27 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theStatsAreOfTheDayItIsWhenTheyComeUp()
+    {
+        // Two focus sessions at noon on the 10th of March. Then the lid is
+        // closed for a week over a timer that stands still, and opened on
+        // the morning of the 17th: nothing has told Pomo of the days yet.
+        Window w([](Rig &rig) { finish(rig, "Lecture 3", 2); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        w.rig.now = march(17, 9);
+
+        // The stats that come up are the 17th's, which has no session in
+        // its seven days.
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("stats"));
+        QTRY_COMPARE(says(w, "total"), QString("0 min"));
+        QCOMPARE(says(w, "count"), QString("0 sessions"));
+        QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 7 days."));
+        QCOMPARE(rows(w), QStringList());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void aSessionThatFinishesWhileTheStatsAreUpIsCountedAtOnce()
     {
         // Two focus sessions for an issue and one for a local task.

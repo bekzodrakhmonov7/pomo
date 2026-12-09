@@ -22,11 +22,14 @@ ColumnLayout {
     // As far apart as the window keeps the view from what is under it.
     spacing: 18
 
-    // The cursor: the row it is on. Each time the stats come up it is on the
+    // The cursor: the row it is on. Each time the stats come up they are
+    // added up anew, for the day it is by then, and the cursor is on the
     // first row, with the list at its top.
     property int cursor: 0
     onUpChanged: if (up) {
+        stats.refresh()
         cursor = 0
+        list.place = 0
         list.reveal()
     }
     onCursorChanged: list.reveal()
