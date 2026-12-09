@@ -665,6 +665,29 @@ private slots:
         QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1", "Reading"}));
     }
 
+    void aTaskNamedBeforeTheTaskListIsTakenIntoIt()
+    {
+        Rig rig;
+        const QString saved = rig.backend->stateFile();
+        rig.backend.reset();
+        // The timer as a Pomo from before the task list saved it: the task
+        // is a name in the timer's file, and there is no list.
+        write(saved, QString("{\"phase\":0,\"running\":false,\"endsAt\":0,\"remainingMs\":1500000,\"totalMs\":1500000,"
+                             "\"completed\":1,\"savedAt\":%1,\"task\":\"Lecture 3\"}").arg(rig.now).toUtf8());
+        QCOMPARE(openTasks(rig.dir), QStringList());
+
+        Rig::Reopen upgraded(rig);
+        QCOMPARE(upgraded->task(), QString("Lecture 3"));
+        QCOMPARE(upgraded->completed(), 1);
+        QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
+
+        // The start after that finds it on the list, and adds no second.
+        upgraded.reset();
+        Rig::Reopen again(rig);
+        QCOMPARE(again->task(), QString("Lecture 3"));
+        QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
+    }
+
     void holdingMinusEndsThePhaseWithoutShrinkingTheNextOne()
     {
         Rig rig;

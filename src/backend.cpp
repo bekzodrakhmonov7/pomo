@@ -214,8 +214,9 @@ void Backend::loadState() {
     const QJsonObject state = QJsonDocument::fromJson(file.readAll()).object();
     if (state.isEmpty())
         return;
-    // The task outlives a timer that can't be read, and a new day.
-    m_task = TaskList::tidy(state.value("task").toString());
+    // The current task outlives a timer that can't be read, and a new day.
+    // One named before Pomo kept a task list is taken into the list here.
+    m_task = m_tasks.findOrAdd(state.value("task").toString()).name;
 
     const int phase = state.value("phase").toInt(-1);
     const qint64 totalMs = qint64(state.value("totalMs").toDouble());
