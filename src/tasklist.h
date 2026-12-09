@@ -7,7 +7,8 @@
 // The task list: the tasks the focus sessions are spent on, and the file
 // they are kept in, in Pomo's state directory beside the saved timer and the
 // history. Nothing else reads or writes that file: the timer asks here for
-// its current task, and `pomo tasks` for what to print.
+// its current task, the stats for what a task is called now, and
+// `pomo tasks` for what to print.
 //
 // A task that is no longer open stays in the file, so the stats can still
 // name it.
@@ -40,6 +41,9 @@ public:
     // The open task of that name, added as a local task when there is none.
     // A name with nothing in it is no task: what comes back has no id.
     Task findOrAdd(const QString &name);
+    // The task of that id, open or not. An id no task has gives back one
+    // with no id.
+    Task task(const QString &id) const;
     // The open tasks, in the order they were added.
     QVector<Task> open() const;
 

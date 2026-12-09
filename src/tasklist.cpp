@@ -10,6 +10,7 @@
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <algorithm>
+#include <iterator>
 
 TaskList::TaskList(const QString &directory, Clock clock)
     : m_file(directory + "/tasks.json"),
@@ -54,6 +55,11 @@ TaskList::Task TaskList::findOrAdd(const QString &untidy) {
     m_tasks.append(task);
     save();
     return task;
+}
+
+TaskList::Task TaskList::task(const QString &id) const {
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) { return known.id == id; });
+    return it == m_tasks.end() ? Task() : *it;
 }
 
 QVector<TaskList::Task> TaskList::open() const {

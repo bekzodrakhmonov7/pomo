@@ -217,7 +217,8 @@ esac
 
 Every finished focus session adds a line to
 `~/.local/state/pomo/history.log`: when it ended and how many minutes it
-was, and the task it was for, when it had one. `pomo stats` counts them.
+was, and when it was for a task, the task's name and then its id.
+`pomo stats` counts them.
 
 ## Tasks
 
@@ -239,12 +240,20 @@ current task, and exits 1 when there is none.
 
 `pomo tasks` prints the open tasks, one a line, in the order they were
 added. It reads the task list as it was saved, so it works with Pomo closed.
+The list is kept in `~/.local/state/pomo/tasks.json`, beside the history; it
+is not meant for editing by hand.
+
 `pomo stats --by-task` adds the sessions up:
 
 ```
    6 sessions    2 h 30 min  Lecture 3: Multiplication and inverses
    2 sessions    0 h 50 min  (no task)
 ```
+
+A session is counted for its task by the task's id, not by the spelling of
+its name, and each task comes under the name it has now. Sessions written
+down before Pomo kept a task list have a name and no id, and are counted
+under that name.
 
 ## Shortcuts
 

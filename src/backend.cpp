@@ -141,23 +141,26 @@ void Backend::record(qint64 endedMs, qint64 lengthMs) {
         return;
     QByteArray line = QDateTime::fromMSecsSinceEpoch(endedMs).toString(Qt::ISODate).toUtf8() + '\t'
                       + QByteArray::number(lengthMs / 60000);
-    // A session of no task is written as it always was.
-    if (!m_task.isEmpty())
-        line += '\t' + m_task.toUtf8();
+    // A session of no task is written as it always was. One of a task has
+    // the task's name, so the file reads on its own, and then its id, which
+    // is what the stats count by.
+    const TaskList::Task task = m_tasks.task(m_taskId);
+    if (!task.id.isEmpty())
+        line += '\t' + task.name.toUtf8() + '\t' + task.id.toUtf8();
     file.write(line + '\n');
 }
 
 void Backend::setTask(const QString &name) {
     // A name with nothing in it finds no task, which clears the current one.
-    const QString task = m_tasks.findOrAdd(name).name;
-    if (task == m_task)
+    const QString id = m_tasks.findOrAdd(name).id;
+    if (id == m_taskId)
         return;
-    m_task = task;
+    m_taskId = id;
     saveState();
     emit stateChanged();
 }
 
-QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile) {
+QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, const TaskList &tasks) {
     QVector<TaskTotal> totals;
     QFile file(historyFile);
     if (!file.open(QIODevice::ReadOnly))
@@ -166,12 +169,25 @@ QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile) {
         const QList<QByteArray> fields = file.readLine(1024).trimmed().split('\t');
         if (!QDateTime::fromString(QString::fromUtf8(fields.value(0)), Qt::ISODate).isValid())
             continue;
-        const QString task = TaskList::tidy(QString::fromUtf8(fields.value(2)));
-        auto it = std::find_if(totals.begin(), totals.end(), [&](const TaskTotal &t) { return t.task == task; });
+        const QString name = TaskList::tidy(QString::fromUtf8(fields.value(2)));
+        const QString id = QString::fromUtf8(fields.value(3)).trimmed();
+        // A session counts for the task of its id. One written before Pomo
+        // kept a task list has a name and no id, and counts under the name.
+        auto it = std::find_if(totals.begin(), totals.end(), [&](const TaskTotal &t) {
+            return t.id == id && (!id.isEmpty() || t.task == name);
+        });
         if (it == totals.end())
-            it = totals.insert(totals.end(), TaskTotal{task, 0, 0});
+            it = totals.insert(totals.end(), TaskTotal{id, name, 0, 0});
+        it->task = name;
         ++it->sessions;
         it->minutes += std::clamp(fields.value(1).toInt(), 0, 180);
+    }
+    // A task goes by the name it has now. One the list doesn't know keeps
+    // the name its last session was written with.
+    for (TaskTotal &total : totals) {
+        const TaskList::Task task = tasks.task(total.id);
+        if (!task.id.isEmpty())
+            total.task = task.name;
     }
     std::stable_sort(totals.begin(), totals.end(),
                      [](const TaskTotal &a, const TaskTotal &b) { return a.minutes > b.minutes; });
@@ -205,8 +221,7 @@ Backend::Stats Backend::stats(const QString &historyFile, qint64 now) {
     return stats;
 }
 
-// Picks up where the last Pomo left off. A phase that ran out while Pomo was
-// closed counts as done, and the next one waits, paused, as it would have.
+// Picks up where the last Pomo left off.
 void Backend::loadState() {
     QFile file(m_stateFile);
     if (!file.open(QIODevice::ReadOnly))
@@ -215,9 +230,23 @@ void Backend::loadState() {
     if (state.isEmpty())
         return;
     // The current task outlives a timer that can't be read, and a new day.
-    // One named before Pomo kept a task list is taken into the list here.
-    m_task = m_tasks.findOrAdd(state.value("task").toString()).name;
+    // It is there before the timer is, so a session that ended while Pomo
+    // was closed is still written down for it.
+    m_taskId = m_tasks.task(state.value("taskId").toString()).id;
+    // One named before Pomo kept a task list is in the file by its name
+    // alone. It is taken into the list here, once: the timer is saved again
+    // with the id, and the id is what finds the task from then on.
+    const bool named = m_taskId.isEmpty();
+    if (named)
+        m_taskId = m_tasks.findOrAdd(state.value("task").toString()).id;
+    loadTimer(state);
+    if (named && !m_taskId.isEmpty())
+        saveState();
+}
 
+// A phase that ran out while Pomo was closed counts as done, and the next one
+// waits, paused, as it would have.
+void Backend::loadTimer(const QJsonObject &state) {
     const int phase = state.value("phase").toInt(-1);
     const qint64 totalMs = qint64(state.value("totalMs").toDouble());
     if (phase < Focus || phase > LongBreak || totalMs < Shortest || totalMs > Longest)
@@ -272,7 +301,10 @@ bool Backend::saveState() {
         {"totalMs", double(m_totalMs)},
         {"completed", m_completed},
         {"savedAt", double(m_savedAt)},
-        {"task", m_task},
+        // The current task by its id; its name goes along for `pomo task`
+        // to print while Pomo is closed.
+        {"taskId", m_taskId},
+        {"task", task()},
     };
     QSaveFile file(m_stateFile);
     const QByteArray json = QJsonDocument(state).toJson(QJsonDocument::Compact);

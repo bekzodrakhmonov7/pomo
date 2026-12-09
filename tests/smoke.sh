@@ -109,6 +109,18 @@ ok "resume brings a running timer back"   '"$P" resume & until_true "grep -qs \"
 sleep 0.5
 ok "resume leaves a paused timer closed"  '[ ! -e "$state" ]'
 
+# A focus session that runs out, here three seconds after Pomo is back, and
+# one that an older Pomo wrote down with a name and no id.
+printf '{"phase":0,"running":true,"endsAt":%s,"remainingMs":3000,"totalMs":1500000,"completed":0,"task":"Lecture 3"}' \
+  "$(( $(date +%s%3N) + 3000 ))" > "$XDG_STATE_HOME/pomo/timer.json"
+printf '2026-03-10T12:25:00\t50\tProblem set 1\n' >> "$XDG_STATE_HOME/pomo/history.log"
+"$P" resume &
+until_true "grep -qs '\"phase\":\"short_break\"' \"$state\""
+ok "a finished session is counted for its task" '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 25 min  Lecture 3$"'
+ok "and an older one under its name"      '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 50 min  Problem set 1$"'
+ok "which puts no task on the list"       '[ "$("$P" tasks | wc -l)" -eq 2 ]'
+"$P" quit; until_true "[ ! -e \"$state\" ]"
+
 # Two launches in the same moment.
 "$P" & one=$!
 "$P" & two=$!

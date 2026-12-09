@@ -9,6 +9,8 @@
 
 #include "tasklist.h"
 
+class QJsonObject;
+
 // The timer itself: which phase it is in, how long is left, and what comes
 // next. Time comes from an injected clock and notifications go through an
 // injected notifier, so tests can run a whole cycle without waiting.
@@ -69,11 +71,12 @@ public:
     qint64 waitingSince() const { return m_waitingSince; }
 
     // The current task's name, or empty when there is none. The current
-    // task is kept until it is changed, and every focus session finished
-    // under it is written down with it. Setting it picks the open task of
-    // that name from the task list, adding one when there is none; an empty
-    // name clears it. Neither counts as touching the timer.
-    QString task() const { return m_task; }
+    // task is a task of the task list, held by its id; it is kept until it
+    // is changed, and every focus session finished under it is written down
+    // with it. Setting it picks the open task of that name from the list,
+    // adding one when there is none; an empty name clears it. Neither counts
+    // as touching the timer.
+    QString task() const { return m_tasks.task(m_taskId).name; }
     void setTask(const QString &name);
 
     // Clock time the phase ends while running, or 0 while paused.
@@ -85,10 +88,13 @@ public:
     // One line for every focus session that ran to its end.
     QString historyFile() const;
 
-    // Sessions and minutes of focus under each task in the history, the
-    // most minutes first; the sessions of no task come under an empty name.
-    struct TaskTotal { QString task; int sessions = 0, minutes = 0; };
-    static QVector<TaskTotal> taskTotals(const QString &historyFile);
+    // Sessions and minutes of focus for each task in the history, the most
+    // minutes first. They are counted by the task's id and come under the
+    // name the task has now in the task list; sessions written before there
+    // was a list have no id and are counted under their name, and the
+    // sessions of no task come with neither.
+    struct TaskTotal { QString id, task; int sessions = 0, minutes = 0; };
+    static QVector<TaskTotal> taskTotals(const QString &historyFile, const TaskList &tasks);
 
     // Sessions finished today, in the last seven days, and ever.
     struct Stats { int today = 0, week = 0, all = 0; int todayMinutes = 0, weekMinutes = 0, allMinutes = 0; };
@@ -154,6 +160,7 @@ private:
     qint64 remainingMs() const;
     void saveLengths();
     void loadState();
+    void loadTimer(const QJsonObject &state);
     bool saveState();
     void notify(const QString &title, const QString &body);
     void changed();
@@ -178,7 +185,7 @@ private:
     qint64 m_remainingMs = 0;  // Time left, while paused.
     qint64 m_totalMs = 0;
     int m_completed = 0;
-    QString m_task;
+    QString m_taskId;          // The current task, or empty for none.
     int m_cycleLength = 4;
     qint64 m_savedAt = 0;      // Clock time of the last change.
     int m_lengths[3] = {25 * 60000, 5 * 60000, 15 * 60000};
