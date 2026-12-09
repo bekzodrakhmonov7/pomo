@@ -10,8 +10,14 @@ ColumnLayout {
     id: view
 
     // The window the view is in (Main.qml): its colours for text and
-    // surfaces, its margin, and whether its shortcuts overlay is up.
+    // surfaces, its margin, its bottom line, and whether the shortcuts are
+    // over the view.
     required property var window
+
+    // Whether this is the view that is up. One that is not is out of sight,
+    // and its shortcuts do nothing.
+    required property bool up
+    visible: up
 
     // As far apart as the window keeps the view from what is under it.
     spacing: 18
@@ -28,6 +34,23 @@ ColumnLayout {
         const m = Math.floor(seconds / 60), s = seconds % 60
         return m.toLocaleString(loc, 'f', 0) + ":" + (s < 10 ? loc.zeroDigit : "") + s.toLocaleString(loc, 'f', 0)
     }
+
+    // The timer's shortcuts. A held key repeats forty times a second, which
+    // would start and pause the timer or hop through phases, so only + and -
+    // repeat.
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: view.up; autoRepeat: false; onActivated: backend.toggle() }
+    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: view.up; autoRepeat: false; onActivated: backend.skip() }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: view.up; autoRepeat: false; onActivated: backend.reset() }
+    Shortcut {
+        sequence: "Shift+R"; context: Qt.ApplicationShortcut; enabled: view.up; autoRepeat: false
+        onActivated: { backend.newCycle(); view.window.announce(qsTr("New cycle")) }
+    }
+    Shortcut { sequences: ["+", "=", "Up"]; context: Qt.ApplicationShortcut; enabled: view.up; onActivated: backend.adjust(1) }
+    Shortcut { sequences: ["-", "Down"]; context: Qt.ApplicationShortcut; enabled: view.up; onActivated: backend.adjust(-1) }
+    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: view.up; onActivated: backend.undo() }
+    // StandardKey.Redo is Ctrl+Shift+Z here already; naming it twice made
+    // the two tie, and a tie never fires.
+    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: view.up; onActivated: backend.redo() }
 
     Label {
         Layout.alignment: Qt.AlignHCenter

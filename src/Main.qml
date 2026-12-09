@@ -20,6 +20,10 @@ ApplicationWindow {
 
     property bool helpVisible: false
 
+    // Which view is up: the one the window shows, and the one whose own
+    // shortcuts act. The timer's is the only view there is.
+    property string view: "timer"
+
     // The room the window leaves around what is in it.
     readonly property int margin: 28
 
@@ -71,27 +75,15 @@ ApplicationWindow {
         return ink(1)
     }
 
-    // A held key repeats forty times a second, which would start and pause
-    // the timer or hop through phases, so only + and - repeat.
+    // The window's own shortcuts, which act whichever view is up; a view
+    // keeps its own. A held key repeats forty times a second, which would
+    // flip the shortcuts or the alarm back and forth, so each acts once.
     Shortcut { sequences: ["?", "F1"]; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: win.helpVisible = false }
     // Q closes the window, which leaves a running timer going in the
     // background; Ctrl+Q quits Pomo whatever the timer is doing.
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.toggle() }
-    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.skip() }
-    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: backend.reset() }
-    Shortcut {
-        sequence: "Shift+R"; context: Qt.ApplicationShortcut; autoRepeat: false
-        onActivated: { backend.newCycle(); win.announce(qsTr("New cycle")) }
-    }
-    Shortcut { sequences: ["+", "=", "Up"]; context: Qt.ApplicationShortcut; onActivated: backend.adjust(1) }
-    Shortcut { sequences: ["-", "Down"]; context: Qt.ApplicationShortcut; onActivated: backend.adjust(-1) }
-    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; onActivated: backend.undo() }
-    // StandardKey.Redo is Ctrl+Shift+Z here already; naming it twice made
-    // the two tie, and a tie never fires.
-    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; onActivated: backend.redo() }
     Shortcut {
         sequence: "M"; context: Qt.ApplicationShortcut; autoRepeat: false
         onActivated: { alarm.toggle(); win.announce(alarm.enabled ? qsTr("Alarm on") : qsTr("Alarm off")) }
@@ -120,6 +112,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 window: win
+                up: win.view === "timer"
             }
 
             Rectangle {

@@ -2196,6 +2196,82 @@ private slots:
         QTRY_VERIFY(!done->isVisible());
     }
 
+    void theTimersKeysActOnlyWhileItsViewIsUp()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.window->property("view").toString(), QString("timer"));
+        QQuickItem *ring = item(w.window->contentItem(), "ring");
+        QVERIFY(ring && ring->isVisible());
+
+        // A focus phase paused five minutes in, a minute longer than it
+        // began, with a minute more to take back and another to bring back.
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(5 * 60000);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QCOMPARE(w.rig.backend->remaining(), 21 * 60);
+        QTRY_COMPARE(w.status(), QString("Press ? for shortcuts"));
+
+        // The timer's is the only view there is, so the other one here is
+        // none at all. While it is up the timer is out of sight, and not one
+        // of its keys acts.
+        QVERIFY(w.window->setProperty("view", "another"));
+        QVERIFY(!ring->isVisible());
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(!w.rig.backend->running());
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QTest::keyClick(w.window, Qt::Key_R);
+        QCOMPARE(w.rig.backend->remaining(), 21 * 60);
+        QTest::keyClick(w.window, Qt::Key_R, Qt::ShiftModifier);
+        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+        for (Qt::Key key : {Qt::Key_Plus, Qt::Key_Equal, Qt::Key_Up, Qt::Key_Minus, Qt::Key_Down}) {
+            QTest::keyClick(w.window, key);
+            QCOMPARE(w.rig.backend->total(), 26 * 60);
+        }
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+
+        // The window's own keys act whichever view is up.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QVERIFY(!w.window->property("helpVisible").toBool());
+        QTest::keyClick(w.window, Qt::Key_M);
+        QCOMPARE(w.status(), QString("Alarm off"));
+
+        // Up again, the timer is back, and every one of those keys acts.
+        QVERIFY(w.window->setProperty("view", "timer"));
+        QVERIFY(ring->isVisible());
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.rig.backend->total(), 27 * 60);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        const QList<QPair<Qt::Key, int>> lengths{
+            {Qt::Key_Plus, 27}, {Qt::Key_Equal, 28}, {Qt::Key_Up, 29}, {Qt::Key_Minus, 28}, {Qt::Key_Down, 27}};
+        for (const auto &[key, minutes] : lengths) {
+            QTest::keyClick(w.window, key);
+            QCOMPARE(w.rig.backend->total(), minutes * 60);
+        }
+        QTest::keyClick(w.window, Qt::Key_R);
+        QCOMPARE(w.rig.backend->remaining(), 27 * 60);
+        QTest::keyClick(w.window, Qt::Key_R, Qt::ShiftModifier);
+        QCOMPARE(w.status(), QString("New cycle"));
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(w.rig.backend->running());
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
 private:
     static void write(const QString &path, const QByteArray &contents)
     {
