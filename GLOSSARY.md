@@ -31,7 +31,9 @@ until it is gone.
 **Source**:
 Where a task comes from: made in Pomo itself (local), or an issue on GitHub
 that is open and assigned to the user, in any repository. Every task has
-exactly one source.
+exactly one source. The GitHub source can be switched off: its tasks are
+then set aside, out of the task list and neither done nor gone, until it is
+switched on again.
 
 **Task list**:
 The open tasks from every source, as one list. It is a standing list: it does
