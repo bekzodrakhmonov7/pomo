@@ -283,6 +283,55 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void withNoSessionInTheLastSevenDaysTheStatsSaySo()
+    {
+        const QString none = "No focus sessions finished in the last 7 days.";
+        // A new Pomo has no history at all. The view is the first anyone
+        // sees of the stats: a total of nothing, and one line in place of
+        // the rows.
+        {
+            Window w;
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            QTest::keyClick(w.window, Qt::Key_G);
+            QCOMPARE(w.view(), QString("stats"));
+            QCOMPARE(says(w, "period"), QString("Last 7 days"));
+            QCOMPARE(says(w, "total"), QString("0 min"));
+            QCOMPARE(says(w, "count"), QString("0 sessions"));
+            QCOMPARE(says(w, "empty"), none);
+            QCOMPARE(rows(w), QStringList());
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+
+        // A history whose sessions are all older than that gets the same.
+        Window w([](Rig &rig) {
+            finish(rig, "Lecture 3", 2);
+            daysLater(rig, 7);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(Stats::counts(w.rig.dir.path(), w.rig.now).all, 2);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(says(w, "total"), QString("0 min"));
+        QCOMPARE(says(w, "count"), QString("0 sessions"));
+        QCOMPARE(says(w, "empty"), none);
+        QCOMPARE(rows(w), QStringList());
+        // The line is inside the window, under the total.
+        QQuickItem *line = part(w, "empty"), *count = part(w, "count");
+        QVERIFY(line && count);
+        QTRY_VERIFY(line->mapToScene(QPointF()).y() >= count->mapToScene(QPointF(0, count->height())).y());
+        QVERIFY(line->mapToScene(QPointF()).x() >= 28);
+        QVERIFY(line->mapToScene(QPointF(line->width(), 0)).x() <= w.window->width() - 28);
+
+        // It goes with the first focus session that finishes, for a row.
+        finish(w.rig, "Lecture 3");
+        QTRY_COMPARE(rows(w), QStringList{"Local tasks · 25 min · 100%"});
+        QCOMPARE(says(w, "empty"), QString());
+        QCOMPARE(says(w, "total"), QString("25 min"));
+        QCOMPARE(says(w, "count"), QString("1 session"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theStatsMoveOnByThemselvesWhenANewDayBegins()
     {
         // Two focus sessions at noon on the 10th of March, and the stats
@@ -302,12 +351,14 @@ private slots:
         QTest::qWait(50);
         QCOMPARE(rows(w), both);
         QCOMPARE(says(w, "total"), QString("50 min"));
+        QCOMPARE(says(w, "empty"), QString());
 
         // At four the day turns, and the view with it.
         w.rig.sleep(march(17, 4, 1) - w.rig.now);
         QTRY_COMPARE(rows(w), QStringList());
         QCOMPARE(says(w, "total"), QString("0 min"));
         QCOMPARE(says(w, "count"), QString("0 sessions"));
+        QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 7 days."));
         QCOMPARE(w.view(), QString("stats"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }

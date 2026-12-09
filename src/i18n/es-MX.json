@@ -35,6 +35,7 @@
   "Last %1 days": "Últimos %1 días",
   "Local tasks": "Tareas locales",
   "%1%": "%1%",
+  "No focus sessions finished in the last %1 days.": "Ninguna sesión de enfoque terminada en los últimos %1 días.",
   "Everywhere": "En todas partes",
   "No tasks yet. Press A to add one.": "Aún no hay tareas. Presiona A para agregar una.",
   "%Ln sessions": { "one": "%Ln sesión", "many": "%Ln sesiones", "other": "%Ln sesiones" },

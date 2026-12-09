@@ -165,5 +165,20 @@ ColumnLayout {
                 }
             }
         }
+
+        // With no finished focus session in those days there are no rows,
+        // and this line is in their place: the first thing a new Pomo says
+        // of its stats.
+        Label {
+            objectName: "empty"
+            visible: stats.sessions === 0
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: qsTr("No focus sessions finished in the last %1 days.").arg(view.window.digits(7))
+            color: view.window.soft(0.65)
+            font.pixelSize: 14
+        }
     }
 }
