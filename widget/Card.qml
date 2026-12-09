@@ -5,9 +5,11 @@ import qs.Ui
 import "Model.js" as Model
 
 // The card that opens from the timer in the bar: a small Pomo. The time left
-// over a rail that fills as the phase passes, the window's three buttons, and
-// a switch each for quiet focus and the alarm. It takes the window's keys as
-// well: Space, S, R, + and -, M and D; O opens the window itself.
+// and the current task's name over a rail that fills as the phase passes, the
+// window's three buttons, and a switch each for quiet focus and the alarm. It
+// takes the window's keys as well: Space, S, R, + and -, M and D; O opens the
+// window itself. Of tasks it shows the current one's name and no more: no
+// list, and no way to pick one.
 //
 // It draws no window of its own, so it can be looked at without a bar.
 FocusScope {
@@ -173,6 +175,21 @@ FocusScope {
           font.pixelSize: Style.font.displayLarge
           font.bold: true
         }
+      }
+
+      // What the timer is running for: the current task's name, on one line
+      // however long it is. With no current task the line isn't there, and
+      // takes no room.
+      Text {
+        visible: text !== ""
+        width: parent.width
+        textFormat: Text.PlainText
+        text: card.timer ? card.timer.task : ""
+        color: card.foreground
+        font.family: card.fontFamily
+        font.pixelSize: Style.font.body
+        maximumLineCount: 1
+        elide: Text.ElideRight
       }
 
       // The phase so far. Anchored rather than placed, so it fills from the

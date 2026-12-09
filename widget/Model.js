@@ -5,9 +5,11 @@
 
 var phases = ["focus", "short_break", "long_break"]
 
-// Longest phase the widget will count, in seconds, and the most of Pomo's
-// trouble it will show, in characters.
+// Longest phase the widget will count, in seconds, and the most of a task's
+// name and of Pomo's trouble it will show, in characters. A name is as long
+// as Pomo itself lets one be.
 var longestPhase = 86400
+var mostTask = 120
 var mostTrouble = 300
 
 // The Pomo this widget shipped with. One of another version may publish
@@ -21,9 +23,10 @@ function whole(value, least, most, fallback) {
 }
 
 // The timer as Pomo wrote it, or null for anything that isn't one. Only
-// numbers, switches, and known phase names are kept, and the one free text,
-// what went wrong, is cut short, so nothing from the file reaches the bar as
-// an unbounded string. The widget shows that text as plain text.
+// numbers, switches, and known phase names are kept, and the two free texts,
+// the current task's name and what went wrong, are cut short, so nothing from
+// the file reaches the bar as an unbounded string. The widget shows those
+// texts as plain text.
 function parseState(text) {
   var data
   try {
@@ -50,6 +53,8 @@ function parseState(text) {
     // leaves out the ones it can't show.
     alarm: typeof data.alarm === "boolean" ? data.alarm : null,
     quiet: typeof data.quiet === "boolean" ? data.quiet : null,
+    // The current task's name; empty when there is none.
+    task: typeof data.task === "string" ? data.task.slice(0, mostTask) : "",
     trouble: typeof data.trouble === "string" ? data.trouble.slice(0, mostTrouble) : ""
   }
 }
