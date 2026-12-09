@@ -152,12 +152,22 @@ void Backend::record(qint64 endedMs, qint64 lengthMs) {
 
 void Backend::setTask(const QString &name) {
     // A name with nothing in it finds no task, which clears the current one.
-    const QString id = m_tasks.findOrAdd(name).id;
+    makeCurrent(m_tasks.findOrAdd(name).id);
+}
+
+void Backend::pickTask(const QString &id) {
+    const TaskList::Task task = m_tasks.task(id);
+    if (!task.id.isEmpty() && task.state == TaskList::Open)
+        makeCurrent(task.id);
+}
+
+void Backend::makeCurrent(const QString &id) {
     if (id == m_taskId)
         return;
     m_taskId = id;
     saveState();
     emit stateChanged();
+    emit tasksChanged();
 }
 
 QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, const TaskList &tasks) {

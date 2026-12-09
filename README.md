@@ -243,6 +243,19 @@ leaves none. The current task is remembered when Pomo is closed and when a
 new day begins. Pomo has to be open to be told; `pomo task` alone prints the
 current task, and exits 1 when there is none.
 
+The window has a view for the task list beside the timer's, and `T` goes
+from one to the other. Opened with nothing under way, a focus phase that
+hasn't begun, Pomo shows the task list first; with a phase running, paused
+partway or waiting to be started, it shows the timer. The task list has a
+row for each open task, with the current task marked. A cursor starts on the
+current task, or on the first row when there is none; `↑` and `↓`, or `K`
+and `J`, move it. Enter, or a click on a row, makes that task the current
+task and shows the timer, which stays as it was: time only runs after Space.
+`Esc` leaves the task list for the timer too, and like `T` it changes
+nothing. `N`, in either view, clears the current task as `pomo task --clear`
+does: the task stays in the task list, and the sessions finished from then
+on are added to no task.
+
 `pomo tasks` prints the open tasks, one a line, in the order they were
 added. It reads the task list as it was saved, so it works with Pomo closed.
 The list is kept in `~/.local/state/pomo/tasks.json`, beside the history; it
@@ -262,6 +275,19 @@ under that name.
 
 ## Shortcuts
 
+The window shows the task list or the timer, and each has keys of its own.
+The timer's do nothing while the task list is up, and the other way round.
+
+In the task list:
+
+| Key | Action |
+| --- | --- |
+| ↑ ↓ / K J | Move the cursor |
+| Enter | Pick the task and show the timer |
+| Esc | Show the timer |
+
+In the timer's view:
+
 | Key | Action |
 | --- | --- |
 | Space | Start or pause |
@@ -272,11 +298,22 @@ under that name.
 | - / ↓ | One minute shorter |
 | Ctrl+Z | Undo a skip, restart, or length change |
 | Ctrl+Shift+Z | Redo |
+
+In either:
+
+| Key | Action |
+| --- | --- |
+| T | Show the tasks or the timer |
+| N | Clear the current task |
 | M | Mute or unmute the alarm |
 | D | Silence or allow notifications in focus |
 | ? / F1 | Show or hide shortcuts |
 | Q | Close the window; a running timer keeps going |
 | Ctrl+Q | Quit |
+
+`?` lists them in the window, the keys of the view that is up first. Where
+the window is too small to show them all at once, `↑` and `↓` scroll the
+list.
 
 ## Build
 

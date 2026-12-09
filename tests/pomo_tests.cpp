@@ -26,6 +26,7 @@
 #include <QJsonObject>
 #include "quiet.h"
 #include "tasklist.h"
+#include "taskmodel.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -80,6 +81,17 @@ static QStringList openTasks(const QTemporaryDir &dir) {
     for (const TaskList::Task &task : TaskList(dir.path()).open())
         names << task.name;
     return names;
+}
+
+// The finished focus sessions of each task, added up from Pomo's files the
+// way `pomo stats --by-task` adds them up: "Lecture 3: 2", and "(no task): 1"
+// for the sessions of none.
+static QStringList sessionsByTask(const Rig &rig) {
+    QStringList lines;
+    for (const Backend::TaskTotal &total : Backend::taskTotals(rig.backend->historyFile(), TaskList(rig.dir.path())))
+        lines << QString("%1: %2").arg(total.task.isEmpty() ? "(no task)" : total.task).arg(total.sessions);
+    lines.sort();
+    return lines;
 }
 
 // A program for the tests to hand over in place of a real one.
@@ -143,8 +155,49 @@ struct Hush {
     }
 };
 
+// The window's item with this objectName. What a layout or a Repeater makes
+// isn't a QObject child of the window, so walk the items instead.
+static QQuickItem *item(QQuickItem *from, const QString &name) {
+    for (QQuickItem *child : from->childItems()) {
+        if (child->objectName() == name)
+            return child;
+        if (QQuickItem *found = item(child, name))
+            return found;
+    }
+    return nullptr;
+}
+
+// Every item with this objectName, from the top of the window down: the rows
+// of a list, of which item() gives only the first.
+static QList<QQuickItem *> items(QQuickItem *from, const QString &name) {
+    QList<QQuickItem *> found;
+    const std::function<void(QQuickItem *)> walk = [&](QQuickItem *parent) {
+        for (QQuickItem *child : parent->childItems()) {
+            if (child->objectName() == name)
+                found << child;
+            walk(child);
+        }
+    };
+    walk(from);
+    std::stable_sort(found.begin(), found.end(), [](QQuickItem *a, QQuickItem *b) {
+        return a->mapToScene(QPointF()).y() < b->mapToScene(QPointF()).y();
+    });
+    return found;
+}
+
+// Whether an item is in sight inside the one that scrolls it: neither above
+// its top edge nor below its bottom one.
+static bool inSight(QQuickItem *row, QQuickItem *scrolled) {
+    const qreal top = row->mapToScene(QPointF()).y(), edge = scrolled->mapToScene(QPointF()).y();
+    return top >= edge - 0.5 && top + row->height() <= edge + scrolled->height() + 0.5;
+}
+
 // The real Main.qml on a Rig's timer, with a theme and a language of its own
 // rather than the desktop's, collecting anything the QML warns about.
+//
+// A new timer has nothing under way, so the window opens on the task list;
+// T shows the timer. What a test hands over is done to the rig before the
+// window opens: the timer and the tasks a Pomo finds when it is opened.
 struct Window {
     Rig rig;
     Translator translator{rig.dir.filePath("language"), ":/i18n"};
@@ -152,10 +205,13 @@ struct Window {
     Alarm alarm{rig.backend.get(), "true"};
     Quiet quiet{rig.backend.get(), "true"};
     Control control{rig.backend.get(), rig.dir.filePath("run")};
+    TaskModel tasks{rig.backend.get()};
     QStringList warnings;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
-    Window() {
+    explicit Window(const std::function<void(Rig &)> &before = {}) {
+        if (before)
+            before(rig);
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
             for (const QQmlError &error : errors)
                 warnings << error.toString();
@@ -166,6 +222,7 @@ struct Window {
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", rig.backend.get());
+        engine.rootContext()->setContextProperty("tasks", &tasks);
         engine.rootContext()->setContextProperty("alarm", &alarm);
         engine.rootContext()->setContextProperty("quiet", &quiet);
         engine.rootContext()->setContextProperty("control", &control);
@@ -178,19 +235,33 @@ struct Window {
         const QObject *label = window->findChild<QObject *>("status");
         return label ? label->property("text").toString() : QString();
     }
-};
 
-// The window's item with this objectName. What a layout or a Repeater makes
-// isn't a QObject child of the window, so walk the items instead.
-static QQuickItem *item(QQuickItem *from, const QString &name) {
-    for (QQuickItem *child : from->childItems()) {
-        if (child->objectName() == name)
-            return child;
-        if (QQuickItem *found = item(child, name))
-            return found;
+    // The view that is up, by what is in sight: the task list or the timer's
+    // ring. Empty when it is neither or both.
+    QString view() const {
+        const QQuickItem *list = item(window->contentItem(), "tasks"), *ring = item(window->contentItem(), "ring");
+        const bool tasks = list && list->isVisible(), timer = ring && ring->isVisible();
+        return tasks == timer ? QString() : tasks ? "tasks" : "timer";
     }
-    return nullptr;
-}
+
+    // The task list's rows, from the top down: those the list has made,
+    // which is every row of a list that fits the window.
+    QList<QQuickItem *> rows() const { return items(window->contentItem(), "row"); }
+
+    // The names the rows show, from the top down; of every row, or only of
+    // the rows where the part with this objectName shows: "current", the
+    // current task's mark.
+    QStringList names(const QString &showing = {}) const {
+        QStringList names;
+        for (QQuickItem *row : rows()) {
+            const QQuickItem *part = showing.isEmpty() ? row : item(row, showing);
+            const QQuickItem *name = item(row, "name");
+            if (part && part->isVisible() && name)
+                names << name->property("text").toString();
+        }
+        return names;
+    }
+};
 
 // The bar widget's Model.js, loaded the way the shell loads it: imported by
 // QML. Answers cross as JSON, so a test sees just what the widget would.
@@ -2218,6 +2289,8 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QCOMPARE(w.status(), QString("Press ? for shortcuts"));
 
+        // From the task list a new Pomo opens on, to the timer.
+        QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_Space);
         QTRY_COMPARE(w.status(), QString("Notifications silenced"));
         QTest::keyClick(w.window, Qt::Key_Space);
@@ -2232,6 +2305,8 @@ private slots:
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
 
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("timer"));
         QTest::keyClick(w.window, Qt::Key_Space);
         QVERIFY(w.rig.backend->running());
         QTest::keyClick(w.window, Qt::Key_Plus);
@@ -2272,6 +2347,7 @@ private slots:
         Window w;
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QSignalSpy quit(&w.engine, &QQmlEngine::quit);
+        QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_Space);
         QTest::keyClick(w.window, Qt::Key_Q);
         QTRY_VERIFY(!w.window->isVisible());
@@ -2279,12 +2355,17 @@ private slots:
         QVERIFY(w.rig.backend->running());
 
         // Paused, closing the window is quitting; Ctrl+Q quits either way.
+        // The phase is a minute in by then, so the window comes back on the
+        // timer each time.
+        w.rig.pass(60000);
         w.window->show();
         QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(!w.rig.backend->running());
         QTest::keyClick(w.window, Qt::Key_Q);
         QTRY_COMPARE(quit.count(), 1);
         w.window->show();
         QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(w.rig.backend->running());
         QTest::keyClick(w.window, Qt::Key_Q, Qt::ControlModifier);
         QTRY_COMPARE(quit.count(), 2);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
@@ -2295,6 +2376,7 @@ private slots:
         Window w;
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         w.alarm.setEnabled(false);
+        QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_Space);
         w.rig.pass(25 * 60000);
         QTRY_COMPARE(w.status(), QString("Time's up. Press Space to start. · Alarm off"));
@@ -2306,6 +2388,7 @@ private slots:
     {
         Window w;
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_Plus);
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
         QCOMPARE(w.rig.backend->total(), 25 * 60);
@@ -2326,6 +2409,9 @@ private slots:
             }
             QTest::keyRelease(w.window, key);
         };
+        // T held shows the timer once, and not the task list again.
+        hold(Qt::Key_T, "t");
+        QCOMPARE(w.view(), QString("timer"));
         hold(Qt::Key_Space, " ");
         QVERIFY(w.rig.backend->running());
         hold(Qt::Key_S, "s");
@@ -2342,6 +2428,7 @@ private slots:
         Window w;
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         const QPoint middle(w.window->width() / 2, w.window->height() / 3);
+        QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_Question);
         QVERIFY(w.window->property("helpVisible").toBool());
         QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier, middle);
@@ -2369,12 +2456,13 @@ private slots:
         Window w;
         write(w.rig.dir.filePath("language"), "de\n");
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_T);
         QQuickItem *reset = item(w.window->contentItem(), "reset");
         QQuickItem *skip = item(w.window->contentItem(), "skip");
         QQuickItem *start = item(w.window->contentItem(), "main");
         QQuickItem *done = item(w.window->contentItem(), "done");
         QVERIFY(reset && skip && start && done);
-        QVERIFY(done->isVisible());
+        QTRY_VERIFY(done->isVisible());
         QTRY_COMPARE(skip->property("text").toString(), QString("Überspringen"));
         QTRY_COMPARE(reset->mapToScene(QPointF()).y(), start->mapToScene(QPointF()).y() + (start->height() - reset->height()) / 2);
 
@@ -2395,9 +2483,8 @@ private slots:
         Window w;
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
-        QCOMPARE(w.window->property("view").toString(), QString("timer"));
-        QQuickItem *ring = item(w.window->contentItem(), "ring");
-        QVERIFY(ring && ring->isVisible());
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("timer"));
 
         // A focus phase paused five minutes in, a minute longer than it
         // began, with a minute more to take back and another to bring back.
@@ -2411,11 +2498,10 @@ private slots:
         QCOMPARE(w.rig.backend->remaining(), 21 * 60);
         QTRY_COMPARE(w.status(), QString("Press ? for shortcuts"));
 
-        // The timer's is the only view there is, so the other one here is
-        // none at all. While it is up the timer is out of sight, and not one
-        // of its keys acts.
-        QVERIFY(w.window->setProperty("view", "another"));
-        QVERIFY(!ring->isVisible());
+        // While the task list is up the timer is out of sight, and not one of
+        // its keys acts on it.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("tasks"));
         QTest::keyClick(w.window, Qt::Key_Space);
         QVERIFY(!w.rig.backend->running());
         QTest::keyClick(w.window, Qt::Key_S);
@@ -2442,8 +2528,8 @@ private slots:
         QCOMPARE(w.status(), QString("Alarm off"));
 
         // Up again, the timer is back, and every one of those keys acts.
-        QVERIFY(w.window->setProperty("view", "timer"));
-        QVERIFY(ring->isVisible());
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("timer"));
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
         QCOMPARE(w.rig.backend->total(), 27 * 60);
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
@@ -2463,6 +2549,530 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_S);
         QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
 
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void everyShortcutCanBeReadInTheSmallestWindow()
+    {
+        // German's descriptions are the longest, and wrap in a narrow window.
+        Window w;
+        write(w.rig.dir.filePath("language"), "de\n");
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.status(), QString("? zeigt die Tastenkürzel"));
+        w.window->resize(360, 480);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QQuickItem *shortcuts = item(w.window->contentItem(), "shortcuts");
+        QVERIFY(shortcuts);
+        QTRY_COMPARE(w.window->height(), 480);
+        QTRY_VERIFY(shortcuts->height() > 0 && shortcuts->mapToScene(QPointF()).y() >= 0
+                    && shortcuts->mapToScene(QPointF(0, shortcuts->height())).y() <= 480);
+
+        // The window is too small for all of them, so the first are in sight
+        // and the rest are further down.
+        const QList<QQuickItem *> keys = items(shortcuts, "key");
+        QVERIFY(keys.size() >= 13);
+        QTRY_VERIFY(inSight(keys.first(), shortcuts));
+        QVERIFY(!inSight(keys.last(), shortcuts));
+
+        // The arrows go through them, down to the last and back to the first.
+        for (int press = 0; press < 60 && !inSight(keys.last(), shortcuts); ++press)
+            QTest::keyClick(w.window, Qt::Key_Down);
+        QVERIFY(inSight(keys.last(), shortcuts));
+        QVERIFY(!inSight(keys.first(), shortcuts));
+        for (int press = 0; press < 60 && !inSight(keys.first(), shortcuts); ++press)
+            QTest::keyClick(w.window, Qt::Key_Up);
+        QVERIFY(inSight(keys.first(), shortcuts));
+        // They were the shortcuts' meanwhile, and not the timer's.
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+
+        // Shown again, the shortcuts start from the top.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTRY_VERIFY(inSight(keys.first(), shortcuts));
+
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void pomoOpensOnTheTaskListWhenNothingIsUnderWay()
+    {
+        // A focus phase that hasn't begun: what there is to do comes first.
+        {
+            Window w;
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            QCOMPARE(w.view(), QString("tasks"));
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+        // Anything under way is not to be taken out of sight: a phase that is
+        // running, one paused partway, a break that waits to be started, and
+        // a break that was skipped to.
+        const QList<std::function<void(Rig &)>> underWay{
+            [](Rig &rig) { rig.backend->toggle(); },
+            [](Rig &rig) { rig.backend->toggle(); rig.pass(5 * 60000); rig.backend->toggle(); },
+            [](Rig &rig) { rig.backend->toggle(); rig.pass(25 * 60000); },
+            [](Rig &rig) { rig.backend->skip(); },
+        };
+        for (const auto &timer : underWay) {
+            Window w(timer);
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            QCOMPARE(w.view(), QString("timer"));
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+    }
+
+    void tGoesBetweenTheTaskListAndTheTimer()
+    {
+        Window w([](Rig &rig) { rig.backend->setTask("Lecture 3"); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.view(), QString("tasks"));
+
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("timer"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("tasks"));
+
+        // Esc leaves the task list for the timer, and is no way back.
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QCOMPARE(w.view(), QString("timer"));
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QCOMPARE(w.view(), QString("timer"));
+
+        // Over the task list, Esc closes the shortcuts first.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QVERIFY(!w.window->property("helpVisible").toBool());
+        QCOMPARE(w.view(), QString("tasks"));
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QCOMPARE(w.view(), QString("timer"));
+
+        // Looking at the task list cost nothing.
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+        QVERIFY(!w.rig.backend->running());
+        QCOMPARE(w.rig.backend->remaining(), 25 * 60);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theTaskListShowsTheOpenTasksAndMarksTheCurrentOne()
+    {
+        // Three tasks named with `pomo task`, and the second picked again.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3: Multiplication and inverses", "Problem set 2", "Read chapter 4", "Problem set 2"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList three{"Lecture 3: Multiplication and inverses", "Problem set 2", "Read chapter 4"};
+        QTRY_COMPARE(w.names(), three);
+        QCOMPARE(w.names("current"), QStringList{"Problem set 2"});
+        QVERIFY(!item(w.window->contentItem(), "empty")->isVisible());
+
+        // A task named from a terminal while the task list is up is in it at
+        // once, and is the current task from then on.
+        QVERIFY(w.control.handle("task Write the report"));
+        QTRY_COMPARE(w.names(), three + QStringList{"Write the report"});
+        QCOMPARE(w.names("current"), QStringList{"Write the report"});
+
+        // With no current task, no row is marked.
+        QVERIFY(w.control.handle("task"));
+        QTRY_COMPARE(w.names("current"), QStringList());
+        QCOMPARE(w.names(), three + QStringList{"Write the report"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void anEmptyTaskListSaysThereAreNoTasksYet()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QQuickItem *empty = item(w.window->contentItem(), "empty");
+        QVERIFY(empty && empty->isVisible());
+        QCOMPARE(empty->property("text").toString(), QString("No tasks yet"));
+        QCOMPARE(w.names(), QStringList());
+
+        // There is nothing to pick, so Enter leaves the task list where it is.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.view(), QString("tasks"));
+
+        // In another language the line is in that language.
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(empty->property("text").toString(), QString("Noch keine Aufgaben"));
+
+        // The line goes with the first task.
+        QVERIFY(w.control.handle("task Lecture 3"));
+        QTRY_COMPARE(w.names(), QStringList{"Lecture 3"});
+        QVERIFY(!empty->isVisible());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theCursorStartsOnTheCurrentTaskAndMovesWithTheKeys()
+    {
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", "Problem set 2"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+
+        // Down and up with the arrows, and no further than the last row and
+        // the first.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        // And with J and K.
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_K);
+        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+
+        // Under the shortcuts the cursor stays where it is.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_K);
+        QTest::keyClick(w.window, Qt::Key_K);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+
+        // Moving the cursor picks nothing and starts nothing.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+        QCOMPARE(w.names("current"), QStringList{"Problem set 2"});
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+        QVERIFY(!w.rig.backend->running());
+
+        // The task list is left and shown again: the cursor is back on the
+        // current task, and with no current task on the first row.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.control.handle("task"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aLongTaskListIsShownWithTheCursorInSight()
+    {
+        // Thirty tasks, more than the window has rows for, and the third is
+        // the current task.
+        Window w([](Rig &rig) {
+            for (int task = 1; task <= 30; ++task)
+                rig.backend->setTask(QString("Task %1").arg(task));
+            rig.backend->setTask("Task 3");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QQuickItem *list = item(w.window->contentItem(), "tasks");
+        QVERIFY(list);
+        // Whether the row of the task with this name is in sight.
+        const auto sees = [&](const QString &task) {
+            for (QQuickItem *row : w.rows())
+                if (item(row, "name")->property("text").toString() == task)
+                    return inSight(row, list);
+            return false;
+        };
+
+        // The cursor's row is among the first, so the list is shown from
+        // the top.
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Task 3"});
+        QTRY_VERIFY(sees("Task 3"));
+        QVERIFY(sees("Task 1"));
+        QVERIFY(!sees("Task 30"));
+
+        // Shown with the cursor further down, it is as far down as that
+        // takes.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.control.handle("task Task 25"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Task 25"});
+        QTRY_VERIFY(sees("Task 25"));
+        QVERIFY(!sees("Task 1"));
+
+        // So it is after the list was rolled away from the cursor, as the
+        // wheel does, and left like that.
+        list->setProperty("contentY", 0.0);
+        QTRY_VERIFY(sees("Task 1"));
+        QVERIFY(!sees("Task 25"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_VERIFY(sees("Task 25"));
+
+        // And a window made smaller has fewer rows, the cursor's among them.
+        w.window->resize(360, 480);
+        QTRY_COMPARE(list->mapToScene(QPointF(list->width(), 0)).x(), 360.0 - 28);
+        QTRY_VERIFY(sees("Task 25"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void enterPicksTheTaskUnderTheCursorAndShowsTheTimer()
+    {
+        // Three tasks and no current one.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", ""})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.view(), QString("timer"));
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+        QCOMPARE(item(w.window->contentItem(), "task")->property("text").toString(), QString("Problem set 2"));
+        // Time only ever runs after Space.
+        QVERIFY(!w.rig.backend->running());
+        QCOMPARE(w.rig.backend->remaining(), 25 * 60);
+
+        // A focus session finished from here is added to the task.
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Problem set 2: 1"});
+
+        // Back in the task list it is the marked row, with the cursor on it,
+        // and the Enter of the number pad picks as well.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("current"), QStringList{"Problem set 2"});
+        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Enter);
+        QCOMPARE(w.view(), QString("timer"));
+        QCOMPARE(w.rig.backend->task(), QString("Read chapter 4"));
+        // The break that waits was not started by it.
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QVERIFY(!w.rig.backend->running());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aClickOnATaskPicksIt()
+    {
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", "Lecture 3"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names().size(), 3);
+        QQuickItem *third = w.rows().at(2);
+        const QPoint onTheThird = third->mapToScene(QPointF(third->width() / 2, third->height() / 2)).toPoint();
+
+        // The click that closes the shortcuts is not a click on the row
+        // under them.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier, onTheThird);
+        QVERIFY(!w.window->property("helpVisible").toBool());
+        QCOMPARE(w.view(), QString("tasks"));
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+
+        // With the shortcuts away, it does what Enter does on that row.
+        QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier, onTheThird);
+        QTRY_COMPARE(w.view(), QString("timer"));
+        QCOMPARE(w.rig.backend->task(), QString("Read chapter 4"));
+        QVERIFY(!w.rig.backend->running());
+        QCOMPARE(w.rig.backend->remaining(), 25 * 60);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void nClearsTheCurrentTaskInEitherView()
+    {
+        Window w([](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("Problem set 2");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names("current"), QStringList{"Problem set 2"});
+
+        // In the task list: no row is marked any more, both tasks are still
+        // there, and the bottom line says what happened.
+        QTest::keyClick(w.window, Qt::Key_N);
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(w.status(), QString("No task"));
+        QCOMPARE(w.names("current"), QStringList());
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2"}));
+        QCOMPARE(w.view(), QString("tasks"));
+
+        // In the timer's view, with the task picked again, which the bottom
+        // line no longer denies.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.view(), QString("timer"));
+        QQuickItem *task = item(w.window->contentItem(), "task");
+        QVERIFY(task->isVisible());
+        QCOMPARE(task->property("text").toString(), QString("Problem set 2"));
+        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+        QTest::keyClick(w.window, Qt::Key_M);
+        QCOMPARE(w.status(), QString("Alarm off"));
+        QTest::keyClick(w.window, Qt::Key_N);
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(w.status(), QString("No task"));
+        QVERIFY(!task->isVisible());
+        QCOMPARE(w.view(), QString("timer"));
+
+        // A focus session that finishes now is added to no task.
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"(no task): 1"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theTaskListFollowsTheThemeTheLayoutAndTheLanguage()
+    {
+        Window w([](Rig &rig) { rig.backend->setTask("Lecture 3"); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names("current"), QStringList{"Lecture 3"});
+        // The row's parts as they are now: a list that turns around makes
+        // its rows anew.
+        const auto mark = [&] { return item(w.rows().first(), "current"); };
+        const auto name = [&] { return item(w.rows().first(), "name"); };
+        const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+
+        // The current task's mark and name are in the theme's accent, and
+        // in another theme's as soon as there is one.
+        QCOMPARE(mark()->property("color").value<QColor>(), QColor("#FFD60A"));
+        QCOMPARE(name()->property("color").value<QColor>(), QColor("#FFD60A"));
+        QVERIFY(QDir(w.rig.dir.path()).mkpath("theme"));
+        write(w.rig.dir.filePath("theme/colors.toml"), "accent = \"#112233\"\nbackground = \"#fafafa\"\nforeground = \"#202020\"\n");
+        QTRY_COMPARE(mark()->property("color").value<QColor>(), QColor("#112233"));
+        QCOMPARE(name()->property("color").value<QColor>(), QColor("#112233"));
+
+        // Left to right the mark comes before the name, which starts beside
+        // it. Persian is read from the right, and there the mark is on the
+        // right, and the name starts from there, whatever it is written in.
+        const auto startsFrom = [&] { return name()->property("effectiveHorizontalAlignment").toInt(); };
+        QVERIFY(left(mark()) >= 0 && right(mark()) <= left(name()));
+        QCOMPARE(startsFrom(), int(Qt::AlignLeft));
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_VERIFY(w.rows().size() == 1 && left(mark()) >= right(name()));
+        QVERIFY(left(name()) >= 0 && right(mark()) <= w.window->width());
+        QCOMPARE(startsFrom(), int(Qt::AlignRight));
+
+        // And what the view says is in the language.
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(w.status(), QString("? zeigt die Tastenkürzel"));
+        QTRY_VERIFY(w.rows().size() == 1 && right(mark()) <= left(name()));
+        QCOMPARE(startsFrom(), int(Qt::AlignLeft));
+        QTest::keyClick(w.window, Qt::Key_N);
+        QCOMPARE(w.status(), QString("Keine Aufgabe"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theShortcutsListTheKeysOfBothViews()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const auto keys = [&] {
+            QStringList keys;
+            for (QQuickItem *key : items(item(w.window->contentItem(), "shortcuts"), "key"))
+                keys << key->property("text").toString();
+            return keys;
+        };
+
+        // Over the task list, the task list's keys come first.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTRY_COMPARE(keys().mid(0, 3), (QStringList{"↑ ↓ / K J", "Enter", "Esc"}));
+        for (const char *key : {"Space", "S", "T", "N", "M", "?", "Q", "Ctrl+Q"})
+            QVERIFY2(keys().contains(key), key);
+
+        // Over the timer, the timer's do.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTRY_COMPARE(keys().first(), QString("Space"));
+        for (const char *key : {"↑ ↓ / K J", "Enter", "Esc", "T", "N"})
+            QVERIFY2(keys().contains(key), key);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theTaskListStaysReadableInTheSmallestWindow()
+    {
+        // Thirty tasks, more than the window has rows for, the first with a
+        // name as long as a name gets.
+        const QString longest = QString("Write the chapter on the history of timekeeping ").repeated(3).left(120);
+        Window w([&](Rig &rig) {
+            rig.backend->setTask(longest);
+            for (int task = 2; task <= 30; ++task)
+                rig.backend->setTask(QString("Task %1").arg(task));
+            rig.backend->setTask("");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        w.window->resize(360, 480);
+        QQuickItem *list = item(w.window->contentItem(), "tasks");
+        QVERIFY(list);
+        QTRY_COMPARE(list->mapToScene(QPointF(list->width(), 0)).x(), 360.0 - 28);
+
+        // The long name is cut short in its one line, inside the window.
+        QTRY_COMPARE(w.names("cursor"), QStringList{longest});
+        QQuickItem *name = item(w.rows().first(), "name");
+        QTRY_VERIFY(name->property("truncated").toBool());
+        QCOMPARE(name->property("lineCount").toInt(), 1);
+        QVERIFY(name->mapToScene(QPointF()).x() >= 0);
+        QVERIFY(name->mapToScene(QPointF(name->width(), 0)).x() <= 360);
+        QVERIFY(w.rows().at(1)->mapToScene(QPointF()).y() >= w.rows().first()->mapToScene(QPointF(0, w.rows().first()->height())).y());
+
+        // The rows further down come into sight as the cursor reaches them.
+        // Where the cursor's row is, from the top of the window, or -1 when
+        // it is out of sight.
+        const auto cursorAt = [&] {
+            for (QQuickItem *row : w.rows())
+                if (item(row, "cursor")->isVisible() && inSight(row, list))
+                    return row->mapToScene(QPointF()).y();
+            return -1.0;
+        };
+        QVERIFY(w.names().size() < 30);
+        for (int press = 0; press < 29; ++press)
+            QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Task 30"});
+        QVERIFY(cursorAt() > 0);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QCOMPARE(w.names("cursor"), QStringList{"Task 28"});
+
+        // The list stays as it is when its rows change under the cursor:
+        // here a task is picked from a terminal, and then one more is named.
+        const qreal place = cursorAt();
+        QVERIFY(place > 0);
+        QVERIFY(w.control.handle("task Task 27"));
+        QTRY_COMPARE(w.names("current"), QStringList{"Task 27"});
+        QCOMPARE(w.names("cursor"), QStringList{"Task 28"});
+        QCOMPARE(cursorAt(), place);
+        QVERIFY(w.control.handle("task One more"));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Task 28"});
+        QTRY_COMPARE(cursorAt(), place);
+        for (int press = 0; press < 3; ++press)
+            QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"One more"});
+        QVERIFY(cursorAt() > 0);
+
+        // Nor is the cursor lost when a language read from the right turns
+        // the list around, and back.
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_COMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
+        QTRY_VERIFY(cursorAt() > 0);
+        QCOMPARE(w.names("cursor"), QStringList{"One more"});
+        write(w.rig.dir.filePath("language"), "en\n");
+        QTRY_COMPARE(QGuiApplication::layoutDirection(), Qt::LeftToRight);
+        QTRY_VERIFY(cursorAt() > 0);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
