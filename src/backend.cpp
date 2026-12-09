@@ -180,15 +180,30 @@ void Backend::makeCurrent(const QString &id) {
 }
 
 void Backend::markDone(const QString &id) {
-    // An issue marked done is an issue closed on GitHub, and Pomo closes
-    // none.
-    if (leftToGitHub(id))
+    markDone(id, {});
+}
+
+void Backend::markDone(const QString &id, std::function<void(bool done)> then) {
+    const auto mark = [this, id] {
+        const TaskList::Change change = m_tasks.markDone(id);
+        if (change.kind == TaskList::Change::Nothing)
+            return;
+        remember(stepOf(change));
+        tasksDiffer(words(change, false));
+    };
+    // An issue marked done is an issue closed on GitHub: the mark is made
+    // when GitHub has been told, and not before.
+    const TaskList::Task task = m_tasks.task(id);
+    if (m_closer && task.state == TaskList::Open && task.source == TaskList::GitHub) {
+        tellGitHub(task, true, mark, std::move(then));
         return;
-    const TaskList::Change change = m_tasks.markDone(id);
-    if (change.kind == TaskList::Change::Nothing)
-        return;
-    remember(stepOf(change));
-    tasksDiffer(words(change, false));
+    }
+    // With nobody to tell GitHub, an issue is not Pomo's to mark.
+    const bool refused = leftToGitHub(id);
+    if (!refused)
+        mark();
+    if (then)
+        then(!refused);
 }
 
 QString Backend::addTask(const QString &name) {
@@ -235,10 +250,62 @@ void Backend::removeTask(const QString &id) {
 
 bool Backend::leftToGitHub(const QString &id) {
     const TaskList::Task task = m_tasks.task(id);
-    if (task.id.isEmpty() || task.state != TaskList::Open || task.source != TaskList::GitHub)
+    // An issue set aside with its source is as open on GitHub as it was.
+    const bool open = task.state == TaskList::Open || task.state == TaskList::Aside;
+    if (task.id.isEmpty() || !open || task.source != TaskList::GitHub)
         return false;
     emit announced(tr("Issues are changed on GitHub"));
     return true;
+}
+
+void Backend::setCloser(Closer closer) {
+    m_closer = std::move(closer);
+    // What the one before was still to answer has nobody left to answer it.
+    m_telling.clear();
+}
+
+void Backend::tellGitHub(const TaskList::Task &issue, bool close, std::function<void()> told,
+                         std::function<void(bool worked)> then) {
+    // One call for an issue at a time: asked for again while GitHub is
+    // still being told, nothing more is started, and whoever asked hears
+    // how the call that is under way went.
+    const bool underWay = tellingOf(issue.id) >= 0;
+    if (!underWay)
+        m_telling.append({issue.id, close, {}});
+    Telling &telling = m_telling[tellingOf(issue.id)];
+    if (then)
+        telling.then.append(std::move(then));
+    emit announced(words(telling));
+    if (underWay)
+        return;
+    m_closer(issue, close, [this, id = issue.id, close, told = std::move(told)](bool worked) {
+        const int at = tellingOf(id);
+        if (at < 0)
+            return;
+        const Telling answered = m_telling.takeAt(at);
+        // GitHub is what says whether an issue is closed. Where it could
+        // not be told, the task stays as it was.
+        if (worked)
+            told();
+        else
+            emit announced((close ? tr("Couldn't close on GitHub: %1") : tr("Couldn't reopen on GitHub: %1"))
+                               .arg(m_tasks.task(id).name));
+        for (const auto &hear : answered.then)
+            hear(worked);
+    });
+}
+
+int Backend::tellingOf(const QString &id) const {
+    for (int at = 0; at < m_telling.size(); ++at) {
+        if (m_telling[at].id == id)
+            return at;
+    }
+    return -1;
+}
+
+QString Backend::words(const Telling &telling) const {
+    return (telling.closing ? tr("Closing on GitHub: %1") : tr("Reopening on GitHub: %1"))
+        .arg(m_tasks.task(telling.id).name);
 }
 
 void Backend::takeIssues(const QVector<TaskList::Issue> &answer) {
@@ -854,9 +921,47 @@ void Backend::forgetTheTimers(QVector<Step> &steps) {
                 steps.end());
 }
 
+bool Backend::isGitHubs(const Step &step) const {
+    return m_closer && !step.ofTheTimer && step.change.kind == TaskList::Change::MarkedDone
+           && m_tasks.task(step.change.id).source == TaskList::GitHub;
+}
+
+int Backend::placeOf(const QVector<Step> &steps, const TaskList::Change &change) {
+    for (int at = steps.size() - 1; at >= 0; --at) {
+        if (!steps[at].ofTheTimer && steps[at].change.kind == change.kind && steps[at].change.id == change.id)
+            return at;
+    }
+    return -1;
+}
+
+bool Backend::waitsForGitHub() {
+    if (m_telling.isEmpty())
+        return false;
+    emit announced(words(m_telling.last()));
+    return true;
+}
+
 void Backend::undo() {
-    if (ranOut() || m_undo.isEmpty())
+    if (ranOut() || waitsForGitHub() || m_undo.isEmpty())
         return;
+    // An issue is open again when GitHub has opened it. Its step stays
+    // where it is until then, and for good when GitHub could not be told.
+    if (isGitHubs(m_undo.last())) {
+        const Step last = m_undo.last();
+        tellGitHub(m_tasks.task(last.change.id), false, [this, last] {
+            // It is there to make again only if it is still the latest
+            // step: whatever was done meanwhile is the latest thing now,
+            // and nothing is made again past that.
+            const int at = placeOf(m_undo, last.change);
+            if (at >= 0) {
+                m_undo.removeAt(at);
+                if (at == m_undo.size())
+                    m_redo.append(last);
+            }
+            takeBack(last);
+        });
+        return;
+    }
     const Step back = m_undo.takeLast();
     if (!back.ofTheTimer) {
         m_redo.append(back);
@@ -871,8 +976,19 @@ void Backend::undo() {
 }
 
 void Backend::redo() {
-    if (ranOut() || m_redo.isEmpty())
+    if (ranOut() || waitsForGitHub() || m_redo.isEmpty())
         return;
+    // And done again when GitHub has closed it once more.
+    if (isGitHubs(m_redo.last())) {
+        const Step next = m_redo.last();
+        tellGitHub(m_tasks.task(next.change.id), true, [this, next] {
+            const int at = placeOf(m_redo, next.change);
+            if (at >= 0)
+                m_redo.removeAt(at);
+            makeAgain(next);
+        });
+        return;
+    }
     const Step forth = m_redo.takeLast();
     if (!forth.ofTheTimer) {
         makeAgain(forth);

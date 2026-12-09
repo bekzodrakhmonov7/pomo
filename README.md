@@ -99,6 +99,7 @@ enabled=true
 
 [github]
 # The open issues assigned to you on GitHub, as tasks in the task list.
+# Marking one done closes it on GitHub.
 enabled=false
 ```
 
@@ -161,7 +162,7 @@ For scripts and keybindings:
 | `pomo stats` | Focus sessions finished today, this week, and ever |
 | `pomo stats --by-task` | The sessions and the time each task took |
 | `pomo task [<name>]` | The current task: prints it, or picks the task of that name, adding it when it's new; `--clear` clears it |
-| `pomo task --done` | Mark the current task done; exits 1 when there is none |
+| `pomo task --done` | Mark the current task done, which closes an issue on GitHub; exits 1 when there is none, 4 when the issue couldn't be closed |
 | `pomo tasks` | The open tasks, one a line; an issue's ends with its repository and number |
 | `pomo resume` | Carry on in the background if a phase was running |
 | `pomo quit` | Quit Pomo, even while a phase runs |
@@ -369,18 +370,44 @@ One that is opened again, or assigned to you again, is back with the next
 answer as the task it was, with the sessions it had. An issue given another
 title on GitHub shows the new title and keeps its sessions as well.
 
+Marking an issue done closes it on GitHub. `X` on an issue, in the task list
+or in the timer's view when it is the current task, has `gh` close the
+issue, and the bottom line says that it is being closed; the window doesn't
+wait for it. Once GitHub has closed it, the task is done like any other: it
+leaves the task list, keeps its sessions in the stats, and stays the current
+task until a focus phase that is under way is over. `Ctrl+Z` opens the issue
+again on GitHub and, with that, puts the task back, the current task again
+if it was; `Ctrl+Shift+Z` closes it once more.
+
+If the issue can't be closed or opened again, because `gh` isn't installed,
+isn't signed in or can't reach GitHub, the task stays as it was and the
+bottom line says so: an issue that couldn't be closed is still open in Pomo,
+and one that couldn't be opened again is still done, with the mark still
+there for `Ctrl+Z` to take back. While GitHub is being told, `Ctrl+Z` and
+`Ctrl+Shift+Z` take nothing back and put nothing back, and the bottom line
+says what is under way; pressed again once GitHub has answered, `Ctrl+Z`
+is for the issue. An issue marked done in Pomo stays done there whatever
+GitHub answers afterwards, since its search can go on naming an issue for
+a while after it was closed.
+
+`pomo task --done` closes an issue that is the current task the same way.
+It waits for GitHub's answer, and exits 4 when the issue couldn't be
+closed. `pomo undo` opens it again, and doesn't wait.
+
+Nothing else about an issue is changed from Pomo. `E` and `Delete` on an
+issue change nothing, and the bottom line says that issues are changed on
+GitHub. `A` and `pomo task <name>` only ever add local tasks. A name that
+is the title of an issue in the task list adds nothing: `A` takes the cursor
+to the issue, and `pomo task` picks it.
+
 With the source switched off again, the task list holds local tasks only,
 and `pomo tasks` prints no issue. The issues of the last answer are set
 aside, not forgotten: they keep their sessions in `pomo stats --by-task`,
 one that was the current task is let go the way one that left GitHub is, and
 they are all back as the tasks they were when the source is switched on
-again.
-
-An issue is changed on GitHub, not in Pomo. `E`, `Delete` and `X` on an
-issue change nothing, and the bottom line says so; `pomo task --done` leaves
-an issue that is the current task open too. `A` and `pomo task <name>` only
-ever add local tasks. A name that is the title of an issue in the task list
-adds nothing: `A` takes the cursor to the issue, and `pomo task` picks it.
+again. No issue is closed meanwhile: `X` on one that its focus phase still
+keeps as the current task gets the line that issues are changed on GitHub,
+and `pomo task --done` exits 4.
 
 `pomo tasks` prints the open tasks, one a line, in the order the window has
 them: the current task first. An issue's line goes on after its name with a

@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <QString>
 #include <QTimer>
+#include <functional>
 
 class Alarm;
 class Backend;
@@ -40,9 +41,11 @@ public:
 
     // What the running Pomo made of a command, or that there is none to ask.
     // Late: a Pomo is there but didn't answer in time, so the command may
-    // still land.
-    enum Answer { Done, Unknown, Nobody, Late };
-    static Answer ask(const QString &command, const QString &directory = {});
+    // still land. Failed: it knew the command and could not do it, which is
+    // what becomes of a done mark that GitHub could not be told of. The
+    // answer is waited for for so many milliseconds.
+    enum Answer { Done, Unknown, Nobody, Late, Failed };
+    static Answer ask(const QString &command, const QString &directory = {}, int patience = 2000);
     // True when a running Pomo took the command.
     static bool send(const QString &command, const QString &directory = {}) { return ask(command, directory) == Done; }
     static QString defaultDirectory();
@@ -50,8 +53,12 @@ public:
     // for this moment; empty when no Pomo runs.
     static QJsonObject liveState(const QString &directory = {});
 
-    // Runs one command against the backend; false when it's unknown.
-    bool handle(const QString &command);
+    // Runs one command against the backend; false when it's unknown. A
+    // command that is known is done by the time this returns, but for a done
+    // mark on an issue, which is made once GitHub has been told. So whoever
+    // needs to know how it went hands over `then`: it is called once for a
+    // known command, when it is done or given up, with whether it was done.
+    bool handle(const QString &command, const std::function<void(bool done)> &then = {});
 
     // The state the bar widget reads, written atomically.
     void publish();

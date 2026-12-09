@@ -96,9 +96,26 @@ public:
     // or is skipped or restarted. A session that finishes is so still added
     // to it. Marked at any other time, it is the current task no longer.
     //
-    // An issue is not marked done here: it stays as it is, and announced()
-    // says that issues are changed on GitHub.
+    // An issue is done once it is closed on GitHub, which is asked for here
+    // and answered later: announced() says that GitHub is being told, the
+    // task is as it was until GitHub has answered, and it stays so when
+    // GitHub could not be told, which announced() says as well. Nothing
+    // waits for the answer. With nobody to tell GitHub, as while that source
+    // is switched off, an issue stays as it is, and announced() says that
+    // issues are changed on GitHub.
     Q_INVOKABLE void markDone(const QString &id);
+    // The same, for whoever needs to hear how it went, as `pomo task --done`
+    // does: `then` is called once, when the mark is made or given up, with
+    // false where an issue stays open because GitHub was not told. A task
+    // with nothing left to mark is no failure.
+    void markDone(const QString &id, std::function<void(bool done)> then);
+
+    // Tells GitHub of a done mark on an issue: closes the issue there, or
+    // opens it again, and says afterwards whether that worked, at once or
+    // later. The GitHub source sets it when it is switched on. Setting
+    // another gives up on what the one before was still to answer.
+    using Closer = std::function<void(const TaskList::Task &issue, bool close, std::function<void(bool worked)> then)>;
+    void setCloser(Closer closer);
 
     // Adds a local task of that name to the task list, and gives back its
     // id, for whoever asked to point at it. The task list has no two open
@@ -219,6 +236,13 @@ public:
     // A task whose mark or removal is taken back is open again, and the
     // current task again if that cost it the place and no other has been
     // picked since. One whose rename is taken back has the name it had.
+    //
+    // The done mark of an issue is GitHub's to take back first, and to make
+    // again: the issue is opened again there, or closed once more, and the
+    // task follows when GitHub has answered, as in markDone(). Where GitHub
+    // could not be told, the task and the step stay as they were. And while
+    // GitHub is being told of any done mark, nothing is taken back or made
+    // again: announced() says what is under way.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     // Starts the count of sessions over, with a fresh focus phase.
@@ -298,9 +322,42 @@ private:
     // is said, and there is nothing for undo() to take back.
     void issuesDiffer(const QString &was);
     // Whether the open task of an id is left to where it comes from, and is
-    // not Pomo's own to change: an issue. One that is has that said in the
-    // bottom line, to whoever just asked for the change.
+    // not Pomo's own to change: an issue, also one that is set aside while
+    // its source is switched off. One that is has that said in the bottom
+    // line, to whoever just asked for the change.
     bool leftToGitHub(const QString &id);
+    // A done mark that GitHub is being told of and has not answered yet: on
+    // which issue, and whether the issue is being closed or opened again.
+    // And who is to hear how it went.
+    struct Telling {
+        QString id;
+        bool closing = true;
+        QVector<std::function<void(bool worked)>> then;
+    };
+    // Tells GitHub of a done mark on an issue, or of one taken back, and
+    // says so in the bottom line. Nothing waits for the answer: `told` is
+    // what happens to the task once GitHub has done it, and the task stays
+    // as it is until then, and for good when GitHub could not be told,
+    // which the bottom line says too. One call is under way for an issue at
+    // a time. `then` hears how it went.
+    void tellGitHub(const TaskList::Task &issue, bool close, std::function<void()> told,
+                    std::function<void(bool worked)> then = {});
+    // Where among what GitHub is being told the issue of that id is, or -1.
+    int tellingOf(const QString &id) const;
+    // What telling GitHub is called in the bottom line while it is under way.
+    QString words(const Telling &telling) const;
+    // Whether GitHub is being told of a done mark at this moment, which the
+    // bottom line then says. Nothing is taken back or made again meanwhile:
+    // what was asked for last is not there to take back until GitHub has
+    // answered, and what was done before it is not taken back in its place.
+    bool waitsForGitHub();
+    // Whether a step is GitHub's to take back and to make again before it is
+    // Pomo's: the done mark of an issue.
+    bool isGitHubs(const Step &step) const;
+    // Where among those steps the latest one of that change to that task
+    // is, or -1 when it is not among them: a step that waited for GitHub is
+    // found again by it, whatever was done meanwhile.
+    static int placeOf(const QVector<Step> &steps, const TaskList::Change &change);
     qint64 idle() const;
     void noteIdle();
     void advance(bool notifyUser = true);
@@ -337,6 +394,7 @@ private:
     TaskList m_tasks;
     Gate m_gate;
     Dismisser m_dismisser;
+    Closer m_closer;
     QString m_noted;           // The notification still on the screen.
     qint64 m_waitingSince = 0;
     bool m_advancing = false;
@@ -360,5 +418,6 @@ private:
     // follow a language switch.
     bool m_notifyFailed = false, m_stateUnsaved = false, m_lengthsUnsaved = false;
     QVector<Step> m_undo, m_redo;
+    QVector<Telling> m_telling;
     qint64 m_idleMs = 0, m_idleSince = -1;
 };
