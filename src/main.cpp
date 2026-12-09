@@ -144,8 +144,9 @@ static QString stateDirectory() {
 
 // Says what the current task is, or changes it: `pomo task` prints its name,
 // `pomo task write chapter 3` picks the open task of that name, adding it to
-// the task list when there is none, and `pomo task --clear` leaves no current
-// task. Changing it needs a Pomo that is open.
+// the task list when there is none, `pomo task --clear` leaves no current
+// task, and `pomo task --done` marks the current task done. Changing it needs
+// a Pomo that is open.
 static int task(const QStringList &words) {
     if (words.isEmpty()) {
         // The open Pomo knows best; a closed one left it in the saved timer.
@@ -163,9 +164,18 @@ static int task(const QStringList &words) {
     }
     if (words == QStringList{"--clear"})
         return runCommand("task");
+    if (words == QStringList{"--done"}) {
+        // The open Pomo answers a command only with whether it knew it, so
+        // whether there is a current task to mark is read from the state it
+        // publishes.
+        const QJsonObject state = Control::liveState();
+        if (!state.isEmpty() && TaskList::tidy(state.value("task").toString()).isEmpty())
+            return 1;
+        return runCommand("task --done");
+    }
     const QString name = TaskList::tidy(words.join(' '));
     if (name.isEmpty() || name.startsWith("--")) {
-        QTextStream(stderr) << "Usage: pomo task [<the task's name> | --clear]\n";
+        QTextStream(stderr) << "Usage: pomo task [<the task's name> | --clear | --done]\n";
         return 1;
     }
     return runCommand("task " + name);
@@ -338,13 +348,14 @@ int main(int argc, char *argv[]) {
                                "  new             Start the session count over\n"
                                "  longer          Make the current phase a minute longer\n"
                                "  shorter         Make the current phase a minute shorter\n"
-                               "  undo, redo      Take back a skip, a restart or a change of length, or put it back\n"
+                               "  undo, redo      Take back a skip, a restart, a change of length or a done mark, or put it back\n"
                                "  alarm on|off    Ring when a phase runs out, or stay silent\n"
                                "  quiet on|off    Silence notifications while focus runs, or leave them on\n"
                                "  status [--json] Say what the timer is doing; exits 0 running, 1 paused, 3 not open\n"
                                "  stats           Count the focus sessions finished today, this week, and ever\n"
                                "  stats --by-task Count the sessions and the time each task took\n"
                                "  task [<name>]   Print the current task, or pick one by name, adding it when it's new; --clear picks none\n"
+                               "  task --done     Mark the current task done; exits 1 when there is none\n"
                                "  tasks           Print the open tasks, one a line\n"
                                "  resume          Open Pomo out of sight if a phase was running when it last quit\n"
                                "  quit            Quit Pomo, even while a phase runs\n"

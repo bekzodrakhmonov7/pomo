@@ -49,6 +49,12 @@ ApplicationWindow {
         flashTimer.restart()
     }
     Timer { id: flashTimer; interval: 2500; onTriggered: win.flash = "" }
+    // What was done to a task is said once the timer says it was done,
+    // whichever key or command asked for it.
+    Connections {
+        target: backend
+        function onAnnounced(what) { win.announce(what) }
+    }
     // A task that becomes the current task ends the moment early, or the
     // line would go on saying "No task" under it.
     readonly property string currentTask: backend.taskId
@@ -107,6 +113,12 @@ ApplicationWindow {
         sequence: "N"; context: Qt.ApplicationShortcut; autoRepeat: false
         onActivated: { backend.task = ""; win.announce(qsTr("No task")) }
     }
+    // Undo and redo are the window's, since what they take back and put
+    // back is the timer's and the task list's alike, in one order.
+    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; onActivated: backend.undo() }
+    // StandardKey.Redo is Ctrl+Shift+Z here already; naming it twice made
+    // the two tie, and a tie never fires.
+    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; onActivated: backend.redo() }
     Shortcut {
         sequence: "M"; context: Qt.ApplicationShortcut; autoRepeat: false
         onActivated: { alarm.toggle(); win.announce(alarm.enabled ? qsTr("Alarm on") : qsTr("Alarm off")) }
@@ -123,6 +135,8 @@ ApplicationWindow {
     readonly property var keys: [
         ["T", qsTr("Show the tasks or the timer")],
         ["N", qsTr("Clear the current task")],
+        ["Ctrl+Z", qsTr("Undo")],
+        ["Ctrl+Shift+Z", qsTr("Redo")],
         ["M", qsTr("Mute or unmute the alarm")],
         ["D", qsTr("Silence or allow notifications in focus")],
         ["?", qsTr("Show or hide shortcuts")],
@@ -195,6 +209,12 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+                // What was just done is one line, cut short where the name
+                // of a task is too long for it, so the views above keep
+                // their room; the notes take the lines they need.
+                maximumLineCount: win.flash !== "" ? 1 : 100
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
                 text: win.flash !== "" ? win.flash
                     : win.notes.length > 0 ? win.notes.join(" · ") : qsTr("Press ? for shortcuts")
                 color: win.soft(win.flash !== "" || win.notes.length > 0 ? 0.75 : 0.65)

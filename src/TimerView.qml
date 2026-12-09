@@ -50,10 +50,8 @@ ColumnLayout {
     // The arrows do the same, but not under the shortcuts: there they scroll.
     Shortcut { sequence: "Up"; context: Qt.ApplicationShortcut; enabled: view.up && !view.window.helpVisible; onActivated: backend.adjust(1) }
     Shortcut { sequence: "Down"; context: Qt.ApplicationShortcut; enabled: view.up && !view.window.helpVisible; onActivated: backend.adjust(-1) }
-    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: view.up; onActivated: backend.undo() }
-    // StandardKey.Redo is Ctrl+Shift+Z here already; naming it twice made
-    // the two tie, and a tie never fires.
-    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: view.up; onActivated: backend.redo() }
+    // Marks the current task done; with none there is nothing to mark.
+    Shortcut { sequence: "X"; context: Qt.ApplicationShortcut; enabled: view.up; autoRepeat: false; onActivated: backend.markDone(backend.taskId) }
 
     // The same keys with what each does, as the shortcuts list them.
     readonly property var keys: [
@@ -63,8 +61,7 @@ ColumnLayout {
         ["Shift+R", qsTr("Start the session count over")],
         ["+ / ↑", qsTr("One minute longer")],
         ["- / ↓", qsTr("One minute shorter")],
-        ["Ctrl+Z", qsTr("Undo")],
-        ["Ctrl+Shift+Z", qsTr("Redo")],
+        ["X", qsTr("Mark the current task done")],
     ]
 
     Label {
