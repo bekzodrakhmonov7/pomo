@@ -162,7 +162,7 @@ For scripts and keybindings:
 | `pomo stats` | Focus sessions finished today, this week, and ever |
 | `pomo stats --by-task` | The sessions and the time each task took |
 | `pomo task [<name>]` | The current task: prints it, or picks the task of that name, adding it when it's new; `--clear` clears it |
-| `pomo task --done` | Mark the current task done, which closes an issue on GitHub; exits 1 when there is none, 4 when the issue couldn't be closed |
+| `pomo task --done` | Mark the current task done, which closes an issue on GitHub; its exit code says how that went |
 | `pomo tasks` | The open tasks, one a line; an issue's ends with its repository and number |
 | `pomo resume` | Carry on in the background if a phase was running |
 | `pomo quit` | Quit Pomo, even while a phase runs |
@@ -185,6 +185,12 @@ o.launch_on_start("pomo resume")
 `pomo status` prints one line, such as `focus running 24:10 session 2/4`,
 with the task after it when there is one, and exits 0 when the timer runs, 1 when it is paused, and 3 when Pomo isn't
 open. `--json` prints the state below instead.
+
+`pomo task --done` exits 0 when the task is marked done, 1 when there is no
+current task, 3 when Pomo isn't open, and 4 when the task is an issue that
+couldn't be closed on GitHub, which leaves it open. For an issue it waits
+until GitHub has answered. If Pomo hasn't answered after thirty-five
+seconds it exits 2, and the mark may still be made.
 
 While it's open, Pomo keeps its state in `$XDG_RUNTIME_DIR/pomo/state.json`
 for anything that wants to show it:
