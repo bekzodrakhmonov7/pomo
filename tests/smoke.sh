@@ -208,15 +208,22 @@ rm "$box/gh-broken"
 "$P" quit; until_true "[ ! -e \"$state\" ]"
 ok "and a closed Pomo lists it still"     '[ "$("$P" tasks | head -n 1)" = "$issue" ]'
 
-# A new Pomo opens on the task list; T shows the timer for Space to start.
-# A look asks GitHub for nothing, not even one whose pomo.conf has the source
-# switched on.
-look="$box/look"; mkdir -p "$look"
+# A Pomo with nothing under way opens on the task list; T shows the timer for
+# Space to start. A look asks GitHub for nothing and tells it nothing, not
+# even one whose pomo.conf has the source switched on and whose task list has
+# an issue in it: this one is given the files of the Pomo above, where the
+# issue is the current task and so under the cursor, and presses X on it.
+# The issue leaves the look's own list, and no gh was run for it.
+look="$box/look/pomo"; mkdir -p "$look"
+for file in tasks.json timer.json history.log; do cp "$XDG_STATE_HOME/pomo/$file" "$look/"; done
 printf '[github]\nenabled=true\n' > "$look/pomo.conf"
+looked() { XDG_STATE_HOME="$box/look" "$P" tasks; }
+ok "a look is shown an issue"             '[ "$(looked | head -n 1)" = "$issue" ]'
 asked="$(grep -c "^gh " "$log")"
-OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="T Space ?" \
+OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="X T Space ?" \
   OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 timeout 30 "$P"
 ok "a look saves a screenshot"            '[ -s "$look/o.png" ]'
+ok "X in a look marks the issue done"     '[ "$(looked)" = "$(printf "Lecture 3\nLecture 3: inverses\nReading")" ]'
 ok "and runs no gh"                       '[ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
 
 exit $fail
