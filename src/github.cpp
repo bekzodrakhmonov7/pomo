@@ -71,6 +71,12 @@ GitHub::~GitHub() {
     }
 }
 
+void GitHub::stayOffline() {
+    m_offline = true;
+    if (m_backend && m_enabled)
+        m_backend->setCloser({});
+}
+
 void GitHub::refresh() {
     if (!m_enabled || m_offline || m_refreshing)
         return;
@@ -136,6 +142,12 @@ void GitHub::tell(const TaskList::Task &issue, bool close, std::function<void(bo
 }
 
 void GitHub::run(const QStringList &arguments, std::function<void(const Answer &)> then) {
+    // Nobody asks a source that stays offline to run anything. Should
+    // someone, here is where it is not run all the same.
+    if (m_offline) {
+        then({Answer::Failed, {}});
+        return;
+    }
     const QString gh = m_gh.isEmpty() ? QStandardPaths::findExecutable("gh") : m_gh;
     if (gh.isEmpty()) {
         then({Answer::NoGh, {}});

@@ -65,10 +65,12 @@ public:
     // of the last answer meanwhile.
     QString failure() const;
 
-    // From here on GitHub is asked for nothing: the task list keeps the
-    // issues it has, and there is no failure to tell of. A look at the
-    // window does this, which is to show what its files hold and go nowhere.
-    void stayOffline() { m_offline = true; }
+    // From here on no gh is run: GitHub is asked for nothing and told
+    // nothing. The task list keeps the issues it has, there is no failure
+    // to tell of, and the timer has nobody to close an issue, so it leaves
+    // them as they are. A look at the window does this, which is to show
+    // what its files hold and go nowhere.
+    void stayOffline();
 
     // How long gh is given to answer before it is given up on. Tests shorten
     // it.

@@ -468,11 +468,10 @@ int main(int argc, char *argv[]) {
         hooks = std::make_unique<Hooks>(&backend);
     // The task list, a row for each task, for the window to show.
     TaskModel tasks(&backend);
-    // A look goes nowhere near GitHub, whatever its pomo.conf says: it shows
-    // the issues its files hold and asks for no others, and `true` stands in
-    // for gh, so that an issue marked done in a look is closed nowhere but
-    // in the look's own files.
-    GitHub github(&backend, looking ? "true" : QString());
+    // A look goes nowhere near GitHub, whatever its pomo.conf says: it runs
+    // no gh. It shows the issues its files hold and asks for no others, and
+    // with nobody to close an issue, none is marked done in it.
+    GitHub github(&backend);
     if (looking)
         github.stayOffline();
     quitGracefully(&app);

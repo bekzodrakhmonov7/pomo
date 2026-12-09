@@ -6297,6 +6297,22 @@ private slots:
         QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
         QCOMPARE(w.status(), QString("Press ? for shortcuts"));
         QCOMPARE(w.gh.said().size(), 1);
+
+        // Nor is GitHub told anything. With nobody to close it there, an
+        // issue is not Pomo's to mark done: X is refused, in the task list
+        // and in the timer's view, and the issue stays the open task it is.
+        QTest::keyClick(w.window, Qt::Key_X);
+        QCOMPARE(w.status(), QString("Issues are changed on GitHub"));
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.view(), QString("timer"));
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QTest::keyClick(w.window, Qt::Key_X);
+        QCOMPARE(w.status(), QString("Issues are changed on GitHub"));
+        QVERIFY(!w.rig.backend->canUndo());
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.gh.said().size(), 1);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
