@@ -150,6 +150,12 @@ condition, a pair in the `keys` of the same QML file, from which the
 shortcuts overlay takes its rows, and a letter in
 `whatIsTypedIntoTheLineIsTextAndNotAShortcut`.
 
+Two `Window` rigs alive in one test tie the same way: each has the
+window's shortcuts, which act across the application, so a key pressed in
+either does nothing, and the test fails on what the key should have done.
+Keep one alive at a time: a block for each, or the first closed before the
+second gets a key, as in `theTaskListOpensWithTheIssuesFromLastTime`.
+
 ## The bar widget's QML is read by the tests, never loaded
 
 `BarWidget.qml` and `Card.qml` need the shell, so the tests load only

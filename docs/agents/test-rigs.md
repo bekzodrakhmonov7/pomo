@@ -18,7 +18,7 @@ state it needs already is, and leaves what the next step expects.
 | --- | --- | --- |
 | `timer_tests` | Phases, sessions, the day's count, history, undo of the timer, restarts, sleep, the saved timer | `Rig` |
 | `tasklist_tests` | The task list without the window: `pomo task`, saving, stats by task, done and removed | `Rig` |
-| `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task | `Rig`; for issues, `Window` and its `gh` |
+| `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, the last seven days and their turn at four | `Rig`; for issues, `Window` and its `gh` |
 | `alarm_tests` | The alarm and the notification at the end of a phase | `Bell` |
 | `quiet_tests` | Quiet focus (Do Not Disturb) | `Hush` |
 | `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, a `Control` made by hand |
@@ -29,6 +29,7 @@ state it needs already is, and leaves what the next step expects.
 | `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
 | `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |
 | `tasklist_edit_tests` | `A`, `E`, `Delete` and taking them back | `Window` |
+| `stats_view_tests` | The stats view in the window: `G` and the way back, the total, the rows, the cursor, keeping up with the timer and the day, its keys in the shortcuts, how it looks | `Window`; for repositories, its `gh` |
 | `github_issues_tests` | Issues in the task list: the search, refresh, failures, the source switched off | `Window` and its `gh` |
 | `github_close_tests` | Closing and reopening an issue from Pomo | `Window` and its `gh` |
 | `smoke.sh` | All of `src/main.cpp`: commands, exit codes, a second Pomo, `widget install` | the built `pomo` in a sandbox |
@@ -67,6 +68,12 @@ A window opened on what another one saved is `Window next(before,
 after it. On a new day a Pomo left open takes the first `toggle()` to
 bring up the day's timer and the second to start it
 (`aPomoLeftOpenOvernightStartsOverAtTheFirstPress`).
+
+For the days of the stats, `march(17, 4, 1)` is a moment of the month a
+rig starts in: `rig.sleep(march(17, 4, 1) - rig.now)` moves the clock
+there, a minute past the turn of the day. `daysLater(rig, 6)` lets six
+days go by with Pomo open and makes that first press, so `finish()` works
+after it as it did on the first day.
 
 In a `Window` the `Backend`, `Alarm` and `Quiet` have read `pomo.conf`
 before `before` runs; only the GitHub source reads what it writes there.
@@ -156,6 +163,31 @@ one row is `item(w.rows().at(1), "name")`.
   turns around. Look them up again each time, with a lambda as in
   `theTaskListFollowsTheThemeTheLayoutAndTheLanguage`.
 
+## The stats view
+
+`G` shows it, and `w.view()` is then `"stats"`. What reads it is at the
+top of `tests/stats_view_tests.cpp`, not in the rig: `says(w, "total")` is
+what a part of the view says, by its name (`heading`, `period`, `total`,
+`count`, `empty`), and `rows(w)` what each row says, as in `"acme/app ·
+1 h 15 min · 30%"`. `rows(w, "cursor")` is the row the cursor is on,
+`filled(row)` how much of its track a row's bar fills, and `sections(w)`
+and `described(w)` read the shortcuts.
+
+- Only an issue's sessions make a repository's row, so a test of several
+  rows switches GitHub on and waits for the issues before `finish()`, as
+  above. The sessions of every local task are one row. Ten rows, more
+  than the window has room for, is `assignTenIssues`.
+- The list makes only the rows in sight, and makes them anew whenever the
+  stats change. Look a row up again after each change.
+- The model of a `Window` is made before `before` runs. It follows the
+  timer from then on, a session that finishes and a day that turns, and
+  the view asks for it anew each time it comes up. Days that go by with
+  `rig.sleep()` reach it, since that ticks the timer; a clock set by hand
+  (`w.rig.now = ...`) reaches it with the next `G`.
+- One `Window` at a time. Two that are alive tie every key, as in
+  [traps.md](traps.md): a second one goes in a block of its own, or the
+  first is closed before it gets a key.
+
 ## Stand-in programs
 
 A stand-in is a shell script made with `script(path, body)` that notes its
@@ -233,6 +265,13 @@ the size, `-t nord -l de` picks one of Omarchy's themes and languages, and
   The picture is saved all the same, of a window the key did nothing to.
 - **A look runs no `gh` and no hooks**, and `true` stands in for the alarm and
   for quiet focus, so nothing from GitHub is in the picture.
+- **The stats view is `-k G`, and its days are the real ones.** A look has
+  the computer's clock, so the view counts the lines of `history.log` in
+  `-f folder` that are of today and the six days before: write them with
+  `date -d '2 days ago' +%Y-%m-%dT10:00:00`, then a tab, the minutes, the
+  task's name and its id. A line whose id is an issue's, `acme/app#12`,
+  makes a repository's row with no `tasks.json` and no GitHub. The cursor
+  can't be moved in a look: the arrows, `K` and `J` are `sequences`.
 - **A state the keys can't reach is drawn from a test.** Write a throwaway
   `tests/zz_look_tests.cpp` (CMake picks it up by its name) that brings a
   `Window` rig to the state with `QTest::keyClick`, waits with `QTest::qWait`,
