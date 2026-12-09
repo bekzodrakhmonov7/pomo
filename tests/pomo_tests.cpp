@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "quiet.h"
+#include "tasklist.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -70,6 +71,15 @@ static bool writeFile(const QString &path, const QByteArray &contents) {
 static QString readFile(const QString &path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+// The names of the open tasks, read from Pomo's files the way `pomo tasks`
+// reads them, whether or not a Pomo is open on them.
+static QStringList openTasks(const QTemporaryDir &dir) {
+    QStringList names;
+    for (const TaskList::Task &task : TaskList(dir.path()).open())
+        names << task.name;
+    return names;
 }
 
 // A program for the tests to hand over in place of a real one.
@@ -579,20 +589,72 @@ private slots:
         rig.backend->skip();
         rig.backend->toggle();
         rig.pass(25 * 60000);
-        QCOMPARE(readFile(rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts).last().section('\t', 1),
-                 QString("25\tLecture 3: inverses and more"));
+        // A session of no task is written as it always was. One of a task
+        // has the task's name, so the file reads on its own, and after it
+        // the task's id, the same for every session of the task.
+        const QStringList lines = readFile(rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(lines.size(), 3);
+        QCOMPARE(lines[0].section('\t', 1), QString("25"));
+        const QString id = TaskList(rig.dir.path()).open().first().id;
+        QCOMPARE(lines[1].section('\t', 1), "25\tLecture 3: inverses and more\t" + id);
+        QCOMPARE(lines[2].section('\t', 1), "25\tLecture 3: inverses and more\t" + id);
         rig.backend->setTask(QString(500, QChar('x')));
         QCOMPARE(rig.backend->task().size(), 120);
 
         // The sessions of a task still count as sessions.
         QCOMPARE(Backend::stats(rig.backend->historyFile(), rig.now).today, 3);
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.backend->historyFile());
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.backend->historyFile(),
+                                                                       TaskList(rig.dir.path()));
         QCOMPARE(totals.size(), 2);
         QCOMPARE(totals[0].task, QString("Lecture 3: inverses and more"));
         QCOMPARE(totals[0].sessions, 2);
         QCOMPARE(totals[0].minutes, 50);
         QCOMPARE(totals[1].task, QString());
         QCOMPARE(totals[1].sessions, 1);
+    }
+
+    void theStatsFollowATaskAndNotItsSpelling()
+    {
+        Rig rig;
+        rig.backend->setTask("Lecture 3");
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        const QString id = TaskList(rig.dir.path()).open().first().id;
+
+        // Sessions as other days left them in the history: the same task
+        // under a name it had then, two from before the task list with a
+        // name and no id, two of a task that is on no list any more, and
+        // one of no task.
+        QFile history(rig.backend->historyFile());
+        QVERIFY(history.open(QIODevice::Append));
+        history.write("2026-03-09T10:00:00\t50\tLecture three\t" + id.toUtf8() + "\n"
+                      "2026-03-08T10:00:00\t25\tLecture 3\n"
+                      "2026-03-08T11:00:00\t25\tLecture 3\n"
+                      "2026-03-07T10:00:00\t10\tDraft\tgone\n"
+                      "2026-03-07T11:00:00\t10\tEssay\tgone\n"
+                      "2026-03-06T10:00:00\t5\n");
+        history.close();
+
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.backend->historyFile(),
+                                                                       TaskList(rig.dir.path()));
+        QCOMPARE(totals.size(), 4);
+        // Counted by id, and shown under the name the task has now.
+        QCOMPARE(totals[0].id, id);
+        QCOMPARE(totals[0].task, QString("Lecture 3"));
+        QCOMPARE(totals[0].sessions, 2);
+        QCOMPARE(totals[0].minutes, 75);
+        // A name with no id is counted under that name, as it always was.
+        QCOMPARE(totals[1].id, QString());
+        QCOMPARE(totals[1].task, QString("Lecture 3"));
+        QCOMPARE(totals[1].sessions, 2);
+        QCOMPARE(totals[1].minutes, 50);
+        // A task the list has lost keeps the name it was last written with.
+        QCOMPARE(totals[2].id, QString("gone"));
+        QCOMPARE(totals[2].task, QString("Essay"));
+        QCOMPARE(totals[2].sessions, 2);
+        QCOMPARE(totals[2].minutes, 20);
+        QCOMPARE(totals[3].task, QString());
+        QCOMPARE(totals[3].sessions, 1);
     }
 
     void theTaskSurvivesARestartAndLeavesTheTimerAlone()
@@ -608,6 +670,108 @@ private slots:
         QCOMPARE(again->task(), QString("Problem set 1"));
         again->setTask("");
         QCOMPARE(Rig::Reopen(rig)->task(), QString());
+    }
+
+    void aNamedTaskGoesOnTheTaskList()
+    {
+        Rig rig;
+        QCOMPARE(openTasks(rig.dir), QStringList());
+        rig.backend->setTask("Lecture 3");
+        QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
+
+        // It is a local task, open, and added at that moment.
+        const TaskList::Task task = TaskList(rig.dir.path()).open().first();
+        QVERIFY(!task.id.isEmpty());
+        QCOMPARE(task.source, TaskList::Local);
+        QCOMPARE(task.state, TaskList::Open);
+        QCOMPARE(task.addedAt, rig.now);
+
+        // Naming it again, however it is typed, picks it and makes no twin.
+        rig.backend->setTask("Problem set 1");
+        rig.backend->setTask("  Lecture 3\t\n");
+        QCOMPARE(rig.backend->task(), QString("Lecture 3"));
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1"}));
+        QCOMPARE(TaskList(rig.dir.path()).open().first().id, task.id);
+
+        // Clearing the current task takes nothing off the list.
+        rig.backend->setTask("");
+        QCOMPARE(rig.backend->task(), QString());
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1"}));
+    }
+
+    void theTaskListSurvivesARestartAndANewDay()
+    {
+        Rig rig;
+        rig.backend->setTask("Lecture 3");
+        rig.backend->setTask("Problem set 1");
+        const QString id = TaskList(rig.dir.path()).open().last().id;
+        // The saved timer knows the current task by its id, not only by a
+        // name that may change.
+        QVERIFY(readFile(rig.backend->stateFile()).contains(id));
+        rig.backend.reset();
+
+        // The next morning the current task is still the current task: a
+        // session finished then is written down for the same task.
+        rig.now += 20 * 3600000;
+        Rig::Reopen next(rig);
+        QCOMPARE(next->task(), QString("Problem set 1"));
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1"}));
+        // The first press on a timer left from yesterday brings up today's.
+        next->toggle();
+        next->toggle();
+        QVERIFY(next->running());
+        rig.now += 25 * 60000;
+        rig.awake += 25 * 60000;
+        next->tick();
+        QCOMPARE(readFile(next->historyFile()).trimmed().section('\t', 2), "Problem set 1\t" + id);
+
+        // Naming one of yesterday's picks it from the list.
+        next->setTask("Lecture 3");
+        next->setTask("Reading");
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1", "Reading"}));
+    }
+
+    void aTaskNamedBeforeTheTaskListIsTakenIntoIt()
+    {
+        Rig rig;
+        const QString saved = rig.backend->stateFile();
+        rig.backend.reset();
+        // The timer as a Pomo from before the task list saved it: the task
+        // is a name in the timer's file, and there is no list.
+        write(saved, QString("{\"phase\":0,\"running\":false,\"endsAt\":0,\"remainingMs\":1500000,\"totalMs\":1500000,"
+                             "\"completed\":1,\"savedAt\":%1,\"task\":\"Lecture 3\"}").arg(rig.now).toUtf8());
+        QCOMPARE(openTasks(rig.dir), QStringList());
+
+        Rig::Reopen upgraded(rig);
+        QCOMPARE(upgraded->task(), QString("Lecture 3"));
+        QCOMPARE(upgraded->completed(), 1);
+        QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
+        // From that start on the saved timer knows the task by its id.
+        const QString id = TaskList(rig.dir.path()).open().first().id;
+        QVERIFY(readFile(saved).contains(id));
+
+        // The start after that finds it on the list, and adds no second.
+        upgraded.reset();
+        Rig::Reopen again(rig);
+        QCOMPARE(again->task(), QString("Lecture 3"));
+        QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
+    }
+
+    void aSessionThatEndedBeforeTheFirstStartGoesToTheTaskTakenIn()
+    {
+        Rig rig;
+        const QString saved = rig.backend->stateFile();
+        rig.backend.reset();
+        // An older Pomo was closed with a minute of focus left on a task.
+        write(saved, QString("{\"phase\":0,\"running\":true,\"endsAt\":%1,\"remainingMs\":60000,\"totalMs\":1500000,"
+                             "\"completed\":0,\"savedAt\":%2,\"task\":\"Lecture 3\"}")
+                         .arg(rig.now + 60000).arg(rig.now).toUtf8());
+
+        rig.now += 3600000;
+        Rig::Reopen upgraded(rig);
+        QCOMPARE(upgraded->completed(), 1);
+        const QString id = TaskList(rig.dir.path()).open().first().id;
+        QCOMPARE(readFile(upgraded->historyFile()).trimmed().section('\t', 1), "25\tLecture 3\t" + id);
     }
 
     void holdingMinusEndsThePhaseWithoutShrinkingTheNextOne()

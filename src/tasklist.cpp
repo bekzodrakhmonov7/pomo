@@ -1,0 +1,89 @@
+#include "tasklist.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRandomGenerator>
+#include <QSaveFile>
+#include <algorithm>
+#include <iterator>
+
+TaskList::TaskList(const QString &directory, Clock clock)
+    : m_file(directory + "/tasks.json"),
+      m_clock(clock ? clock : [] { return QDateTime::currentMSecsSinceEpoch(); }) {
+    QFile file(m_file);
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    const QJsonArray tasks = QJsonDocument::fromJson(file.readAll()).object().value("tasks").toArray();
+    for (const QJsonValue &value : tasks) {
+        const QJsonObject saved = value.toObject();
+        Task task;
+        task.id = saved.value("id").toString();
+        task.name = tidy(saved.value("name").toString());
+        task.state = saved.value("state").toString() == "done" ? Done : Open;
+        task.addedAt = qint64(saved.value("addedAt").toDouble());
+        if (!task.id.isEmpty() && !task.name.isEmpty())
+            m_tasks.append(task);
+    }
+}
+
+QString TaskList::tidy(const QString &name) {
+    // One line with no tabs, so it stays one row of the list and one field
+    // of the history.
+    return name.simplified().left(120).trimmed();
+}
+
+TaskList::Task TaskList::findOrAdd(const QString &untidy) {
+    const QString name = tidy(untidy);
+    if (name.isEmpty())
+        return {};
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
+                                 [&](const Task &known) { return known.state == Open && known.name == name; });
+    if (it != m_tasks.end())
+        return *it;
+    Task task;
+    // A local task's id is twelve digits out of the hat. A number counted
+    // up would start over with a lost file, and the history would then take
+    // a new task for an old one.
+    task.id = QString::number(QRandomGenerator::global()->generate64(), 16).rightJustified(16, '0').left(12);
+    task.name = name;
+    task.addedAt = m_clock();
+    m_tasks.append(task);
+    save();
+    return task;
+}
+
+TaskList::Task TaskList::task(const QString &id) const {
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) { return known.id == id; });
+    return it == m_tasks.end() ? Task() : *it;
+}
+
+QVector<TaskList::Task> TaskList::open() const {
+    QVector<Task> open;
+    std::copy_if(m_tasks.begin(), m_tasks.end(), std::back_inserter(open),
+                 [](const Task &task) { return task.state == Open; });
+    return open;
+}
+
+// The whole list, done tasks too, written in one piece.
+void TaskList::save() const {
+    QDir().mkpath(QFileInfo(m_file).absolutePath());
+    QJsonArray tasks;
+    for (const Task &task : m_tasks) {
+        tasks.append(QJsonObject{
+            {"id", task.id},
+            {"name", task.name},
+            {"source", "local"},
+            {"state", task.state == Done ? "done" : "open"},
+            {"addedAt", double(task.addedAt)},
+        });
+    }
+    const QByteArray json = QJsonDocument(QJsonObject{{"tasks", tasks}}).toJson(QJsonDocument::Compact);
+    QSaveFile file(m_file);
+    if (file.open(QIODevice::WriteOnly) && file.write(json) == json.size())
+        file.commit();
+}
