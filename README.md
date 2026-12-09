@@ -256,6 +256,15 @@ nothing. `N`, in either view, clears the current task as `pomo task --clear`
 does: the task stays in the task list, and the sessions finished from then
 on are added to no task.
 
+`X` marks a task done: the task under the cursor in the task list, the
+current task in the timer's view. A done task leaves the task list at once
+and keeps its sessions in `pomo stats --by-task`. Only you mark a task done;
+no number of finished sessions does. A task marked done while a focus phase
+is running or paused partway stays the current task until that phase is
+over, whether it runs out or is skipped or restarted, so a session that
+finishes is still added to it; after that there is no current task. Marked
+done at any other time, it stops being the current task at once.
+
 `pomo tasks` prints the open tasks, one a line, in the order they were
 added. It reads the task list as it was saved, so it works with Pomo closed.
 The list is kept in `~/.local/state/pomo/tasks.json`, beside the history; it
@@ -285,6 +294,7 @@ In the task list:
 | ↑ ↓ / K J | Move the cursor |
 | Enter | Pick the task and show the timer |
 | Esc | Show the timer |
+| X | Mark the task done |
 
 In the timer's view:
 
@@ -296,6 +306,7 @@ In the timer's view:
 | Shift+R | Start the session count over |
 | + / ↑ | One minute longer |
 | - / ↓ | One minute shorter |
+| X | Mark the current task done |
 | Ctrl+Z | Undo a skip, restart, or length change |
 | Ctrl+Shift+Z | Redo |
 

@@ -85,6 +85,17 @@ public:
     QString taskId() const { return m_taskId; }
     Q_INVOKABLE void pickTask(const QString &id);
 
+    // Marks the open task of an id done: it leaves the task list and keeps
+    // what it took in the stats. Nothing else marks a task done, least of
+    // all the end of a focus session. An id that no open task has marks
+    // nothing. What was marked is said with taskMarkedDone().
+    //
+    // The current task, marked done while a focus phase is running or paused
+    // partway, stays the current task until that phase is over: it runs out,
+    // or is skipped or restarted. A session that finishes is so still added
+    // to it. Marked at any other time, it is the current task no longer.
+    Q_INVOKABLE void markDone(const QString &id);
+
     // The task list, for whoever shows it. It changes only through the
     // timer, which says so with tasksChanged().
     const TaskList &tasks() const { return m_tasks; }
@@ -137,6 +148,8 @@ signals:
     // The task list is no longer what it was, or another of its tasks is the
     // current one, or none is.
     void tasksChanged();
+    // A task was just marked done, for whoever says so to the user.
+    void taskMarkedDone(const QString &name);
     // A phase just ran out: the moment to ring. Not sent for one that ended
     // while Pomo was closed or the computer was asleep.
     void timeUp(int phase);
@@ -167,6 +180,15 @@ private:
     bool startOverIfANewDayBegan();
     void record(qint64 endedMs, qint64 lengthMs);
     void makeCurrent(const QString &id);
+    // Whether a focus phase is under way: running, or paused partway.
+    bool focusUnderWay() const;
+    // The one rule for a current task that is no longer open: it is kept for
+    // as long as the focus phase under way lasts, so the session still has
+    // its task to be added to, and with no focus phase under way it is the
+    // current task no longer. Asked after every change to the timer and to
+    // the task; true when the task was just let go of. Saving and saying so
+    // are the caller's.
+    bool letGoOfATaskNoLongerOpen();
     void run();
     void wait();
     void failed(bool &flag, bool now);

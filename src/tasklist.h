@@ -27,6 +27,8 @@ public:
         State state = Open;
         // When it was added, as clock time.
         qint64 addedAt = 0;
+        // When it was marked done, as clock time; 0 for a task that is open.
+        qint64 doneAt = 0;
     };
 
     using Clock = std::function<qint64()>;
@@ -46,6 +48,11 @@ public:
     Task task(const QString &id) const;
     // The open tasks, in the order they were added.
     QVector<Task> open() const;
+
+    // Marks the open task of that id done, and notes when. It leaves the
+    // open tasks and stays in the file. False, and nothing changes, when no
+    // open task has the id.
+    bool markDone(const QString &id);
 
 private:
     void save() const;

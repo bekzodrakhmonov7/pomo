@@ -26,6 +26,7 @@ TaskList::TaskList(const QString &directory, Clock clock)
         task.name = tidy(saved.value("name").toString());
         task.state = saved.value("state").toString() == "done" ? Done : Open;
         task.addedAt = qint64(saved.value("addedAt").toDouble());
+        task.doneAt = qint64(saved.value("doneAt").toDouble());
         if (!task.id.isEmpty() && !task.name.isEmpty())
             m_tasks.append(task);
     }
@@ -69,6 +70,17 @@ QVector<TaskList::Task> TaskList::open() const {
     return open;
 }
 
+bool TaskList::markDone(const QString &id) {
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
+                                 [&](const Task &known) { return known.state == Open && known.id == id; });
+    if (it == m_tasks.end())
+        return false;
+    it->state = Done;
+    it->doneAt = m_clock();
+    save();
+    return true;
+}
+
 // The whole list, done tasks too, written in one piece.
 void TaskList::save() const {
     QDir().mkpath(QFileInfo(m_file).absolutePath());
@@ -80,6 +92,7 @@ void TaskList::save() const {
             {"source", "local"},
             {"state", task.state == Done ? "done" : "open"},
             {"addedAt", double(task.addedAt)},
+            {"doneAt", double(task.doneAt)},
         });
     }
     const QByteArray json = QJsonDocument(QJsonObject{{"tasks", tasks}}).toJson(QJsonDocument::Compact);

@@ -49,6 +49,12 @@ ApplicationWindow {
         flashTimer.restart()
     }
     Timer { id: flashTimer; interval: 2500; onTriggered: win.flash = "" }
+    // What was done to a task is said once the timer says it was done,
+    // whichever key or command asked for it.
+    Connections {
+        target: backend
+        function onTaskMarkedDone(name) { win.announce(qsTr("Done: %1").arg(name)) }
+    }
     // A task that becomes the current task ends the moment early, or the
     // line would go on saying "No task" under it.
     readonly property string currentTask: backend.taskId
@@ -195,6 +201,12 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+                // What was just done is one line, cut short where the name
+                // of a task is too long for it, so the views above keep
+                // their room; the notes take the lines they need.
+                maximumLineCount: win.flash !== "" ? 1 : 100
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
                 text: win.flash !== "" ? win.flash
                     : win.notes.length > 0 ? win.notes.join(" · ") : qsTr("Press ? for shortcuts")
                 color: win.soft(win.flash !== "" || win.notes.length > 0 ? 0.75 : 0.65)

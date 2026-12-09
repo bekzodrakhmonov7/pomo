@@ -170,6 +170,28 @@ void Backend::makeCurrent(const QString &id) {
     emit tasksChanged();
 }
 
+void Backend::markDone(const QString &id) {
+    if (!m_tasks.markDone(id))
+        return;
+    if (letGoOfATaskNoLongerOpen()) {
+        saveState();
+        emit stateChanged();
+    }
+    emit tasksChanged();
+    emit taskMarkedDone(m_tasks.task(id).name);
+}
+
+bool Backend::focusUnderWay() const {
+    return m_phase == Focus && (m_running || remainingMs() < m_totalMs);
+}
+
+bool Backend::letGoOfATaskNoLongerOpen() {
+    if (m_taskId.isEmpty() || m_tasks.task(m_taskId).state == TaskList::Open || focusUnderWay())
+        return false;
+    m_taskId.clear();
+    return true;
+}
+
 QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, const TaskList &tasks) {
     QVector<TaskTotal> totals;
     QFile file(historyFile);
@@ -250,7 +272,10 @@ void Backend::loadState() {
     if (named)
         m_taskId = m_tasks.findOrAdd(state.value("task").toString()).id;
     loadTimer(state);
-    if (named && !m_taskId.isEmpty())
+    // A task marked done in a focus phase that this start finds over, or
+    // gone with yesterday, is the current task no longer.
+    const bool letGo = letGoOfATaskNoLongerOpen();
+    if ((named && !m_taskId.isEmpty()) || letGo)
         saveState();
 }
 
@@ -398,10 +423,14 @@ void Backend::changed() {
     }
     m_savedAt = m_clock();
     noteIdle();
+    // The focus phase a done task was kept for may be the one just ended.
+    const bool letGo = letGoOfATaskNoLongerOpen();
     saveState();
     m_lastSecond = remaining();
     emit stateChanged();
     emit remainingChanged();
+    if (letGo)
+        emit tasksChanged();
 }
 
 void Backend::toggle() {
