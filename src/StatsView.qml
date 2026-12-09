@@ -80,9 +80,12 @@ ColumnLayout {
     Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(-1) }
     Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(1) }
     // The period after the chosen one, and the one before it. At either end
-    // there is none, and the key does nothing.
-    Shortcut { sequences: ["Right", "L"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.choose(stats.period + 1) }
-    Shortcut { sequences: ["Left", "H"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.choose(stats.period - 1) }
+    // there is none, and the key does nothing. A key chooses the period on
+    // its own side: in a window read from the right the periods start on
+    // the right, and there the one after is on the left.
+    readonly property int rightwards: Qt.application.layoutDirection === Qt.RightToLeft ? -1 : 1
+    Shortcut { sequences: ["Right", "L"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.choose(stats.period + view.rightwards) }
+    Shortcut { sequences: ["Left", "H"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.choose(stats.period - view.rightwards) }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.window.leaveStats() }
 
     // The same keys with what each does, as the shortcuts list them.

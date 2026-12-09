@@ -1273,6 +1273,69 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void inAWindowReadFromTheRightAKeyChoosesThePeriodOnItsOwnSide()
+    {
+        // Persian is read from the right, and written here in its digits.
+        Window w(fortyDays);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTest::keyClick(w.window, Qt::Key_G);
+        const auto shown = [&] { return periods(w, "chosen") << says(w, "total") << says(w, "count"); };
+        const QStringList seven{"۷ days", "۲۵ min", "۱ session"}, thirty{"۳۰ days", "۱ h ۱۵ min", "۳ sessions"},
+            all{"All time", "۲ h ۳۰ min", "۶ sessions"};
+        QTRY_COMPARE(shown(), seven);
+
+        // There the periods start on the right: the seven days, and each
+        // period after it further left.
+        const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+        const QList<QQuickItem *> three = named(w);
+        QCOMPARE(three.size(), 3);
+        QTRY_VERIFY(three.at(2)->width() > 0 && left(three.at(0)) >= right(three.at(1)));
+        QVERIFY(left(three.at(1)) >= right(three.at(2)));
+        QVERIFY(left(three.at(2)) >= 28 && right(three.at(0)) <= w.window->width() - 28);
+
+        // A key chooses the period on its own side still: the left arrow
+        // and H the one further left, which there is the next one, up to
+        // the last.
+        QTest::keyClick(w.window, Qt::Key_Left);
+        QCOMPARE(shown(), thirty);
+        QTest::keyClick(w.window, Qt::Key_H);
+        QCOMPARE(shown(), all);
+        QTest::keyClick(w.window, Qt::Key_Left);
+        QCOMPARE(shown(), all);
+        QTest::keyClick(w.window, Qt::Key_H);
+        QCOMPARE(shown(), all);
+
+        // And the right arrow and L the one further right, the one before,
+        // back to the first.
+        QTest::keyClick(w.window, Qt::Key_Right);
+        QCOMPARE(shown(), thirty);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(shown(), seven);
+        QTest::keyClick(w.window, Qt::Key_Right);
+        QCOMPARE(shown(), seven);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(shown(), seven);
+
+        // A click chooses the period it is on, wherever that one stands.
+        QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
+                          three.at(2)->mapToScene(QPointF(three.at(2)->width() / 2, three.at(2)->height() / 2)).toPoint());
+        QTRY_COMPARE(shown(), all);
+
+        // In a language read from the left the keys are as they were: the
+        // left arrow chooses the period before.
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(periods(w, "chosen"), QStringList{"Gesamt"});
+        QTRY_VERIFY(right(named(w).at(0)) <= left(named(w).at(1)));
+        QTest::keyClick(w.window, Qt::Key_Left);
+        QCOMPARE(periods(w, "chosen"), QStringList{"30 Tage"});
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(periods(w, "chosen"), QStringList{"Gesamt"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theTotalAndTheRowsAreThoseOfTheChosenPeriod()
     {
         Window w([](Rig &rig) {
