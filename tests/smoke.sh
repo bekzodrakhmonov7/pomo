@@ -309,4 +309,21 @@ ok "stats --by-repository prints a line for each, the most time first" '[ "$("$P
 ok "whose lines add up to all time"       '[ "$("$P" stats --by-repository | added_up)" = "$("$P" stats | tail -n 1)" ]'
 ok "and it asked GitHub nothing"          '[ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
 
+# The stats view, in a look on that history with a timer that hasn't begun.
+# T shows the timer and G the stats over it, where Space is nobody's key: the
+# timer is not started. The same keys without G start it. The window says
+# what it could not find to show, and has nothing to say here.
+stats="$box/stats/pomo"; mkdir -p "$stats"
+looks_at_the_stats() {
+  rm -f "$stats"/*
+  for file in tasks.json history.log; do cp "$XDG_STATE_HOME/pomo/$file" "$stats/"; done
+  OMARCHY_LOOK_SCREENSHOT="$stats/o.png" POMO_LOOK_FILES="$stats" OMARCHY_LOOK_KEYS="$1" \
+    OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 QT_FORCE_STDERR_LOGGING=1 timeout 30 "$P" 2> "$stats/said"
+}
+looks_at_the_stats "T Space"
+ok "Space in a look starts the timer"     '[ -s "$stats/o.png" ] && grep -q "\"running\":true" "$stats/timer.json"'
+looks_at_the_stats "T G Space"
+ok "a look shows the stats with G"        '[ -s "$stats/o.png" ] && ! grep -qs "\"running\":true" "$stats/timer.json"'
+ok "and Pomo has the stats to show"       '! grep -q "qrc:" "$stats/said"'
+
 exit $fail
