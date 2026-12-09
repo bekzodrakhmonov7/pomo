@@ -27,7 +27,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "quiet.h"
-#include "tasklist.h"
 #include "taskmodel.h"
 #include "theme.h"
 #include "translator.h"
@@ -104,10 +103,22 @@ static QStringList openTasks(const QTemporaryDir &dir) {
 // for the sessions of none.
 static QStringList sessionsByTask(const Rig &rig) {
     QStringList lines;
-    for (const Backend::TaskTotal &total : Backend::taskTotals(rig.backend->historyFile(), TaskList(rig.dir.path())))
+    for (const Backend::TaskTotal &total : Backend::taskTotals(rig.dir.path()))
         lines << QString("%1: %2").arg(total.task.isEmpty() ? "(no task)" : total.task).arg(total.sessions);
     lines.sort();
     return lines;
+}
+
+// A task as the task list's file has it, tasks.json in the state directory,
+// found by its name: what Pomo keeps of a task, open or not, for whoever
+// reads the file. Empty when the file has no task of that name.
+static QJsonObject savedTask(const QTemporaryDir &dir, const QString &name) {
+    const QJsonObject saved = QJsonDocument::fromJson(readFile(dir.filePath("tasks.json")).toUtf8()).object();
+    for (const QJsonValue &task : saved.value("tasks").toArray()) {
+        if (task.toObject().value("name").toString() == name)
+            return task.toObject();
+    }
+    return {};
 }
 
 // Finishes focus sessions for a task the way its user would: the task is
@@ -842,7 +853,8 @@ private slots:
         const QStringList lines = readFile(rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts);
         QCOMPARE(lines.size(), 3);
         QCOMPARE(lines[0].section('\t', 1), QString("25"));
-        const QString id = TaskList(rig.dir.path()).open().first().id;
+        const QString id = rig.backend->taskId();
+        QVERIFY(!id.isEmpty());
         QCOMPARE(lines[1].section('\t', 1), "25\tLecture 3: inverses and more\t" + id);
         QCOMPARE(lines[2].section('\t', 1), "25\tLecture 3: inverses and more\t" + id);
         rig.backend->setTask(QString(500, QChar('x')));
@@ -850,8 +862,7 @@ private slots:
 
         // The sessions of a task still count as sessions.
         QCOMPARE(Backend::stats(rig.backend->historyFile(), rig.now).today, 3);
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.backend->historyFile(),
-                                                                       TaskList(rig.dir.path()));
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
         QCOMPARE(totals.size(), 2);
         QCOMPARE(totals[0].task, QString("Lecture 3: inverses and more"));
         QCOMPARE(totals[0].sessions, 2);
@@ -866,7 +877,7 @@ private slots:
         rig.backend->setTask("Lecture 3");
         rig.backend->toggle();
         rig.pass(25 * 60000);
-        const QString id = TaskList(rig.dir.path()).open().first().id;
+        const QString id = rig.backend->taskId();
 
         // Sessions as other days left them in the history: the same task
         // under a name it had then, two from before the task list with the
@@ -886,8 +897,7 @@ private slots:
                       "2026-03-06T10:00:00\t5\n");
         history.close();
 
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.backend->historyFile(),
-                                                                       TaskList(rig.dir.path()));
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
         QCOMPARE(totals.size(), 4);
         // Counted by id, and shown under the name the task has now. The
         // sessions from before the task list are the task's as well.
@@ -932,19 +942,22 @@ private slots:
         rig.backend->setTask("Lecture 3");
         QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
 
-        // It is a local task, open, and added at that moment.
-        const TaskList::Task task = TaskList(rig.dir.path()).open().first();
-        QVERIFY(!task.id.isEmpty());
-        QCOMPARE(task.source, TaskList::Local);
-        QCOMPARE(task.state, TaskList::Open);
-        QCOMPARE(task.addedAt, rig.now);
+        // The task list's file has it as a local task, open, and added at
+        // that moment, under an id the timer knows its current task by.
+        const QJsonObject task = savedTask(rig.dir, "Lecture 3");
+        const QString id = rig.backend->taskId();
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(task.value("id").toString(), id);
+        QCOMPARE(task.value("source").toString(), QString("local"));
+        QCOMPARE(task.value("state").toString(), QString("open"));
+        QCOMPARE(qint64(task.value("addedAt").toDouble()), rig.now);
 
         // Naming it again, however it is typed, picks it and makes no twin.
         rig.backend->setTask("Problem set 1");
         rig.backend->setTask("  Lecture 3\t\n");
         QCOMPARE(rig.backend->task(), QString("Lecture 3"));
         QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1"}));
-        QCOMPARE(TaskList(rig.dir.path()).open().first().id, task.id);
+        QCOMPARE(rig.backend->taskId(), id);
 
         // Clearing the current task takes nothing off the list.
         rig.backend->setTask("");
@@ -957,7 +970,8 @@ private slots:
         Rig rig;
         rig.backend->setTask("Lecture 3");
         rig.backend->setTask("Problem set 1");
-        const QString id = TaskList(rig.dir.path()).open().last().id;
+        const QString id = savedTask(rig.dir, "Problem set 1").value("id").toString();
+        QVERIFY(!id.isEmpty());
         // The saved timer knows the current task by its id, not only by a
         // name that may change.
         QVERIFY(readFile(rig.backend->stateFile()).contains(id));
@@ -1013,7 +1027,8 @@ private slots:
         QCOMPARE(upgraded->completed(), 1);
         QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
         // From that start on the saved timer knows the task by its id.
-        const QString id = TaskList(rig.dir.path()).open().first().id;
+        const QString id = savedTask(rig.dir, "Lecture 3").value("id").toString();
+        QVERIFY(!id.isEmpty());
         QVERIFY(readFile(saved).contains(id));
 
         // The start after that finds it on the list, and adds no second.
@@ -1036,7 +1051,8 @@ private slots:
         rig.now += 3600000;
         Rig::Reopen upgraded(rig);
         QCOMPARE(upgraded->completed(), 1);
-        const QString id = TaskList(rig.dir.path()).open().first().id;
+        const QString id = savedTask(rig.dir, "Lecture 3").value("id").toString();
+        QVERIFY(!id.isEmpty());
         QCOMPARE(readFile(upgraded->historyFile()).trimmed().section('\t', 1), "25\tLecture 3\t" + id);
     }
 
@@ -1066,11 +1082,11 @@ private slots:
         Rig::Reopen next(rig);
         QCOMPARE(next->task(), QString());
         QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
-        const TaskList::Task kept = TaskList(rig.dir.path()).task(id);
-        QCOMPARE(kept.name, QString("Problem set 1"));
-        QCOMPARE(kept.state, TaskList::Done);
-        QCOMPARE(kept.doneAt, marked);
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(next->historyFile(), TaskList(rig.dir.path()));
+        const QJsonObject kept = savedTask(rig.dir, "Problem set 1");
+        QCOMPARE(kept.value("id").toString(), id);
+        QCOMPARE(kept.value("state").toString(), QString("done"));
+        QCOMPARE(qint64(kept.value("doneAt").toDouble()), marked);
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
         QCOMPARE(totals.size(), 1);
         QCOMPARE(totals[0].task, QString("Problem set 1"));
         QCOMPARE(totals[0].sessions, 1);
@@ -1103,11 +1119,11 @@ private slots:
         Rig::Reopen next(rig);
         QCOMPARE(next->task(), QString());
         QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
-        const TaskList::Task kept = TaskList(rig.dir.path()).task(id);
-        QCOMPARE(kept.name, QString("Problem set 1"));
-        QCOMPARE(kept.state, TaskList::Removed);
-        QCOMPARE(kept.doneAt, qint64(0));
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(next->historyFile(), TaskList(rig.dir.path()));
+        const QJsonObject kept = savedTask(rig.dir, "Problem set 1");
+        QCOMPARE(kept.value("id").toString(), id);
+        QCOMPARE(kept.value("state").toString(), QString("removed"));
+        QCOMPARE(qint64(kept.value("doneAt").toDouble()), qint64(0));
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
         QCOMPARE(totals.size(), 1);
         QCOMPARE(totals[0].task, QString("Problem set 1"));
         QCOMPARE(totals[0].sessions, 1);
@@ -1181,7 +1197,7 @@ private slots:
             rig.pass(15 * 60000);
         }
         QCOMPARE(rig.backend->completed(), 12);
-        QCOMPARE(Backend::taskTotals(rig.backend->historyFile(), TaskList(rig.dir.path())).value(0).sessions, 12);
+        QCOMPARE(sessionsByTask(rig), QStringList{"Lecture 3: 12"});
         // The task is as open as it was, and still the current one.
         QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
         QCOMPARE(rig.backend->task(), QString("Lecture 3"));

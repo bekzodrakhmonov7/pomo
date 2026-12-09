@@ -401,7 +401,10 @@ bool Backend::letGoOfATaskNoLongerOpen() {
     return true;
 }
 
-QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, const TaskList &tasks) {
+// What each task took, given the history its sessions are in and the task
+// list that says which task a session is of and what the task is called now.
+static QVector<Backend::TaskTotal> totalsOf(const QString &historyFile, const TaskList &tasks) {
+    using TaskTotal = Backend::TaskTotal;
     QVector<TaskTotal> totals;
     QFile file(historyFile);
     if (!file.open(QIODevice::ReadOnly))
@@ -441,13 +444,17 @@ QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, cons
     return totals;
 }
 
+QVector<Backend::TaskTotal> Backend::taskTotals(const QString &stateDirectory) {
+    return totalsOf(stateDirectory + "/history.log", TaskList(stateDirectory));
+}
+
 // The rows of a task list, given the history its sessions are in and the id
 // of the current task. Their order is worked out here each time and kept
 // nowhere: the current task; then the tasks with a finished focus session,
 // the one whose latest session is the latest of all first; then the tasks
 // with none, as the list gives them, which is in the order they were added.
 static QVector<Backend::TaskRow> rowsOf(const QString &historyFile, const TaskList &tasks, const QString &currentId) {
-    const QVector<Backend::TaskTotal> totals = Backend::taskTotals(historyFile, tasks);
+    const QVector<Backend::TaskTotal> totals = totalsOf(historyFile, tasks);
     struct Ranked { Backend::TaskRow row; int latest; };
     QVector<Ranked> ranked;
     for (const TaskList::Task &task : tasks.open()) {
