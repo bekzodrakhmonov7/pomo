@@ -1940,6 +1940,10 @@ private slots:
         rig.backend->toggle();
         QTRY_COMPARE(said().last(), QString("pomo pause focus"));
         rig.backend->toggle();
+        // Each hook is a process of its own, and two started in one breath
+        // may write in either order: the start is heard before the phase is
+        // made to run out.
+        QTRY_COMPARE(said().size(), 3);
         rig.pass(25 * 60000);
         // Running out is an end, not a pause.
         QTRY_COMPARE(said().last(), QString("pomo end focus"));
