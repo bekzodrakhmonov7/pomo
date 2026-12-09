@@ -552,6 +552,102 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theStatsFollowTheThemeTheLayoutAndTheLanguage()
+    {
+        // The line of stats that have no session is in the language, here
+        // in German, and in the language's digits, here in Persian ones.
+        {
+            Window w;
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            QTest::keyClick(w.window, Qt::Key_G);
+            QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 7 days."));
+            write(w.rig.dir.filePath("language"), "de\n");
+            QTRY_COMPARE(says(w, "empty"), QString("In den letzten 7 Tagen wurde keine Fokusphase abgeschlossen."));
+            QCOMPARE(says(w, "count"), QString("0 Einheiten"));
+            write(w.rig.dir.filePath("language"), "fa\n");
+            QTRY_COMPARE(says(w, "empty"), QString("No focus sessions finished in the last ۷ days."));
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+
+        // Two focus sessions for an issue and one for a local task.
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), QStringList{"acme/app#12"});
+        finish(w.rig, "Fix the crash on resume", 2);
+        finish(w.rig, "Lecture 3");
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(rows(w), (QStringList{"acme/app · 50 min · 67%", "Local tasks · 25 min · 33%"}));
+        QCOMPARE(says(w, "heading"), QString("Stats"));
+
+        // The parts of the second row, whose bar is the shorter one, as
+        // they are now: a list that turns around makes its rows anew.
+        const auto of = [&](const char *name) { return item(groups(w).value(1), name); };
+        const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+        const auto colour = [](QQuickItem *of) { return of->property("color").value<QColor>(); };
+
+        // The bars and the heading are in the theme's accent, the total in
+        // its foreground, and the tracks in the foreground made faint; and
+        // in another theme's colours as soon as there is one.
+        QCOMPARE(colour(of("bar")), QColor("#FFD60A"));
+        QCOMPARE(colour(part(w, "heading")), QColor("#FFD60A"));
+        QVERIFY(QDir(w.rig.dir.path()).mkpath("theme"));
+        write(w.rig.dir.filePath("theme/colors.toml"), "accent = \"#112233\"\nbackground = \"#fafafa\"\nforeground = \"#202020\"\n");
+        QTRY_COMPARE(colour(of("bar")), QColor("#112233"));
+        QCOMPARE(colour(part(w, "heading")), QColor("#112233"));
+        QCOMPARE(colour(part(w, "total")), QColor("#202020"));
+        QCOMPARE(colour(of("track")).rgb(), QColor("#202020").rgb());
+        QVERIFY(colour(of("track")).alphaF() > 0 && colour(of("track")).alphaF() < 0.25);
+        QCOMPARE(colour(of("name")).rgb(), QColor("#202020").rgb());
+
+        // Left to right a row starts with its name, and the time and the
+        // share come after it; the bar starts at the left end of its track.
+        const auto startsFrom = [&] { return of("name")->property("effectiveHorizontalAlignment").toInt(); };
+        QVERIFY(right(of("name")) <= left(of("time")) && right(of("time")) <= left(of("share")));
+        QCOMPARE(left(of("bar")), left(of("track")));
+        QVERIFY(right(of("bar")) < right(of("track")));
+        QCOMPARE(startsFrom(), int(Qt::AlignLeft));
+
+        // Persian is read from the right: there the name is on the right
+        // and starts from there, whatever it is written in, and the bar
+        // starts at the right end of its track. The numbers are in Persian
+        // digits, all of them.
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_VERIFY(groups(w).size() == 2 && left(of("name")) >= right(of("time")));
+        QVERIFY(left(of("time")) >= right(of("share")));
+        QVERIFY(left(of("share")) >= 28 && right(of("name")) <= w.window->width() - 28);
+        QTRY_COMPARE(right(of("bar")), right(of("track")));
+        QVERIFY(left(of("bar")) > left(of("track")));
+        QCOMPARE(startsFrom(), int(Qt::AlignRight));
+        QCOMPARE(says(w, "period"), QString("Last ۷ days"));
+        QCOMPARE(says(w, "total"), QString("۱ h ۱۵ min"));
+        QCOMPARE(says(w, "count"), QString("۳ sessions"));
+        QCOMPARE(rows(w), (QStringList{"acme/app · ۵۰ min · ۶۷%", "Local tasks · ۲۵ min · ۳۳%"}));
+
+        // And what the view says is in the language: here German, with the
+        // row of no task, which a focus session makes meanwhile.
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(says(w, "heading"), QString("Statistik"));
+        QCOMPARE(says(w, "period"), QString("Letzte 7 Tage"));
+        QCOMPARE(says(w, "total"), QString("1 Std. 15 Min."));
+        QCOMPARE(says(w, "count"), QString("3 Einheiten"));
+        QTRY_COMPARE(rows(w), (QStringList{"acme/app · 50 Min. · 67 %", "Lokale Aufgaben · 25 Min. · 33 %"}));
+        QTRY_VERIFY(right(of("name")) <= left(of("time")));
+        QCOMPARE(left(of("bar")), left(of("track")));
+        QCOMPARE(startsFrom(), int(Qt::AlignLeft));
+        finish(w.rig, "");
+        QTRY_COMPARE(rows(w), (QStringList{"acme/app · 50 Min. · 50 %", "Lokale Aufgaben · 25 Min. · 25 %",
+                                           "Keine Aufgabe · 25 Min. · 25 %"}));
+        QCOMPARE(says(w, "total"), QString("1 Std. 40 Min."));
+        QCOMPARE(says(w, "count"), QString("4 Einheiten"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theStatsAreOfTheDayItIsWhenTheyComeUp()
     {
         // Two focus sessions at noon on the 10th of March. Then the lid is

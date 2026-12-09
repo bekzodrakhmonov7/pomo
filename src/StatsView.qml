@@ -73,6 +73,7 @@ ColumnLayout {
         spacing: 2
 
         Label {
+            objectName: "heading"
             Layout.alignment: Qt.AlignHCenter
             text: qsTr("Stats")
             font.pixelSize: 22
