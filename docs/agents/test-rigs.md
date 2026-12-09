@@ -1,0 +1,262 @@
+# Test rigs
+
+Which test file and rig a change belongs in, the recipes that reading a
+rig does not give away, and how to see the window or the bar's card where
+there is no display. The rigs and helpers are in `tests/rig.h`, each under
+a comment that says what it is, and a test is named here by its function.
+What goes wrong around the tests is in [traps.md](traps.md).
+
+## Where a change belongs
+
+Each file is a test program of its own, built into `build/<name>` and
+known to ctest by that name. A new `tests/<name>_tests.cpp` needs no line
+in `CMakeLists.txt`; its class inherits `PomoTest`. The smoke script is
+one story from top to bottom in one sandbox: a new step goes where the
+state it needs already is, and leaves what the next step expects.
+
+| File | What is tested there | Built on |
+| --- | --- | --- |
+| `timer_tests` | Phases, sessions, the day's count, history, undo of the timer, restarts, sleep, the saved timer | `Rig` |
+| `tasklist_tests` | The task list without the window: `pomo task`, saving, stats by task, done and removed | `Rig` |
+| `alarm_tests` | The alarm and the notification at the end of a phase | `Bell` |
+| `quiet_tests` | Quiet focus (Do Not Disturb) | `Hush` |
+| `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, a `Control` made by hand |
+| `widget_tests` | The bar widget and its card: `BarModel`, plain text, the widget's catalogs, the version | `BarModel`, `widgetFiles()` |
+| `theme_tests` | The theme | a `Theme` made by hand |
+| `language_tests` | The translator and the window's catalogs | a `Translator` made by hand |
+| `window_tests` | The window itself: the timer's view, keys, the shortcuts overlay | `Window` |
+| `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
+| `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |
+| `tasklist_edit_tests` | `A`, `E`, `Delete` and taking them back | `Window` |
+| `github_issues_tests` | Issues in the task list: the search, refresh, failures, the source switched off | `Window` and its `gh` |
+| `github_close_tests` | Closing and reopening an issue from Pomo | `Window` and its `gh` |
+| `smoke.sh` | All of `src/main.cpp`: commands, exit codes, a second Pomo, `widget install` | the built `pomo` in a sandbox |
+
+## What every test keeps to
+
+- A test is named as a sentence about Pomo (`aHeldKeyActsOnce`) and asks
+  Pomo the way its user does: a key, a click, a command through
+  `control.handle()`, a saved file, the line at the bottom of the window.
+  No class has an accessor for the tests, and no test makes a `TaskList`:
+  it goes through `Backend`, the window or the files.
+- A window test starts with `QVERIFY(w.window)` and
+  `QVERIFY(QTest::qWaitForWindowExposed(w.window))`, and ends with
+  `QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')))`.
+  Nothing checks the warnings for it.
+- A real thing is waited for with `QTRY_COMPARE` or `QTRY_VERIFY`.
+  `QTest::qWait` is only for showing that something did not happen.
+
+## The clock
+
+A `Rig` starts at noon, and time moves only when a test moves it:
+`rig.pass(ms)` is time awake, `rig.sleep(ms)` the lid closed or the clock
+set, and both tick the timer. A day turns at four in the morning
+(`Backend::dayOf`), so sixteen hours cross into the next one. A Pomo
+closed and opened again on the same files:
+
+```cpp
+rig.backend.reset();          // closed
+rig.now += 3 * 3600000;       // pass() would tick a backend that is gone
+Rig::Reopen next(rig);
+QCOMPARE(next->completed(), 1);
+```
+
+A window opened on what another one saved is `Window next(before,
+&w.rig)`; `theTaskListOpensWithTheIssuesFromLastTime` closes the first
+after it. On a new day a Pomo left open takes the first `toggle()` to
+bring up the day's timer and the second to start it
+(`aPomoLeftOpenOvernightStartsOverAtTheFirstPress`).
+
+In a `Window` the `Backend`, `Alarm` and `Quiet` have read `pomo.conf`
+before `before` runs; only the GitHub source reads what it writes there.
+For phase lengths of its own a test writes the file and makes a `Backend`
+by hand, as `theLongBreakComesAfterAsManySessionsAsPomoConfSays` does.
+
+## Finishing a focus session quickly
+
+`finish(rig, "Lecture 3", 2)` makes the task the current one and runs two
+focus sessions out, the breaks skipped; a window test calls it in `before`
+or on `w.rig`. By hand it is `rig.backend->toggle()` and
+`rig.pass(qint64(rig.backend->total()) * 1000)`, which leaves the break
+waiting to be started.
+
+The smoke script has no clock to move. It writes a `timer.json` that runs
+out in three seconds and starts `pomo resume &`, and where only the stats
+matter it appends lines to `history.log`.
+
+## The window
+
+A new timer has nothing under way, so `Window w;` opens on the task list:
+press `T` for the timer, and ask `w.view()` which is up. The items of a
+view that is not up keep their last place and size (not re-checked), so
+measure only the view that is up. What Pomo finds as it opens is set up in
+`before`:
+
+```cpp
+Window w([](Rig &rig) {
+    finish(rig, "Lecture 3");
+    rig.backend->setTask("Read chapter 4");
+});
+```
+
+- `w.status()` is the line at the bottom. What was just done shows there
+  for 2.5 real seconds and hides the notes meanwhile: compare it with
+  `QCOMPARE` right after the key, and a note ("Alarm off", "Notifications
+  silenced") with `QTRY_COMPARE`, which waits it out.
+- The language is a file of the rig: `write(w.rig.dir.filePath("language"),
+  "de\n")`, then `QTRY_COMPARE`. `fa` has no catalog and gives English
+  from right to left with Persian digits. The theme is
+  `theme/colors.toml` in the same directory.
+- After `w.window->resize()` the layout is waited for with a `QTRY_`, as
+  in `theButtonsStayInsideANarrowWindow`.
+- A click is `QTest::mouseClick` at the middle of the item, mapped with
+  `mapToScene`. A held key is the `hold` of `aHeldKeyActsOnce`.
+- A command is `w.control.handle("task --done")`. One that waits for its
+  answer over the socket, `Control::ask`, needs the window's event loop
+  meanwhile and runs in `QtConcurrent::run`, as in
+  `pomoTaskDoneClosesTheCurrentIssueAndAnswersWhenGitHubHas`.
+
+## Typing a name
+
+```cpp
+QTest::keyClick(w.window, Qt::Key_A);            // or Qt::Key_E
+QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+w.type("Read chapter 4");
+QTest::keyClick(w.window, Qt::Key_Return);       // or Qt::Key_Escape
+QVERIFY(!w.line());
+```
+
+The line takes keys only once it has the focus, so wait for it.
+`w.type()` sends a key for each character, and `w.typed()` is what the
+line holds. Text that arrives at once, as a paste does, is one `QKeyEvent`
+with all of it (`aTypedNameIsTidiedAsPomoTaskTidiesIt`).
+
+## The rows of the task list
+
+`w.names()` is the names from the top down, `w.marks()` what marks each
+row as an issue, `w.taken()` its sessions and time. `w.names("cursor")`
+and `w.names("current")` are the rows where that part shows. One part of
+one row is `item(w.rows().at(1), "name")`.
+
+- The list has an order of its own: the current task, then the tasks with
+  a finished focus session, the latest first, then the rest as they were
+  added. `openTasks()` and `pomo tasks` give the same order. It is not the
+  order of a test's `setTask()` calls.
+- The list makes only the rows near what is in sight. In a long list
+  `w.rows()` is not every task, and a row that is made may be out of
+  sight: ask `inSight(row, list)`, as
+  `aLongTaskListIsShownWithTheCursorInSight` does.
+- The rows are made anew when the task list changes and when the layout
+  turns around. Look them up again each time, with a lambda as in
+  `theTaskListFollowsTheThemeTheLayoutAndTheLanguage`.
+
+## Stand-in programs
+
+A stand-in is a shell script made with `script(path, body)` that notes its
+arguments in a file of the rig's directory, which the test reads. `Bell`
+and `Hush` are that for the alarm's player and for the shell. A `Window`
+hands `true` to its `Alarm` and its `Quiet`, and a `Gh` to its GitHub
+source, which is off until `pomo.conf` says otherwise and reads it as it
+is made:
+
+```cpp
+Window w([](Rig &rig) {
+    switchGitHubOn(rig);
+    Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash")});
+});
+QTRY_COMPARE(w.names(), QStringList{"Fix the crash"});
+QCOMPARE(w.marks(), QStringList{"acme/app#12"});
+```
+
+Afterwards the same stand-in is `w.gh`. `w.gh.assign()` changes what the
+next search answers, `w.gh.said()` is every call, and `w.gh.told()` the
+calls that close an issue or open it again. A `gh` that fails is the exit
+code written to `w.gh.broken`, 4 for nobody signed in; one that is not
+installed is `QFile::remove(w.gh.program)`; one that takes its time is the
+file `w.gh.held`, or `searchHeld` and `tellingHeld` for one kind of call.
+
+In the smoke script the stand-ins are in `$box/bin`, and each call is a
+line of `$log`.
+
+## Waiting on real things
+
+The clock is fake, but programs, file watchers and the window's own timers
+take real time.
+
+- `QVERIFY(w.answered())` waits until what was asked of GitHub so far is
+  in the task list. `hush.settle()` does the same for the shell.
+- That `gh` was not run is shown by holding it in `before` and checking
+  `!w.github->refreshing()` and `w.gh.said()`: a call would still be
+  waiting (`leftOutOfPomoConfTheGitHubSourceIsOffAndGhIsNeverRun`).
+- "Closing on GitHub: ..." is on the bottom line only while the call is
+  under way. Hold the call, compare, then `QFile::remove()` the file and
+  `QTRY_` what follows.
+- A `gh` that never answers is given up on after `GitHub::Patience`, half
+  a minute. A test sets `w.github->setPatience(100)` first.
+- For five minutes after a done mark on an issue is made or taken back,
+  `TaskList::SearchLag`, a search that says otherwise is not believed. A
+  test of what GitHub says later passes them with `w.rig.pass(5 *
+  60000)`. The smoke script cannot, and orders its steps around them.
+- Two programs started in one breath write in either order. Wait for the
+  first before causing the second, as `hooksHearWhatTheTimerDoes` does.
+
+## The bar widget
+
+`BarModel` reaches `Model.js` through the functions its QML string names,
+so a new function of `Model.js` needs a line there. What the bar makes of
+Pomo's state is tested on a state file that a real `Control` wrote, handed
+to `model.parse()`, as in `theBarReadsTheStatePomoPublishes`.
+
+## Seeing the window and the card
+
+Both scripts draw offscreen. Neither needs a display or a shell, and neither
+reaches the Pomo that is open.
+
+### The window: `bin/look`
+
+`bin/look out.png` builds Pomo and saves a picture of its window; `bin/look`
+alone lists the options. `-k "T Space"` presses keys first, `-s 360x480` sets
+the size, `-t nord -l de` picks one of Omarchy's themes and languages, and
+`-f folder` opens Pomo on files a Pomo saved: `pomo.conf`, `timer.json`,
+`tasks.json`, `history.log`. The look works on a copy of them.
+
+- **A look presses only some keys.** A key is pressed by firing the enabled
+  `Shortcut` whose `sequence` is that key (look mode, at the end of
+  `src/main.cpp`). A shortcut declared with `sequences` is out of its reach:
+  `?`, the arrows, Enter, `+`, undo and redo. So is text typed into a line.
+  The picture is saved all the same, of a window the key did nothing to.
+- **A look runs no `gh` and no hooks**, and `true` stands in for the alarm and
+  for quiet focus, so nothing from GitHub is in the picture.
+- **A state the keys can't reach is drawn from a test.** Write a throwaway
+  `tests/zz_look_tests.cpp` (CMake picks it up by its name) that brings a
+  `Window` rig to the state with `QTest::keyClick`, waits with `QTest::qWait`,
+  and ends on `QVERIFY(w.window->grabWindow().save(path))`. Run it as
+  `bin/build && QT_QPA_PLATFORM=offscreen build/zz_look_tests`, and delete the
+  file after.
+- **Two lines on stderr are Qt's own** and mean nothing: "QFSFileEngine::open:
+  No file name specified" and one from `qtengine.configwatcher`. Anything else
+  there is about the window.
+
+### The card: `bin/look-card`
+
+`bin/look-card out` saves a picture of `widget/Card.qml` in each state the card
+has: running, paused, waiting, a long task name, the cursor on a row, trouble,
+and a Pomo from before the card. `-l ru` draws them in one of the widget's
+languages. `bin/look-card out state.json` draws the card for a state a Pomo
+published, such as `$XDG_RUNTIME_DIR/pomo/state.json` of the one that is open.
+
+- **The shell in the picture is a stand-in.** `tests/card/qs/` holds small
+  stand-ins for `qs.Commons` and `qs.Ui`, with the shell's default sizes and a
+  fixed set of colors. A picture shows what the card says, what it leaves out,
+  and whether a text fits. How the shell's own buttons and switches look, and
+  what a theme does to them, takes the real shell, and starting one is the
+  user's call: a shell that falls over is announced on their screen.
+- **The widget in the picture is a stand-in too.** `BarWidget.qml` needs the
+  shell to load, so `tests/card/look.qml` repeats what it makes of the state
+  (`phaseName`, `glyph`, `clock`, `waiting`). Change one and change the other.
+- **A new import or component in `Card.qml` needs its stand-in**, or the rig
+  fails with the QML error on stderr. Add it to `tests/card/qs/` and its
+  `qmldir`.
+- **The rig presses no keys.** The card's keys are covered where they are
+  decided, in `Model.keyName` (`theCardFindsItsKeysOnAnyLayout` in
+  `tests/widget_tests.cpp`).
