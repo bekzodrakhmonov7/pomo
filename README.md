@@ -252,7 +252,9 @@ current task, or on the first row when there is none; `↑` and `↓`, or `K`
 and `J`, move it. Enter, or a click on a row, makes that task the current
 task and shows the timer, which stays as it was: time only runs after Space.
 `Esc` leaves the task list for the timer too, and like `T` it changes
-nothing.
+nothing. `N`, in either view, clears the current task as `pomo task --clear`
+does: the task stays in the task list, and the sessions finished from then
+on are added to no task.
 
 `pomo tasks` prints the open tasks, one a line, in the order they were
 added. It reads the task list as it was saved, so it works with Pomo closed.
@@ -302,6 +304,7 @@ In either:
 | Key | Action |
 | --- | --- |
 | T | Show the tasks or the timer |
+| N | Clear the current task |
 | M | Mute or unmute the alarm |
 | D | Silence or allow notifications in focus |
 | ? / F1 | Show or hide shortcuts |

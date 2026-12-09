@@ -34,6 +34,8 @@
   "Pick the task and show the timer": "Aufgabe wählen und Timer anzeigen",
   "Show the timer": "Timer anzeigen",
   "Show the tasks or the timer": "Aufgaben oder Timer anzeigen",
+  "Clear the current task": "Aktuelle Aufgabe abwählen",
+  "No task": "Keine Aufgabe",
   "Start or pause": "Starten oder pausieren",
   "Skip to the next phase": "Zur nächsten Phase springen",
   "Restart this phase": "Diese Phase neu starten",

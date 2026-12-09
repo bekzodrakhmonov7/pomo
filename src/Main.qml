@@ -49,6 +49,10 @@ ApplicationWindow {
         flashTimer.restart()
     }
     Timer { id: flashTimer; interval: 2500; onTriggered: win.flash = "" }
+    // A task that becomes the current task ends the moment early, or the
+    // line would go on saying "No task" under it.
+    readonly property string currentTask: backend.taskId
+    onCurrentTaskChanged: if (currentTask !== "") flash = ""
 
     // Everything that went wrong, a line each.
     readonly property string trouble: [backend.error, quiet.error, alarm.error].filter(error => error !== "").join("\n")
@@ -97,6 +101,12 @@ ApplicationWindow {
         sequence: "T"; context: Qt.ApplicationShortcut; autoRepeat: false
         onActivated: win.view = win.view === "timer" ? "tasks" : "timer"
     }
+    // The task stays in the task list; the focus sessions from here on are
+    // added to no task.
+    Shortcut {
+        sequence: "N"; context: Qt.ApplicationShortcut; autoRepeat: false
+        onActivated: { backend.task = ""; win.announce(qsTr("No task")) }
+    }
     Shortcut {
         sequence: "M"; context: Qt.ApplicationShortcut; autoRepeat: false
         onActivated: { alarm.toggle(); win.announce(alarm.enabled ? qsTr("Alarm on") : qsTr("Alarm off")) }
@@ -112,6 +122,7 @@ ApplicationWindow {
     // The window's own keys and what each does, as the shortcuts list them.
     readonly property var keys: [
         ["T", qsTr("Show the tasks or the timer")],
+        ["N", qsTr("Clear the current task")],
         ["M", qsTr("Mute or unmute the alarm")],
         ["D", qsTr("Silence or allow notifications in focus")],
         ["?", qsTr("Show or hide shortcuts")],

@@ -34,6 +34,8 @@
   "Pick the task and show the timer": "Выбрать задачу и показать таймер",
   "Show the timer": "Показать таймер",
   "Show the tasks or the timer": "Показать задачи или таймер",
+  "Clear the current task": "Снять текущую задачу",
+  "No task": "Без задачи",
   "Start or pause": "Старт или пауза",
   "Skip to the next phase": "Перейти к следующей фазе",
   "Restart this phase": "Начать фазу заново",

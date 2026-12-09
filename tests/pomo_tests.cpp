@@ -2890,6 +2890,48 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void nClearsTheCurrentTaskInEitherView()
+    {
+        Window w([](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("Problem set 2");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names("current"), QStringList{"Problem set 2"});
+
+        // In the task list: no row is marked any more, both tasks are still
+        // there, and the bottom line says what happened.
+        QTest::keyClick(w.window, Qt::Key_N);
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(w.status(), QString("No task"));
+        QCOMPARE(w.names("current"), QStringList());
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2"}));
+        QCOMPARE(w.view(), QString("tasks"));
+
+        // In the timer's view, with the task picked again, which the bottom
+        // line no longer denies.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.view(), QString("timer"));
+        QQuickItem *task = item(w.window->contentItem(), "task");
+        QVERIFY(task->isVisible());
+        QCOMPARE(task->property("text").toString(), QString("Problem set 2"));
+        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+        QTest::keyClick(w.window, Qt::Key_M);
+        QCOMPARE(w.status(), QString("Alarm off"));
+        QTest::keyClick(w.window, Qt::Key_N);
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(w.status(), QString("No task"));
+        QVERIFY(!task->isVisible());
+        QCOMPARE(w.view(), QString("timer"));
+
+        // A focus session that finishes now is added to no task.
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"(no task): 1"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theTaskListFollowsTheThemeTheLayoutAndTheLanguage()
     {
         Window w([](Rig &rig) { rig.backend->setTask("Lecture 3"); });
@@ -2923,11 +2965,13 @@ private slots:
         QVERIFY(left(name()) >= 0 && right(mark()) <= w.window->width());
         QCOMPARE(startsFrom(), int(Qt::AlignRight));
 
-        // And back, in a language read from the left.
+        // And what the view says is in the language.
         write(w.rig.dir.filePath("language"), "de\n");
         QTRY_COMPARE(w.status(), QString("? zeigt die Tastenkürzel"));
         QTRY_VERIFY(w.rows().size() == 1 && right(mark()) <= left(name()));
         QCOMPARE(startsFrom(), int(Qt::AlignLeft));
+        QTest::keyClick(w.window, Qt::Key_N);
+        QCOMPARE(w.status(), QString("Keine Aufgabe"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -2946,7 +2990,7 @@ private slots:
         // Over the task list, the task list's keys come first.
         QTest::keyClick(w.window, Qt::Key_Question);
         QTRY_COMPARE(keys().mid(0, 3), (QStringList{"↑ ↓ / K J", "Enter", "Esc"}));
-        for (const char *key : {"Space", "S", "T", "M", "?", "Q", "Ctrl+Q"})
+        for (const char *key : {"Space", "S", "T", "N", "M", "?", "Q", "Ctrl+Q"})
             QVERIFY2(keys().contains(key), key);
 
         // Over the timer, the timer's do.
@@ -2954,7 +2998,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_Question);
         QTRY_COMPARE(keys().first(), QString("Space"));
-        for (const char *key : {"↑ ↓ / K J", "Enter", "Esc", "T"})
+        for (const char *key : {"↑ ↓ / K J", "Enter", "Esc", "T", "N"})
             QVERIFY2(keys().contains(key), key);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
