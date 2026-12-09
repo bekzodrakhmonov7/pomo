@@ -199,20 +199,20 @@ private slots:
         rig.pass(30 * 60000);
         QCOMPARE(readFile(rig.backend->historyFile()).count('\n'), 2);
 
-        Backend::Stats stats = Backend::stats(rig.backend->historyFile(), rig.now);
+        Stats::Counts stats = Stats::counts(rig.dir.path(), rig.now);
         QCOMPARE(stats.today, 2);
         QCOMPARE(stats.todayMinutes, 55);
         QCOMPARE(stats.week, 2);
-        stats = Backend::stats(rig.backend->historyFile(), rig.now + 3 * 24 * 3600000LL);
+        stats = Stats::counts(rig.dir.path(), rig.now + 3 * 24 * 3600000LL);
         QCOMPARE(stats.today, 0);
         QCOMPARE(stats.week, 2);
-        stats = Backend::stats(rig.backend->historyFile(), rig.now + 30 * 24 * 3600000LL);
+        stats = Stats::counts(rig.dir.path(), rig.now + 30 * 24 * 3600000LL);
         QCOMPARE(stats.week, 0);
         QCOMPARE(stats.all, 2);
         QCOMPARE(stats.allMinutes, 55);
         // A file that isn't a history counts as none.
         writeFile(rig.backend->historyFile(), "what\n\n2026-13-45T99:00:00\t25\n");
-        QCOMPARE(Backend::stats(rig.backend->historyFile(), rig.now).all, 0);
+        QCOMPARE(Stats::counts(rig.dir.path(), rig.now).all, 0);
     }
 
     void holdingMinusEndsThePhaseWithoutShrinkingTheNextOne()

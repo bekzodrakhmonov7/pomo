@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QDate>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -232,12 +231,6 @@ public:
     // GitHub source is switched on. This is what `pomo tasks` prints.
     static QVector<TaskRow> taskRows(const QString &stateDirectory, bool gitHub);
 
-    // Sessions finished today, in the last seven days, and ever.
-    struct Stats { int today = 0, week = 0, all = 0; int todayMinutes = 0, weekMinutes = 0, allMinutes = 0; };
-    static Stats stats(const QString &historyFile, qint64 now);
-    // The day a moment belongs to. A day turns over at four in the morning,
-    // so a session that runs past midnight still belongs to the evening.
-    static QDate dayOf(qint64 ms);
     void setNotificationGate(Gate gate) { m_gate = std::move(gate); }
     // Takes a notification down again once it has been answered.
     using Dismisser = std::function<void(const QString &title)>;

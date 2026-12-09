@@ -29,6 +29,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "quiet.h"
+#include "stats.h"
 #include "taskmodel.h"
 #include "theme.h"
 #include "translator.h"

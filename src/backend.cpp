@@ -1,5 +1,7 @@
 #include "backend.h"
 
+#include "stats.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -121,14 +123,10 @@ QString Backend::historyFile() const {
     return QFileInfo(m_stateFile).absolutePath() + "/history.log";
 }
 
-QDate Backend::dayOf(qint64 ms) {
-    return QDateTime::fromMSecsSinceEpoch(ms).addSecs(-4 * 3600).date();
-}
-
 // Yesterday's sessions are not today's: the first look at the timer on a new
 // day finds a fresh cycle, unless a phase is running through the turn.
 bool Backend::startOverIfANewDayBegan() {
-    if (m_running || m_savedAt <= 0 || dayOf(m_savedAt) == dayOf(m_clock()))
+    if (m_running || m_savedAt <= 0 || Stats::dayOf(m_savedAt) == Stats::dayOf(m_clock()))
         return false;
     // The task list does not start over with the day, and neither does what
     // can be taken back of it.
@@ -430,33 +428,6 @@ QVector<Backend::TaskRow> Backend::taskRows(const QString &stateDirectory, bool 
     return rowsOf(stateDirectory + "/history.log", tasks, currentId);
 }
 
-Backend::Stats Backend::stats(const QString &historyFile, qint64 now) {
-    Stats stats;
-    QFile file(historyFile);
-    if (!file.open(QIODevice::ReadOnly))
-        return stats;
-    const QDate today = dayOf(now);
-    while (!file.atEnd()) {
-        const QList<QByteArray> fields = file.readLine(1024).trimmed().split('\t');
-        const QDateTime ended = QDateTime::fromString(QString::fromUtf8(fields.value(0)), Qt::ISODate);
-        if (!ended.isValid())
-            continue;
-        const int minutes = std::clamp(fields.value(1).toInt(), 0, 180);
-        const qint64 ago = dayOf(ended.toMSecsSinceEpoch()).daysTo(today);
-        ++stats.all;
-        stats.allMinutes += minutes;
-        if (ago >= 0 && ago < 7) {
-            ++stats.week;
-            stats.weekMinutes += minutes;
-        }
-        if (ago == 0) {
-            ++stats.today;
-            stats.todayMinutes += minutes;
-        }
-    }
-    return stats;
-}
-
 // Picks up where the last Pomo left off.
 void Backend::loadState() {
     QFile file(m_stateFile);
@@ -495,7 +466,7 @@ void Backend::loadTimer(const QJsonObject &state) {
     m_savedAt = qint64(state.value("savedAt").toDouble());
     if (m_savedAt <= 0)
         m_savedAt = QFileInfo(m_stateFile).lastModified().toMSecsSinceEpoch();
-    const bool newDay = dayOf(m_savedAt) != dayOf(m_clock());
+    const bool newDay = Stats::dayOf(m_savedAt) != Stats::dayOf(m_clock());
 
     m_phase = Phase(phase);
     m_totalMs = totalMs;

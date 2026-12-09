@@ -33,6 +33,7 @@
 #include "github.h"
 #include "hooks.h"
 #include "quiet.h"
+#include "stats.h"
 #include "tasklist.h"
 #include "taskmodel.h"
 #include "theme.h"
@@ -218,14 +219,14 @@ static int printTaskStats() {
 
 static int printStats() {
     // The history sits beside the saved timer; no Pomo needs to be open.
-    const Backend::Stats stats = Backend::stats(stateDirectory() + "/history.log", QDateTime::currentMSecsSinceEpoch());
+    const Stats::Counts counts = Stats::counts(stateDirectory(), QDateTime::currentMSecsSinceEpoch());
     auto line = [](const char *label, int sessions, int minutes) {
         QTextStream(stdout) << label << sessions << (sessions == 1 ? " session, " : " sessions, ")
                             << minutes / 60 << " h " << minutes % 60 << " min of focus\n";
     };
-    line("Today:       ", stats.today, stats.todayMinutes);
-    line("Last 7 days: ", stats.week, stats.weekMinutes);
-    line("All time:    ", stats.all, stats.allMinutes);
+    line("Today:       ", counts.today, counts.todayMinutes);
+    line("Last 7 days: ", counts.week, counts.weekMinutes);
+    line("All time:    ", counts.all, counts.allMinutes);
     return 0;
 }
 

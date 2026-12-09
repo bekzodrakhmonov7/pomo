@@ -51,7 +51,7 @@ state it needs already is, and leaves what the next step expects.
 A `Rig` starts at noon, and time moves only when a test moves it:
 `rig.pass(ms)` is time awake, `rig.sleep(ms)` the lid closed or the clock
 set, and both tick the timer. A day turns at four in the morning
-(`Backend::dayOf`), so sixteen hours cross into the next one. A Pomo
+(`Stats::dayOf`), so sixteen hours cross into the next one. A Pomo
 closed and opened again on the same files:
 
 ```cpp

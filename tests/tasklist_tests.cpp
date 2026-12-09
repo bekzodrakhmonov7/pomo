@@ -37,7 +37,7 @@ private slots:
         QCOMPARE(rig.backend->task().size(), 120);
 
         // The sessions of a task still count as sessions.
-        QCOMPARE(Backend::stats(rig.backend->historyFile(), rig.now).today, 3);
+        QCOMPARE(Stats::counts(rig.dir.path(), rig.now).today, 3);
         const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
         QCOMPARE(totals.size(), 2);
         QCOMPARE(totals[0].task, QString("Lecture 3: inverses and more"));
