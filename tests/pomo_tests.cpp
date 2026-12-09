@@ -6681,6 +6681,8 @@ private slots:
         QCOMPARE(task->property("text").toString(), QString("Fix the crash on resume"));
         QCOMPARE(w.view(), QString("timer"));
         QVERIFY(w.rig.backend->running());
+        // A closed issue is not among those GitHub gives from here on.
+        w.gh.assign({Gh::issue("beka/notes", 3, "Write up the meeting")});
 
         // The phase runs out: the session is added to the issue, and after
         // that there is no current task.
@@ -6694,6 +6696,7 @@ private slots:
         // task no longer, from the moment it is closed.
         QTest::keyClick(w.window, Qt::Key_S);
         QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
         QTRY_COMPARE(w.names(), QStringList{"Write up the meeting"});
         QTest::keyClick(w.window, Qt::Key_Return);
         QCOMPARE(w.rig.backend->task(), QString("Write up the meeting"));
@@ -7104,10 +7107,10 @@ private slots:
         QCOMPARE(askedAgain(), three);
         QCOMPARE(said.count(), 0);
 
-        // And when GitHub names it once more, it is not back either. That
-        // is what tells an issue marked done here from one that left by
-        // itself, which is open again when GitHub gives it again: this one
-        // is done until its mark is taken back.
+        // And when GitHub names it once more, so soon after the mark, it is
+        // not back either: of an issue that was just marked done here, the
+        // search is taken to be running behind. One that left by itself is
+        // open again the moment GitHub gives it again.
         w.gh.assign({crash, meeting, settings, docs});
         QCOMPARE(askedAgain(), three);
         QCOMPARE(openTasks(w.rig.dir), three);
@@ -7121,6 +7124,111 @@ private slots:
         QCOMPARE(w.gh.told(), (QStringList{"issue close https://github.com/acme/app/issues/12",
                                            "issue reopen https://github.com/acme/app/issues/12"}));
         QVERIFY(!w.rig.backend->canUndo());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void anIssueMarkedDoneHereAndOpenedAgainOnGitHubIsAnOpenTaskAgain()
+    {
+        // A local task and two issues. The first issue has a finished focus
+        // session, and nothing is the current task.
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QString close = "issue close https://github.com/acme/app/issues/12";
+        auto first = std::make_unique<Window>([&](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash, meeting});
+        });
+        {
+            Window &w = *first;
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Write up the meeting"}));
+            QTest::keyClick(w.window, Qt::Key_Down);
+            QTest::keyClick(w.window, Qt::Key_Return);
+            QTest::keyClick(w.window, Qt::Key_Space);
+            w.rig.pass(25 * 60000);
+            QTest::keyClick(w.window, Qt::Key_Space);
+            w.rig.pass(5 * 60000);
+            QTest::keyClick(w.window, Qt::Key_N);
+            QTest::keyClick(w.window, Qt::Key_T);
+            const QStringList all{"Fix the crash on resume", "Lecture 3", "Write up the meeting"};
+            QTRY_COMPARE(w.names(), all);
+            QVERIFY(w.answered());
+
+            // The local task is marked done, and then the issue, which
+            // closes it on GitHub.
+            QTest::keyClick(w.window, Qt::Key_Down);
+            QTest::keyClick(w.window, Qt::Key_X);
+            QTRY_COMPARE(w.names(), (QStringList{"Fix the crash on resume", "Write up the meeting"}));
+            QTest::keyClick(w.window, Qt::Key_Up);
+            QTest::keyClick(w.window, Qt::Key_X);
+            QTRY_COMPARE(w.names(), QStringList{"Write up the meeting"});
+            QCOMPARE(w.gh.told(), QStringList{close});
+            QSignalSpy said(w.rig.backend.get(), &Backend::announced);
+            const auto refreshed = [&] {
+                QTest::keyClick(w.window, Qt::Key_F5);
+                return w.answered() ? w.names() : QStringList{"GitHub has not answered"};
+            };
+
+            // A minute later GitHub's answer still names the issue: that is
+            // its search running behind, and the task stays done.
+            w.rig.pass(60000);
+            QCOMPARE(refreshed(), QStringList{"Write up the meeting"});
+
+            // Six minutes after the mark the search has long caught up. An
+            // answer that names the issue now names an open issue: someone
+            // opened it again on GitHub. It is a task again, the one it was,
+            // with the session it had, and nothing is said of it.
+            w.rig.pass(5 * 60000);
+            QCOMPARE(refreshed(), (QStringList{"Fix the crash on resume", "Write up the meeting"}));
+            QCOMPARE(w.marks(), (QStringList{"acme/app#12", "beka/notes#3"}));
+            QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", ""}));
+            QCOMPARE(openTasks(w.rig.dir), (QStringList{"Fix the crash on resume", "Write up the meeting"}));
+            QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+            QCOMPARE(said.count(), 0);
+
+            // Its done mark is no longer there for Ctrl+Z to take back, and
+            // GitHub is not told to open an issue that is open: Ctrl+Z is
+            // for what was done before it, the local task's mark, and after
+            // that there is nothing left to take back.
+            QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+            QCOMPARE(w.status(), QString("Open again: Lecture 3"));
+            QTRY_COMPARE(w.names(), all);
+            QVERIFY(!w.rig.backend->canUndo());
+            QCOMPARE(w.gh.told(), QStringList{close});
+
+            // It is marked done once more, and Pomo is closed.
+            QTest::keyClick(w.window, Qt::Key_Up);
+            QTest::keyClick(w.window, Qt::Key_Up);
+            QTRY_COMPARE(w.names("cursor"), QStringList{"Fix the crash on resume"});
+            QTest::keyClick(w.window, Qt::Key_X);
+            QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting"}));
+            QCOMPARE(w.gh.told(), (QStringList{close, close}));
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+
+        // The Pomo that is opened after it goes by the time of the mark as
+        // well. Opened at once, it is answered by a search that is still
+        // behind, and the issue stays done.
+        Window w([&](Rig &rig) { Gh(rig.dir).assign({crash, meeting}); }, &first->rig);
+        first.reset();
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.view(), QString("tasks"));
+        QVERIFY(w.answered());
+        QCOMPARE(w.gh.said().size(), 1);
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting"}));
+
+        // Six minutes later the answer is taken at its word: the issue is
+        // open on GitHub, and an open task again, with what it took.
+        w.rig.pass(6 * 60000);
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), (QStringList{"Fix the crash on resume", "Lecture 3", "Write up the meeting"}));
+        QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "", ""}));
+        QCOMPARE(w.gh.told(), QStringList());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -7200,22 +7308,40 @@ private slots:
         QCOMPARE(openTasks(w.rig.dir), both);
         QCOMPARE(said.count(), 0);
 
-        // An answer asked for after that is taken at its word again. With
-        // the issue in it, the issue stays; without it, closed on GitHub by
-        // someone else this time, the issue leaves the task list as any
-        // does.
+        // GitHub's search can be as slow to name an issue that was opened
+        // again as to drop one that was closed. An answer asked for a minute
+        // later that still lacks the issue is that search, running behind,
+        // and takes the issue away from nobody either.
         const auto askedAgain = [&] {
             QTest::keyClick(w.window, Qt::Key_T);
             QTest::keyClick(w.window, Qt::Key_T);
             return w.answered() ? w.names() : QStringList{"GitHub has not answered"};
         };
+        w.rig.pass(60000);
+        QCOMPARE(askedAgain(), both);
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QCOMPARE(said.count(), 0);
+
+        // Six minutes after it was opened again, an answer is taken at its
+        // word. With the issue in it, the issue stays; without it, closed
+        // on GitHub by someone else this time, the issue leaves the task
+        // list as any does.
+        w.rig.pass(5 * 60000);
         w.gh.assign({crash, meeting});
         QCOMPARE(askedAgain(), both);
         w.gh.assign({meeting});
         QCOMPARE(askedAgain(), QStringList{"Write up the meeting"});
         QCOMPARE(w.rig.backend->task(), QString());
-        QCOMPARE(w.gh.told(), (QStringList{"issue close https://github.com/acme/app/issues/12",
-                                           "issue reopen https://github.com/acme/app/issues/12"}));
+        const QStringList told{"issue close https://github.com/acme/app/issues/12",
+                               "issue reopen https://github.com/acme/app/issues/12"};
+        QCOMPARE(w.gh.told(), told);
+
+        // Its mark is no longer there for Ctrl+Shift+Z to put back: GitHub
+        // is not told to close an issue that left the task list by itself.
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(!w.rig.backend->canRedo());
+        QCOMPARE(said.count(), 0);
+        QCOMPARE(w.gh.told(), told);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

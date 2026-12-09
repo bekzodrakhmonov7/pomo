@@ -392,11 +392,16 @@ putting back what was done to the timer and to local tasks. Only the issue's
 own mark waits for the answer: pressed for it again meanwhile, `Ctrl+Z` tells
 GitHub nothing more, and the bottom line says what is under way.
 
-An issue marked done in Pomo stays done there whatever GitHub answers
-afterwards, since its search can go on naming an issue for a while after it
-was closed: only `Ctrl+Z` brings it back. And an answer that was on its way
-while GitHub was being told to close an issue or to open it again says
-nothing of that issue, which it may have seen as it was before.
+GitHub's search runs a little behind GitHub: it can go on naming an issue for
+a while after the issue was closed, and leave one out for a while after it
+was opened again. So for five minutes after Pomo closed an issue or opened it
+again, an answer that says otherwise changes nothing, and neither does one
+that was on its way while GitHub was being told. After that an answer is
+taken at its word. If it still names an issue you marked done, the issue is
+open on GitHub, opened again there: it is back in the task list as the task
+it was, with its sessions, and its mark is no longer `Ctrl+Z`'s to take back.
+Nor does `Ctrl+Shift+Z` close an issue that has left the task list since its
+mark was taken back.
 
 `pomo task --done` closes an issue that is the current task the same way.
 It waits for GitHub's answer, and exits 4 when the issue couldn't be

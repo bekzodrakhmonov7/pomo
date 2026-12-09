@@ -34,6 +34,7 @@ TaskList::TaskList(const QString &directory, Clock clock)
             task.repository = saved.value("repository").toString();
             task.number = saved.value("number").toInt();
             task.url = saved.value("url").toString();
+            task.openedAgainAt = qint64(saved.value("openedAgainAt").toDouble());
         }
         if (!task.id.isEmpty() && !task.name.isEmpty())
             m_tasks.append(task);
@@ -131,12 +132,23 @@ bool TaskList::takeIssues(const QVector<Issue> &answer, const QSet<QString> &uns
             known->state = Open;
             known->name = name;
             known->url = issue.url;
+        } else if (known->source == GitHub && known->state == Done && m_clock() - known->doneAt >= SearchLag) {
+            // Marked done here, which closed it, and given all the same,
+            // by a search that has had its time to catch up: it was opened
+            // again on GitHub, and the mark went with that.
+            known->state = Open;
+            known->doneAt = 0;
+            known->name = name;
+            known->url = issue.url;
+            changed = true;
         }
     }
     // What GitHub no longer gives is closed there, or someone else's now.
-    // That it does not give an issue it may be behind on says nothing.
+    // That it does not give an issue it may be behind on says nothing, and
+    // it may be behind on one that was opened again from here a moment ago.
     for (Task &task : m_tasks) {
-        if (task.source == GitHub && task.state == Open && !given.contains(task.id) && !unsure.contains(task.id)) {
+        if (task.source == GitHub && task.state == Open && !given.contains(task.id) && !unsure.contains(task.id)
+            && m_clock() - task.openedAgainAt >= SearchLag) {
             task.state = Gone;
             changed = true;
         }
@@ -234,6 +246,9 @@ void TaskList::takeBack(const Change &change) {
             return;
         it->state = Open;
         it->doneAt = 0;
+        // Of an issue this is the moment GitHub opened it again.
+        if (it->source == GitHub)
+            it->openedAgainAt = m_clock();
         break;
     case Change::Renamed:
         it->name = change.from;
@@ -290,6 +305,7 @@ void TaskList::save() const {
             saved.insert("repository", task.repository);
             saved.insert("number", task.number);
             saved.insert("url", task.url);
+            saved.insert("openedAgainAt", double(task.openedAgainAt));
         }
         tasks.append(saved);
     }

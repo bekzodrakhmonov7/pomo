@@ -42,6 +42,9 @@ public:
         qint64 addedAt = 0;
         // When it was marked done, as clock time; 0 for a task that is open.
         qint64 doneAt = 0;
+        // Of an issue: when its done mark was last taken back here, which
+        // opened it again on GitHub, as clock time; 0 when none ever was.
+        qint64 openedAgainAt = 0;
         // Of an issue: the repository it is in, as owner/name, its number
         // there, and its address. A local task has none of them.
         QString repository;
@@ -94,15 +97,28 @@ public:
     // of the answer. An open issue that is not in the answer is gone, and
     // one that was gone and is in the answer is open again. A task stays the
     // one it was through all of it, id and all, so what it took stays with
-    // it. An entry that names no issue is left out, and an issue that was
-    // marked done here stays done whatever the answer says of it: only its
-    // user takes that mark back. True when the task list is another for it.
-    // With the GitHub source switched off no answer is taken.
+    // it. An entry that names no issue is left out. True when the task list
+    // is another for it. With the GitHub source switched off no answer is
+    // taken.
     //
-    // `unsure` names the issues, by id, that the answer may be behind on:
-    // those GitHub was told to close or to open again while it was being
-    // asked. They are left as they are, in the answer or not.
+    // An issue that was marked done here was closed on GitHub by that, and
+    // an answer that leaves it out says nothing new: it stays done. One
+    // that still has it says that the issue is open on GitHub, opened again
+    // there, and it is an open task again, the one it was, the mark gone.
+    // But GitHub's search runs behind what GitHub was told, so for a while
+    // after the mark, SearchLag, an answer that has the issue is taken for
+    // the search and changes nothing. The same goes the other way round for
+    // an issue whose mark was just taken back here: for so long it is not
+    // gone for being left out.
+    //
+    // `unsure` names the issues, by id, that the answer may be behind on
+    // however long ago they were marked: those GitHub was told to close or
+    // to open again while it was being asked. They are left as they are, in
+    // the answer or not.
     bool takeIssues(const QVector<Issue> &answer, const QSet<QString> &unsure = {});
+    // How long GitHub's search is taken to run behind an issue that was
+    // closed or opened again from here, in milliseconds.
+    static constexpr qint64 SearchLag = 5 * 60000;
 
     // Says whether the GitHub source is switched on. It is taken to be until
     // someone says otherwise: the task list is then as the file has it.

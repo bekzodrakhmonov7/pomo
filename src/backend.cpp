@@ -310,8 +310,22 @@ QString Backend::words(const Telling &telling) const {
 
 void Backend::takeIssues(const QVector<TaskList::Issue> &answer, const QSet<QString> &unsure) {
     const QString name = task();
-    if (m_tasks.takeIssues(answer, unsure))
-        issuesDiffer(name);
+    if (!m_tasks.takeIssues(answer, unsure))
+        return;
+    // The answer may have overtaken a done mark: one that is there to take
+    // back, of an issue that was opened again on GitHub and is open here
+    // now, or one that is there to make again, of an issue that has left
+    // the task list since. Neither is Ctrl+Z's any more: taken back or made
+    // again, it would have GitHub told what GitHub told Pomo.
+    const auto forgetMarksNotLeft = [this](QVector<Step> &steps, TaskList::State left) {
+        steps.erase(std::remove_if(steps.begin(), steps.end(), [&](const Step &step) {
+            return !step.ofTheTimer && step.change.kind == TaskList::Change::MarkedDone
+                   && m_tasks.task(step.change.id).state != left;
+        }), steps.end());
+    };
+    forgetMarksNotLeft(m_undo, TaskList::Done);
+    forgetMarksNotLeft(m_redo, TaskList::Open);
+    issuesDiffer(name);
 }
 
 void Backend::switchGitHub(bool on) {

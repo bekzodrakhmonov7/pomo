@@ -160,10 +160,14 @@ public:
     // under way is over, and the current task no longer at once when there
     // is none. The timer is not touched by any of it, and nothing is said.
     //
-    // An issue that was marked done here stays done whatever the answer
-    // says of it. And the issues named in `unsure`, by id, are left as they
-    // are: those GitHub was told to close or to open again while it was
-    // being asked, which its answer may not know of yet.
+    // An issue that was marked done here is open again when an answer still
+    // has it some minutes after the mark: it was opened again on GitHub.
+    // That mark is then no longer undo()'s to take back, nor is a mark
+    // redo()'s to make again once its issue has left the task list. Sooner
+    // after a mark was made or taken back here, the answer is taken to be
+    // behind, and says nothing of that issue. Neither does it of the issues
+    // named in `unsure`, by id: those GitHub was told to close or to open
+    // again while it was being asked.
     void takeIssues(const QVector<TaskList::Issue> &answer, const QSet<QString> &unsure = {});
     // Says whether the GitHub source is switched on, which the source does
     // once it has read pomo.conf; until then the task list is as its file
