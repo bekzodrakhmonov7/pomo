@@ -13,6 +13,8 @@ usage: bin/look [-k keys] [-s WxH] [-f files] [-t theme] [-l language] [-w ms] o
   bin/look -k "T Space" out.png     after these keys, pressed one by one
   bin/look -k G -f files out.png    the stats view, of the last seven days
                                     of files/history.log
+  bin/look -k "G L" -f files out.png
+                                    its last thirty days; "G L L" is all time
   bin/look -s 360x480 out.png       at this size rather than the usual one
   bin/look -f files out.png         opened on what a Pomo saved in files/:
                                     pomo.conf, timer.json, tasks.json, history.log

@@ -320,6 +320,23 @@ static int removeWidget() {
     return 0;
 }
 
+// The keys a Shortcut of the window answers to, for a look to press it by:
+// the one it has as its `sequence` and each of its `sequences`. A shortcut
+// named for what it does, as StandardKey.Undo is, answers to every key the
+// platform has for that.
+static QList<QKeySequence> keysOf(const QObject *shortcut) {
+    QVariantList named = shortcut->property("sequences").toList();
+    named.append(shortcut->property("sequence"));
+    QList<QKeySequence> keys;
+    for (const QVariant &name : named) {
+        if (name.typeId() == QMetaType::Int)
+            keys += QKeySequence::keyBindings(QKeySequence::StandardKey(name.toInt()));
+        else if (!name.toString().isEmpty())
+            keys += QKeySequence(name.toString());
+    }
+    return keys;
+}
+
 int main(int argc, char *argv[]) {
     QString command = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
     const QString second = argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString();
@@ -543,8 +560,7 @@ int main(int argc, char *argv[]) {
             QTimer::singleShot(800 + i * 300, &app, [window, key = QKeySequence(keys[i])] {
                 for (QObject *shortcut : window->findChildren<QObject *>()) {
                     if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
-                        && shortcut->property("enabled").toBool()
-                        && QKeySequence(shortcut->property("sequence").toString()) == key) {
+                        && shortcut->property("enabled").toBool() && keysOf(shortcut).contains(key)) {
                         QMetaObject::invokeMethod(shortcut, "activated");
                         break;
                     }

@@ -326,4 +326,16 @@ looks_at_the_stats "T G Space"
 ok "a look shows the stats with G"        '[ -s "$stats/o.png" ] && ! grep -qs "\"running\":true" "$stats/timer.json"'
 ok "and Pomo has the stats to show"       '! grep -q "qrc:" "$stats/said"'
 
+# Each period of the stats, in a look. That one was of the last seven days.
+# L chooses the next period, and is a key that shares its shortcut with
+# another, the right arrow: a look presses those as well. The history has
+# sessions of today and of March, so all time is another picture than the
+# thirty days, whose picture differs from the seven days' in the mark.
+cp "$stats/o.png" "$box/seven.png"
+looks_at_the_stats "T G L"
+cp "$stats/o.png" "$box/thirty.png"
+ok "L in a look shows the last thirty days" '[ -s "$box/thirty.png" ] && ! cmp -s "$box/thirty.png" "$box/seven.png"'
+looks_at_the_stats "T G L L"
+ok "and L again all time"                 '[ -s "$stats/o.png" ] && ! cmp -s "$stats/o.png" "$box/thirty.png" && ! cmp -s "$stats/o.png" "$box/seven.png"'
+
 exit $fail

@@ -265,20 +265,22 @@ the size, `-t nord -l de` picks one of Omarchy's themes and languages, and
 `-f folder` opens Pomo on files a Pomo saved: `pomo.conf`, `timer.json`,
 `tasks.json`, `history.log`. The look works on a copy of them.
 
-- **A look presses only some keys.** A key is pressed by firing the enabled
-  `Shortcut` whose `sequence` is that key (look mode, at the end of
-  `src/main.cpp`). A shortcut declared with `sequences` is out of its reach:
-  `?`, the arrows, Enter, `+`, undo and redo. So is text typed into a line.
-  The picture is saved all the same, of a window the key did nothing to.
+- **A look presses the keys of the window's shortcuts, and no others.** A key
+  is pressed by firing the enabled `Shortcut` that has it, as its `sequence`
+  or among its `sequences` (look mode, at the end of `src/main.cpp`). It is
+  named as Qt names it: `Down`, `Return`, `?`, `Ctrl+Z`. Text typed into a
+  line is out of its reach, and so is a click. A key that no enabled
+  shortcut has does nothing, and the picture is saved all the same.
 - **A look runs no `gh` and no hooks**, and `true` stands in for the alarm and
   for quiet focus, so nothing from GitHub is in the picture.
-- **The stats view is `-k G`, and its days are the real ones.** A look has
-  the computer's clock, so the view counts the lines of `history.log` in
-  `-f folder` that are of today and the six days before: write them with
-  `date -d '2 days ago' +%Y-%m-%dT10:00:00`, then a tab, the minutes, the
-  task's name and its id. A line whose id is an issue's, `acme/app#12`,
-  makes a repository's row with no `tasks.json` and no GitHub. The cursor
-  can't be moved in a look: the arrows, `K` and `J` are `sequences`.
+- **The stats view is `-k G`, and its days are the real ones.** `-k "G L"`
+  is its last thirty days and `-k "G L L"` all time, and `J` after those
+  moves the cursor. A look has the computer's clock, so a period counts
+  the lines of `history.log` in `-f folder` that are of its days, up to
+  today: write them with `date -d '2 days ago' +%Y-%m-%dT10:00:00`, then a
+  tab, the minutes, the task's name and its id. A line whose id is an
+  issue's, `acme/app#12`, makes a repository's row with no `tasks.json`
+  and no GitHub.
 - **A state the keys can't reach is drawn from a test.** Write a throwaway
   `tests/zz_look_tests.cpp` (CMake picks it up by its name) that brings a
   `Window` rig to the state with `QTest::keyClick`, waits with `QTest::qWait`,
