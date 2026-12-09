@@ -74,8 +74,9 @@ struct Group {
 QVector<Group> byRepository(const QString &stateDirectory);
 
 // A stretch of days the stats are shown for. The last seven days are today
-// and the six days before it, the days turning at four in the morning.
-enum Period { LastSevenDays };
+// and the six days before it, and the last thirty days today and the
+// twenty-nine before it, the days turning at four in the morning.
+enum Period { LastSevenDays, LastThirtyDays };
 
 // The stats of a period, which is what the stats view shows: the sessions
 // whose day is in the period with the minutes they add up to, and what the

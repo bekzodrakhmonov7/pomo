@@ -55,6 +55,7 @@ bool inTheLast(int days, const Session &session, const QDate &today) {
 int daysOf(Stats::Period period) {
     switch (period) {
     case Stats::LastSevenDays: return 7;
+    case Stats::LastThirtyDays: return 30;
     }
     return 7;
 }

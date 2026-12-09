@@ -26,17 +26,26 @@ static QStringList byRepository(const QTemporaryDir &dir)
     return lines;
 }
 
-// The stats of the last seven days of what a Pomo saved in that directory,
-// asked at that moment: the total first, and then a line for each group in
-// the order the stats give them, which ends with the group's share of the
-// total.
-static QStringList lastSevenDays(const QTemporaryDir &dir, qint64 now)
+// The stats of a period of what a Pomo saved in that directory, asked at
+// that moment: the total first, and then a line for each group in the order
+// the stats give them, which ends with the group's share of the total.
+static QStringList statsOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
 {
-    const Stats::Summary stats = Stats::summary(dir.path(), Stats::LastSevenDays, now);
+    const Stats::Summary stats = Stats::summary(dir.path(), period, now);
     QStringList lines{tally(stats.sessions, stats.minutes)};
     for (const Stats::Group &group : stats.groups)
         lines << QString("%1, %2%").arg(tally(group)).arg(stats.share(group.minutes));
     return lines;
+}
+
+static QStringList lastSevenDays(const QTemporaryDir &dir, qint64 now)
+{
+    return statsOf(Stats::LastSevenDays, dir, now);
+}
+
+static QStringList lastThirtyDays(const QTemporaryDir &dir, qint64 now)
+{
+    return statsOf(Stats::LastThirtyDays, dir, now);
 }
 
 // The stats, asked of their module the way the commands and the window ask:
@@ -286,6 +295,76 @@ private slots:
         // ended at twenty past four of the 11th is not of today yet.
         QCOMPARE(lastSevenDays(rig.dir, march(11, 3, 59)).first(), QString("1 session, 25 min"));
         QCOMPARE(lastSevenDays(rig.dir, march(11, 4)).first(), both);
+    }
+
+    void theLastThirtyDaysAreTodayAndTheTwentyNineDaysBefore()
+    {
+        Rig rig;
+        // A new Pomo has no history: nothing in the last thirty days.
+        QCOMPARE(lastThirtyDays(rig.dir, rig.now), QStringList{"0 sessions, 0 min"});
+
+        // Two focus sessions on the 10th of March, one on the 11th and one,
+        // of no task, on the 9th of April.
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 1);
+        finish(rig, "Problem set 1");
+        daysLater(rig, 29);
+        finish(rig, "");
+        const QStringList history = readFile(rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(history.size(), 4);
+        QVERIFY(history[2].startsWith("2026-03-11T"));
+        QVERIFY(history[3].startsWith("2026-04-09T"));
+
+        // On the 10th the last thirty days have that day's two, and from
+        // the 11th on the three there are by then. The seven days let go of
+        // them after a week, and the thirty keep them.
+        QCOMPARE(lastThirtyDays(rig.dir, march(10, 23)),
+                 (QStringList{"2 sessions, 50 min", "(local tasks): 2 sessions, 50 min, 100%"}));
+        const QStringList three{"3 sessions, 75 min", "(local tasks): 3 sessions, 75 min, 100%"};
+        QCOMPARE(lastThirtyDays(rig.dir, march(11, 23)), three);
+        QCOMPARE(lastThirtyDays(rig.dir, march(18, 23)), three);
+        QCOMPARE(lastSevenDays(rig.dir, march(18, 23)), QStringList{"0 sessions, 0 min"});
+        // The 8th of April is the last day that still has the 10th of
+        // March: it is today, and the 10th is the twenty-ninth day before
+        // it.
+        QCOMPARE(lastThirtyDays(rig.dir, april(8, 23)), three);
+        // On the 9th the two of the 10th are a day too old. The one of the
+        // 11th is in them for that day still, with the one of the 9th.
+        QCOMPARE(lastThirtyDays(rig.dir, april(9, 23)),
+                 (QStringList{"2 sessions, 50 min", "(local tasks): 1 session, 25 min, 50%",
+                              "(no task): 1 session, 25 min, 50%"}));
+        QCOMPARE(lastSevenDays(rig.dir, april(9, 23)),
+                 (QStringList{"1 session, 25 min", "(no task): 1 session, 25 min, 100%"}));
+        // From the 10th on only the last one is left, though the history
+        // has all four.
+        QCOMPARE(lastThirtyDays(rig.dir, april(10, 23)),
+                 (QStringList{"1 session, 25 min", "(no task): 1 session, 25 min, 100%"}));
+        QCOMPARE(Stats::counts(rig.dir.path(), april(10, 23)).all, 4);
+    }
+
+    void aDayOfTheLastThirtyTurnsAtFourInTheMorning()
+    {
+        // Two focus sessions late in the night of the 10th of March: one
+        // ends five minutes before four, and still belongs to the 10th; the
+        // other runs through the turn of the day, and belongs to the 11th.
+        Rig rig;
+        rig.sleep(march(11, 3, 30) - rig.now);
+        finish(rig, "Lecture 3");
+        finish(rig, "Problem set 1");
+        const QStringList history = readFile(rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(history.size(), 2);
+        QVERIFY(history[0].startsWith("2026-03-11T03:55:00"));
+        QVERIFY(history[1].startsWith("2026-03-11T04:20:00"));
+        const QString both = "2 sessions, 50 min", later = "1 session, 25 min", neither = "0 sessions, 0 min";
+
+        // Until four in the morning of the 9th of April it is the 8th,
+        // whose last thirty days begin with the 10th of March.
+        QCOMPARE(lastThirtyDays(rig.dir, april(9, 3, 59)).first(), both);
+        // At four the 9th begins, and the session of the 10th is too old.
+        QCOMPARE(lastThirtyDays(rig.dir, april(9, 4)).first(), later);
+        // The one of the 11th is in them a day longer, to the minute.
+        QCOMPARE(lastThirtyDays(rig.dir, april(10, 3, 59)).first(), later);
+        QCOMPARE(lastThirtyDays(rig.dir, april(10, 4)).first(), neither);
     }
 
     void theLastSevenDaysShowWhatTheFocusWentToInThem()

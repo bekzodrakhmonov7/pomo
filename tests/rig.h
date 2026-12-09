@@ -87,6 +87,11 @@ inline qint64 march(int day, int hour, int minute = 0) {
     return QDateTime(QDate(2026, 3, day), QTime(hour, minute)).toMSecsSinceEpoch();
 }
 
+// The same of the April after it, for what takes more days than March has.
+inline qint64 april(int day, int hour, int minute = 0) {
+    return QDateTime(QDate(2026, 4, day), QTime(hour, minute)).toMSecsSinceEpoch();
+}
+
 inline bool writeFile(const QString &path, const QByteArray &contents) {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
