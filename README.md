@@ -150,7 +150,7 @@ For scripts and keybindings:
 | `pomo skip`, `pomo reset` | Skip to the next phase, restart this one |
 | `pomo new` | Start the session count over |
 | `pomo longer`, `pomo shorter` | A minute more or less |
-| `pomo undo`, `pomo redo` | Take back a skip, a restart, a new length or a done mark, or put it back |
+| `pomo undo`, `pomo redo` | Take back a skip, a restart, a new length, or a task's done mark, removal or rename, or put it back |
 | `pomo alarm on\|off`, `pomo quiet on\|off` | The alarm and quiet focus |
 | `pomo status [--json]` | What the timer is doing |
 | `pomo stats` | Focus sessions finished today, this week, and ever |
@@ -281,16 +281,42 @@ over, whether it runs out or is skipped or restarted, so a session that
 finishes is still added to it; after that there is no current task. Marked
 done at any other time, it stops being the current task at once.
 
+`A` in the task list adds a task without leaving the window. It opens a line
+under the list; type a name and press Enter, and the task is in the task
+list, in the last row, with the cursor on it for Enter to pick. `Esc` gives
+the name up, and an empty one adds nothing. While the line is open every key is the name's:
+`Q` doesn't close the window, `T` doesn't show the timer, and `Ctrl+Z` takes
+back what was typed. Only `Ctrl+Q` still quits. The name is tidied as
+`pomo task` tidies it, and a name that an open task already has takes the
+cursor to that task instead of making a second one.
+
+`E` renames the task under the cursor: it opens the same line with the
+task's name in it, to be put right there, and Enter gives the task that
+name. The task stays the one it was. Its sessions stay with it, and
+`pomo stats --by-task` shows them in one line, under the new name; if it was
+the current task, it still is. A name that another open task has is not
+given a second time: the cursor goes to that task, and nothing is renamed.
+
+`Delete` takes the task under the cursor off the task list without marking
+it done, for something that won't be done after all. Its sessions stay in
+`pomo stats --by-task`, under its name. A removed task that is the current
+task is treated as a done one is: it stays the current task until a focus
+phase that is running or paused partway is over, and stops being it at once
+when there is none.
+
 `pomo task --done` marks the current task done from a terminal, as `X` does
 in the timer's view, and `pomo undo` takes the mark back. It needs Pomo
 open, and exits 1 when there is no current task.
 
 `Ctrl+Z`, in either view, takes the mark back: the task is open again, back
 in the task list, and the current task again if it was and no other has been
-picked since. It takes back one thing at a time, the most recent first,
-whether that was the timer's, a skip, a restart or a new length, or a done
-mark; `Ctrl+Shift+Z` puts it back. A phase that ends by itself settles what
-was done to the timer before it, and leaves a done mark to be taken back.
+picked since. It brings a removed task back the same way, and takes a rename
+back as well: the task has the name it had. It takes back one thing at a
+time, the most recent first, whether that was the timer's, a skip, a restart
+or a new length, or the task list's, a done mark, a removal or a rename;
+`Ctrl+Shift+Z` puts it back. A phase that ends by itself settles what was
+done to the timer before it, and leaves what was done to the task list to be
+taken back.
 
 `pomo tasks` prints the open tasks, one a line, in the order the window has
 them: the current task first. It reads what Pomo saved, so it works with
@@ -323,6 +349,9 @@ In the task list:
 | Enter | Pick the task and show the timer |
 | Esc | Show the timer |
 | X | Mark the task done |
+| A | Add a task |
+| E | Rename the task |
+| Delete | Remove the task |
 
 In the timer's view:
 
@@ -342,7 +371,7 @@ In either:
 | --- | --- |
 | T | Show the tasks or the timer |
 | N | Clear the current task |
-| Ctrl+Z | Undo a skip, restart, length change, or done mark |
+| Ctrl+Z | Undo a skip, restart, length change, or a task's done mark, removal or rename |
 | Ctrl+Shift+Z | Redo |
 | M | Mute or unmute the alarm |
 | D | Silence or allow notifications in focus |

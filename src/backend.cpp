@@ -184,6 +184,46 @@ void Backend::markDone(const QString &id) {
     tasksDiffer(words(change, false));
 }
 
+QString Backend::addTask(const QString &name) {
+    const TaskList::Task known = m_tasks.named(name);
+    if (!known.id.isEmpty()) {
+        emit announced(tr("Already in the task list: %1").arg(known.name));
+        return known.id;
+    }
+    const TaskList::Task task = m_tasks.findOrAdd(name);
+    if (!task.id.isEmpty())
+        tasksDiffer(tr("Added: %1").arg(task.name));
+    return task.id;
+}
+
+QString Backend::nameToRename(const QString &id) const {
+    return m_tasks.changeable(id) ? m_tasks.task(id).name : QString();
+}
+
+QString Backend::renameTask(const QString &id, const QString &name) {
+    const TaskList::Change change = m_tasks.rename(id, name);
+    if (change.kind != TaskList::Change::Nothing) {
+        remember(stepOf(change));
+        tasksDiffer(words(change, false));
+        return id;
+    }
+    // Where the name was refused because another open task has it, that is
+    // the task to look at.
+    const TaskList::Task twin = m_tasks.named(name);
+    if (!m_tasks.changeable(id) || twin.id.isEmpty() || twin.id == id)
+        return {};
+    emit announced(tr("Already in the task list: %1").arg(twin.name));
+    return twin.id;
+}
+
+void Backend::removeTask(const QString &id) {
+    const TaskList::Change change = m_tasks.remove(id);
+    if (change.kind == TaskList::Change::Nothing)
+        return;
+    remember(stepOf(change));
+    tasksDiffer(words(change, false));
+}
+
 Backend::Step Backend::stepOf(const TaskList::Change &change) const {
     Step step;
     step.ofTheTimer = false;
@@ -211,6 +251,8 @@ QString Backend::words(const TaskList::Change &change, bool takenBack) const {
     const QString name = m_tasks.task(change.id).name;
     switch (change.kind) {
     case TaskList::Change::MarkedDone: return (takenBack ? tr("Open again: %1") : tr("Done: %1")).arg(name);
+    case TaskList::Change::Renamed: return (takenBack ? tr("Renamed back: %1") : tr("Renamed: %1")).arg(name);
+    case TaskList::Change::Removed: return (takenBack ? tr("Back in the task list: %1") : tr("Removed: %1")).arg(name);
     case TaskList::Change::Nothing: break;
     }
     return {};

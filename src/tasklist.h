@@ -16,7 +16,9 @@ class TaskList {
 public:
     // Where a task comes from. A local task is one made in Pomo itself.
     enum Source { Local };
-    enum State { Open, Done };
+    // A task is open until its user marks it done, or takes it off the task
+    // list without having done it: removed.
+    enum State { Open, Done, Removed };
 
     struct Task {
         // Made up once and never changed, so a task stays itself whatever
@@ -43,6 +45,10 @@ public:
     // The open task of that name, added as a local task when there is none.
     // A name with nothing in it is no task: what comes back has no id.
     Task findOrAdd(const QString &name);
+    // The open task of that name, tidied first: the one that adding the name
+    // would give back instead of a new one. A name no open task has gives
+    // back a task with no id.
+    Task named(const QString &name) const;
     // The task of that id, open or not. An id no task has gives back one
     // with no id.
     Task task(const QString &id) const;
@@ -53,9 +59,11 @@ public:
     // that: what was done, and to which task. One that says Nothing came of
     // asking for what could not be done.
     struct Change {
-        enum Kind { Nothing, MarkedDone };
+        enum Kind { Nothing, MarkedDone, Renamed, Removed };
         Kind kind = Nothing;
         QString id;
+        // Of a rename: the name the task had, and the one it was given.
+        QString from, to;
     };
 
     // Marks the open task of that id done, and notes when. It leaves the
@@ -63,8 +71,29 @@ public:
     // has the id.
     Change markDone(const QString &id);
 
-    // Takes a change back: a task marked done is open again, as if it had
-    // never been marked. And makes a change again that was taken back.
+    // Whether the task of that id is Pomo's own to change: an open task
+    // from a source that keeps its tasks here, as the local one does. A task
+    // that comes from elsewhere is changed there. Renaming and removing both
+    // ask this first, and nothing else decides it.
+    bool changeable(const QString &id) const;
+
+    // Gives the task of that id another name, tidied first. It stays the
+    // task it was, id and all, so what it took stays with it. Nothing
+    // changes when the task is not Pomo's own to change, or the name has
+    // nothing in it, or is the one the task has, or is the name of another
+    // open task: the task list is to have no two of one name.
+    Change rename(const QString &id, const QString &name);
+
+    // Takes the task of that id off the task list without marking it done.
+    // It leaves the open tasks and stays in the file, as a done one does, so
+    // the stats still have its name for what it took. Nothing changes when
+    // the task is not Pomo's own to change.
+    Change remove(const QString &id);
+
+    // Takes a change back: a task marked done or removed is open again, as
+    // if it never had been, and a renamed one has the name it had. And makes
+    // a change again that was taken back. Neither asks whether another open
+    // task has the name by now: what was done once can be undone and redone.
     void takeBack(const Change &change);
     void makeAgain(const Change &change);
 

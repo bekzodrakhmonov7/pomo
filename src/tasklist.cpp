@@ -24,7 +24,8 @@ TaskList::TaskList(const QString &directory, Clock clock)
         Task task;
         task.id = saved.value("id").toString();
         task.name = tidy(saved.value("name").toString());
-        task.state = saved.value("state").toString() == "done" ? Done : Open;
+        const QString state = saved.value("state").toString();
+        task.state = state == "done" ? Done : state == "removed" ? Removed : Open;
         task.addedAt = qint64(saved.value("addedAt").toDouble());
         task.doneAt = qint64(saved.value("doneAt").toDouble());
         if (!task.id.isEmpty() && !task.name.isEmpty())
@@ -38,14 +39,20 @@ QString TaskList::tidy(const QString &name) {
     return name.simplified().left(120).trimmed();
 }
 
+TaskList::Task TaskList::named(const QString &untidy) const {
+    const QString name = tidy(untidy);
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
+                                 [&](const Task &known) { return known.state == Open && known.name == name; });
+    return it == m_tasks.end() ? Task() : *it;
+}
+
 TaskList::Task TaskList::findOrAdd(const QString &untidy) {
     const QString name = tidy(untidy);
     if (name.isEmpty())
         return {};
-    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
-                                 [&](const Task &known) { return known.state == Open && known.name == name; });
-    if (it != m_tasks.end())
-        return *it;
+    const Task known = named(name);
+    if (!known.id.isEmpty())
+        return known;
     Task task;
     // A local task's id is twelve digits out of the hat. A number counted
     // up would start over with a lost file, and the history would then take
@@ -78,7 +85,31 @@ TaskList::Change TaskList::markDone(const QString &id) {
     it->state = Done;
     it->doneAt = m_clock();
     save();
-    return {Change::MarkedDone, id};
+    return {Change::MarkedDone, id, {}, {}};
+}
+
+bool TaskList::changeable(const QString &id) const {
+    const Task known = task(id);
+    return !known.id.isEmpty() && known.state == Open && known.source == Local;
+}
+
+TaskList::Change TaskList::rename(const QString &id, const QString &untidy) {
+    const QString name = tidy(untidy);
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) { return known.id == id; });
+    if (!changeable(id) || name.isEmpty() || name == it->name || !named(name).id.isEmpty())
+        return {};
+    const Change change{Change::Renamed, id, it->name, name};
+    it->name = name;
+    save();
+    return change;
+}
+
+TaskList::Change TaskList::remove(const QString &id) {
+    if (!changeable(id))
+        return {};
+    std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) { return known.id == id; })->state = Removed;
+    save();
+    return {Change::Removed, id, {}, {}};
 }
 
 void TaskList::takeBack(const Change &change) {
@@ -93,6 +124,14 @@ void TaskList::takeBack(const Change &change) {
         it->state = Open;
         it->doneAt = 0;
         break;
+    case Change::Renamed:
+        it->name = change.from;
+        break;
+    case Change::Removed:
+        if (it->state != Removed)
+            return;
+        it->state = Open;
+        break;
     case Change::Nothing:
         return;
     }
@@ -100,9 +139,20 @@ void TaskList::takeBack(const Change &change) {
 }
 
 void TaskList::makeAgain(const Change &change) {
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
+                                 [&](const Task &known) { return known.id == change.id; });
     switch (change.kind) {
     case Change::MarkedDone:
         markDone(change.id);
+        break;
+    case Change::Renamed:
+        if (it == m_tasks.end())
+            return;
+        it->name = change.to;
+        save();
+        break;
+    case Change::Removed:
+        remove(change.id);
         break;
     case Change::Nothing:
         break;
@@ -118,7 +168,7 @@ void TaskList::save() const {
             {"id", task.id},
             {"name", task.name},
             {"source", "local"},
-            {"state", task.state == Done ? "done" : "open"},
+            {"state", task.state == Done ? "done" : task.state == Removed ? "removed" : "open"},
             {"addedAt", double(task.addedAt)},
             {"doneAt", double(task.doneAt)},
         });

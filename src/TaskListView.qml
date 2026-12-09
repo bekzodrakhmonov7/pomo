@@ -59,6 +59,52 @@ ColumnLayout {
         view.window.view = "timer"
     }
 
+    // Whether a name is being typed: the line under the list is open, and
+    // has the keys. What is typed then is text, so the task list's shortcuts
+    // are off for as long, and the window switches its own off as well.
+    // Enter takes the name, and Esc gives up; a view that is no longer up
+    // has given up too.
+    property bool typing: false
+    Connections {
+        target: view
+        function onUpChanged() { if (!view.up) view.typing = false }
+    }
+
+    // The task whose new name is being typed, by its id, so that it is still
+    // that task when the rows change meanwhile; empty while the name is that
+    // of a task to add.
+    property string renaming: ""
+
+    // Opens the line: empty for the name of a task to add, or holding the
+    // name of the task to rename, to be changed there.
+    function ask(id, name) {
+        renaming = id
+        line.text = name
+        line.justOpened = true
+        typing = true
+    }
+
+    // The task under the cursor is the one to rename, where it is Pomo's
+    // own to change; one that isn't has no name to start from.
+    function rename() {
+        const id = tasks.idAt(cursor)
+        const name = backend.nameToRename(id)
+        if (name !== "")
+            ask(id, name)
+    }
+
+    // Takes what the line holds: as a task to add, or as the new name. The
+    // cursor goes to the task that has the name after that, wherever the
+    // task list has its row; for a name an open task had already, that is
+    // the task.
+    function enter() {
+        typing = false
+        const id = renaming === "" ? backend.addTask(line.text) : backend.renameTask(renaming, line.text)
+        const row = tasks.rowOf(id)
+        if (row >= 0)
+            cursor = row
+    }
+
     // What a task has taken, as its row says it: its finished focus sessions
     // and their time, in the language's digits. A narrow window has the count
     // without its word, which leaves the task's name the larger part of the
@@ -77,19 +123,29 @@ ColumnLayout {
 
     // The task list's shortcuts. They are off while the shortcuts are over
     // the view: the arrows scroll those then, and Esc closes them.
-    readonly property bool listening: up && !window.helpVisible
+    readonly property bool listening: up && !window.helpVisible && !typing
     Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(-1) }
     Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(1) }
     Shortcut {
         sequences: ["Return", "Enter"]; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
         onActivated: view.pick(view.cursor)
     }
-    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.window.view = "timer" }
+    // Esc held to give up a name is still down once the name is gone, and
+    // would go on to leave the task list: it acts on the press alone.
+    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.window.view = "timer" }
     // Marks the task under the cursor done. A held key would go on to the
     // tasks after it, so it acts once.
     Shortcut {
         sequence: "X"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
         onActivated: backend.markDone(tasks.idAt(view.cursor))
+    }
+    Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.ask("", "") }
+    Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.rename() }
+    // Takes the task under the cursor off the task list, and like X not the
+    // tasks that come under the cursor while the key is held.
+    Shortcut {
+        sequence: "Delete"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
+        onActivated: backend.removeTask(tasks.idAt(view.cursor))
     }
 
     // The same keys with what each does, as the shortcuts list them.
@@ -98,6 +154,9 @@ ColumnLayout {
         ["Enter", qsTr("Pick the task and show the timer")],
         ["Esc", qsTr("Show the timer")],
         ["X", qsTr("Mark the task done")],
+        ["A", qsTr("Add a task")],
+        ["E", qsTr("Rename the task")],
+        ["Delete", qsTr("Remove the task")],
     ]
 
     Label {
@@ -241,9 +300,35 @@ ColumnLayout {
             width: Math.min(implicitWidth, parent.width)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: qsTr("No tasks yet")
+            text: qsTr("No tasks yet. Press A to add one.")
             color: view.window.soft(0.65)
             font.pixelSize: 14
+        }
+    }
+
+    // The line a task's name is typed into, there only while one is typed.
+    // It has the keys for exactly as long: out of sight it would go on
+    // taking them, and what was meant for the task list would be typed.
+    TextField {
+        id: line
+        objectName: "line"
+        Layout.fillWidth: true
+        visible: view.typing
+        focus: view.typing
+        placeholderText: view.renaming === "" ? qsTr("Add a task") : qsTr("Rename the task")
+        font.pixelSize: 15
+        onAccepted: view.enter()
+        Keys.onEscapePressed: view.typing = false
+
+        // The key that opened the line may still be down, and a held key
+        // repeats: what it repeats is no part of the name. The first key
+        // pressed afresh is.
+        property bool justOpened: false
+        Keys.onPressed: event => {
+            if (justOpened && event.isAutoRepeat)
+                event.accepted = true
+            else
+                justOpened = false
         }
     }
 }

@@ -97,6 +97,37 @@ public:
     // to it. Marked at any other time, it is the current task no longer.
     Q_INVOKABLE void markDone(const QString &id);
 
+    // Adds a local task of that name to the task list, and gives back its
+    // id, for whoever asked to point at it. The task list has no two open
+    // tasks of one name: where one has the name already, none is added and
+    // that one's id comes back. A name with nothing in it adds nothing and
+    // gives no id. Adding is not picking: the current task stays the one it
+    // was. What came of it is said with announced().
+    Q_INVOKABLE QString addTask(const QString &name);
+
+    // The name of the task of an id, for whoever is about to rename it to
+    // start from. A task that is not Pomo's own to change has none to give:
+    // nothing is typed over a name that would not be taken.
+    Q_INVOKABLE QString nameToRename(const QString &id) const;
+    // Gives the open task of an id another name. It stays the task it was:
+    // its sessions stay with it, and the stats show them under the new
+    // name; it stays the current task if it was. A name another open task
+    // has is not given a second time. The id that comes back is that of the
+    // open task that has the name now, the renamed one or the one that had
+    // it already, for whoever asked to point at it; none when nothing came
+    // of it. What came of it is said with announced(), and undo() gives a
+    // renamed task the name it had.
+    Q_INVOKABLE QString renameTask(const QString &id, const QString &name);
+
+    // Takes the open task of an id off the task list without marking it
+    // done: something that will not be done after all. What it took stays
+    // in the stats under its name. As the current task it is treated as a
+    // done one is: kept until a focus phase under way is over, and the
+    // current task no longer at once when there is none. A task that is not
+    // Pomo's own to change stays. What was removed is said with
+    // announced(), and undo() brings it back.
+    Q_INVOKABLE void removeTask(const QString &id);
+
     // The task list, for whoever shows it. It changes only through the
     // timer, which says so with tasksChanged().
     const TaskList &tasks() const { return m_tasks; }
@@ -154,13 +185,14 @@ public:
     Q_INVOKABLE void adjust(int minutes);
     // Takes back the most recent thing that can still be taken back, and
     // puts back what was taken back last. The timer's skips, restarts and
-    // changes of length and the task list's done marks are in one order,
-    // the order they happened in. A phase that ends by itself, and a new
-    // day, make the timer's forgotten and leave the task list's.
+    // changes of length and the task list's done marks, removals and renames
+    // are in one order, the order they happened in. A phase that ends by
+    // itself, and a new day, make the timer's forgotten and leave the task
+    // list's.
     //
-    // A task whose mark is taken back is open again, and the current task
-    // again if marking it cost it that place and no other has been picked
-    // since.
+    // A task whose mark or removal is taken back is open again, and the
+    // current task again if that cost it the place and no other has been
+    // picked since. One whose rename is taken back has the name it had.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     // Starts the count of sessions over, with a fresh focus phase.
@@ -176,8 +208,9 @@ signals:
     // The task list is no longer what it was, or another of its tasks is the
     // current one, or none is, or a focus session was just written down.
     void tasksChanged();
-    // What was just done to a task, in words for the user: marked done, or
-    // the mark taken back. The window says it in its bottom line.
+    // What was just done to a task, in words for the user: added, renamed,
+    // removed, marked done, or any of the last three taken back. The window
+    // says it in its bottom line.
     void announced(const QString &what);
     // A phase just ran out: the moment to ring. Not sent for one that ended
     // while Pomo was closed or the computer was asleep.
