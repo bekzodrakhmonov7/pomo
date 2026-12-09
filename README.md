@@ -278,6 +278,9 @@ under that name.
 | Q | Close the window; a running timer keeps going |
 | Ctrl+Q | Quit |
 
+`?` lists them in the window. Where the window is too small to show them all
+at once, `↑` and `↓` scroll the list.
+
 ## Build
 
 ```sh

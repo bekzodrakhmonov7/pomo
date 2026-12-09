@@ -80,6 +80,10 @@ ApplicationWindow {
     // flip the shortcuts or the alarm back and forth, so each acts once.
     Shortcut { sequences: ["?", "F1"]; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: win.helpVisible = false }
+    // While the shortcuts are up the arrows are theirs, for a window too
+    // small to show them all; a view's own arrows are off meanwhile.
+    Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: helpRows.scroll(-1) }
+    Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: helpRows.scroll(1) }
     // Q closes the window, which leaves a running timer going in the
     // background; Ctrl+Q quits Pomo whatever the timer is doing.
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.close() }
@@ -96,6 +100,27 @@ ApplicationWindow {
         }
     }
 
+    // The window's own keys and what each does, as the shortcuts list them.
+    readonly property var keys: [
+        ["M", qsTr("Mute or unmute the alarm")],
+        ["D", qsTr("Silence or allow notifications in focus")],
+        ["?", qsTr("Show or hide shortcuts")],
+        ["Q", qsTr("Close the window; a running timer keeps going")],
+        ["Ctrl+Q", qsTr("Quit")],
+    ]
+
+    // What the shortcuts list, from the top: the keys of each view under the
+    // view's name, then the window's own. A heading is a row with no key.
+    readonly property var shortcuts: {
+        const rows = []
+        for (const [heading, keys] of [[qsTr("Timer"), timer.keys], [qsTr("Everywhere"), win.keys]]) {
+            rows.push({ row: rows.length, key: "", text: heading })
+            for (const [key, text] of keys)
+                rows.push({ row: rows.length, key: key, text: text })
+        }
+        return rows
+    }
+
     // Right-to-left languages mirror the window; the Translator sets the
     // application's layout direction.
     Item {
@@ -109,6 +134,7 @@ ApplicationWindow {
             spacing: 18
 
             TimerView {
+                id: timer
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 window: win
@@ -148,13 +174,18 @@ ApplicationWindow {
             anchors.fill: parent
             visible: win.helpVisible
             color: Qt.rgba(theme.background.r, theme.background.g, theme.background.b, 0.92)
+            // Shown again, they start from the top.
+            onVisibleChanged: helpRows.contentY = 0
 
             TapHandler { onTapped: win.helpVisible = false }
 
+            // As tall as its rows where the window has the room for them, and
+            // as tall as the window where it hasn't: there the rows scroll.
             Rectangle {
+                id: helpBox
                 anchors.centerIn: parent
                 width: Math.min(parent.width - 32, helpGrid.implicitWidth + 48)
-                height: helpColumn.implicitHeight + 40
+                height: Math.min(parent.height - 32, helpTitle.implicitHeight + helpColumn.spacing + helpGrid.implicitHeight + 40)
                 radius: theme.radius
                 color: theme.background
                 border.color: win.ink(0.15)
@@ -166,58 +197,88 @@ ApplicationWindow {
                     spacing: 14
 
                     Label {
+                        id: helpTitle
                         text: qsTr("Keyboard shortcuts")
                         font.pixelSize: 17
                         font.weight: Font.DemiBold
                     }
 
-                    // Long descriptions wrap rather than run off a narrow window.
-                    GridLayout {
-                        id: helpGrid
+                    Flickable {
+                        id: helpRows
+                        objectName: "shortcuts"
                         Layout.fillWidth: true
-                        columns: 2
-                        columnSpacing: 18
-                        rowSpacing: 8
+                        Layout.fillHeight: true
+                        clip: true
+                        contentHeight: helpGrid.implicitHeight
+                        boundsBehavior: Flickable.StopAtBounds
+                        // Its bar is there whenever there is more than is in
+                        // sight, in the box's margin and not over the rows.
+                        ScrollBar.vertical: ScrollBar {
+                            parent: helpBox
+                            anchors.right: parent.right
+                            anchors.rightMargin: 2
+                            y: helpColumn.y + helpRows.y
+                            height: helpRows.height
+                            policy: helpRows.contentHeight > helpRows.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                        }
 
-                        Repeater {
-                            model: ["Space", "S", "R", "Shift+R", "+ / ↑", "- / ↓", "Ctrl+Z", "Ctrl+Shift+Z", "M", "D", "?", "Q", "Ctrl+Q"]
-                            delegate: Item {
-                                required property var modelData
-                                required property int index
-                                Layout.row: index
-                                Layout.column: 0
-                                implicitWidth: keyLabel.implicitWidth + 14
-                                implicitHeight: keyLabel.implicitHeight + 6
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: Math.min(4, theme.radius)
-                                    color: win.ink(0.08)
-                                }
-                                Label {
-                                    id: keyLabel
-                                    anchors.centerIn: parent
-                                    text: modelData
-                                    font.family: "monospace"
-                                    font.pixelSize: 13
-                                    color: theme.accent
+                        function scroll(steps) {
+                            contentY = Math.max(0, Math.min(contentHeight - height, contentY + steps * 48))
+                        }
+
+                        // What scrolls keeps the clicks on it to itself, so a
+                        // click on the rows closes the shortcuts from here.
+                        TapHandler { onTapped: win.helpVisible = false }
+
+                        // Long descriptions wrap rather than run off a narrow window.
+                        GridLayout {
+                            id: helpGrid
+                            width: helpRows.width
+                            columns: 2
+                            columnSpacing: 18
+                            rowSpacing: 8
+
+                            Repeater {
+                                model: win.shortcuts.filter(row => row.key !== "")
+                                delegate: Item {
+                                    required property var modelData
+                                    objectName: "key"
+                                    Layout.row: modelData.row
+                                    Layout.column: 0
+                                    implicitWidth: keyLabel.implicitWidth + 14
+                                    implicitHeight: keyLabel.implicitHeight + 6
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: Math.min(4, theme.radius)
+                                        color: win.ink(0.08)
+                                    }
+                                    Label {
+                                        id: keyLabel
+                                        anchors.centerIn: parent
+                                        text: modelData.key
+                                        font.family: "monospace"
+                                        font.pixelSize: 13
+                                        color: theme.accent
+                                    }
                                 }
                             }
-                        }
-                        Repeater {
-                            model: [qsTr("Start or pause"), qsTr("Skip to the next phase"), qsTr("Restart this phase"), qsTr("Start the session count over"),
-                                    qsTr("One minute longer"), qsTr("One minute shorter"), qsTr("Undo"), qsTr("Redo"),
-                                    qsTr("Mute or unmute the alarm"), qsTr("Silence or allow notifications in focus"),
-                                    qsTr("Show or hide shortcuts"), qsTr("Close the window; a running timer keeps going"),
-                                    qsTr("Quit")]
-                            delegate: Label {
-                                required property var modelData
-                                required property int index
-                                Layout.row: index
-                                Layout.column: 1
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                text: modelData
-                                color: win.ink(0.85)
+                            Repeater {
+                                model: win.shortcuts
+                                delegate: Label {
+                                    required property var modelData
+                                    readonly property bool heading: modelData.key === ""
+                                    Layout.row: modelData.row
+                                    Layout.column: heading ? 0 : 1
+                                    Layout.columnSpan: heading ? 2 : 1
+                                    Layout.topMargin: heading && modelData.row > 0 ? 8 : 0
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: modelData.text
+                                    color: heading ? win.soft(0.65) : win.ink(0.85)
+                                    font.pixelSize: heading ? 12 : 14
+                                    font.capitalization: heading ? Font.AllUppercase : Font.MixedCase
+                                    font.letterSpacing: heading ? 1 : 0
+                                }
                             }
                         }
                     }

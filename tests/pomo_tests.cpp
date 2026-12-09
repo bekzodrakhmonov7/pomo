@@ -192,6 +192,31 @@ static QQuickItem *item(QQuickItem *from, const QString &name) {
     return nullptr;
 }
 
+// Every item with this objectName, from the top of the window down: the rows
+// of a list, of which item() gives only the first.
+static QList<QQuickItem *> items(QQuickItem *from, const QString &name) {
+    QList<QQuickItem *> found;
+    const std::function<void(QQuickItem *)> walk = [&](QQuickItem *parent) {
+        for (QQuickItem *child : parent->childItems()) {
+            if (child->objectName() == name)
+                found << child;
+            walk(child);
+        }
+    };
+    walk(from);
+    std::stable_sort(found.begin(), found.end(), [](QQuickItem *a, QQuickItem *b) {
+        return a->mapToScene(QPointF()).y() < b->mapToScene(QPointF()).y();
+    });
+    return found;
+}
+
+// Whether an item is in sight inside the one that scrolls it: neither above
+// its top edge nor below its bottom one.
+static bool inSight(QQuickItem *row, QQuickItem *scrolled) {
+    const qreal top = row->mapToScene(QPointF()).y(), edge = scrolled->mapToScene(QPointF()).y();
+    return top >= edge - 0.5 && top + row->height() <= edge + scrolled->height() + 0.5;
+}
+
 // The bar widget's Model.js, loaded the way the shell loads it: imported by
 // QML. Answers cross as JSON, so a test sees just what the widget would.
 struct BarModel {
@@ -2462,6 +2487,52 @@ private slots:
         QVERIFY(w.rig.backend->running());
         QTest::keyClick(w.window, Qt::Key_S);
         QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void everyShortcutCanBeReadInTheSmallestWindow()
+    {
+        // German's descriptions are the longest, and wrap in a narrow window.
+        Window w;
+        write(w.rig.dir.filePath("language"), "de\n");
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.status(), QString("? zeigt die Tastenkürzel"));
+        w.window->resize(360, 480);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QQuickItem *shortcuts = item(w.window->contentItem(), "shortcuts");
+        QVERIFY(shortcuts);
+        QTRY_COMPARE(w.window->height(), 480);
+        QTRY_VERIFY(shortcuts->height() > 0 && shortcuts->mapToScene(QPointF()).y() >= 0
+                    && shortcuts->mapToScene(QPointF(0, shortcuts->height())).y() <= 480);
+
+        // The window is too small for all of them, so the first are in sight
+        // and the rest are further down.
+        const QList<QQuickItem *> keys = items(shortcuts, "key");
+        QVERIFY(keys.size() >= 13);
+        QTRY_VERIFY(inSight(keys.first(), shortcuts));
+        QVERIFY(!inSight(keys.last(), shortcuts));
+
+        // The arrows go through them, down to the last and back to the first.
+        for (int press = 0; press < 60 && !inSight(keys.last(), shortcuts); ++press)
+            QTest::keyClick(w.window, Qt::Key_Down);
+        QVERIFY(inSight(keys.last(), shortcuts));
+        QVERIFY(!inSight(keys.first(), shortcuts));
+        for (int press = 0; press < 60 && !inSight(keys.first(), shortcuts); ++press)
+            QTest::keyClick(w.window, Qt::Key_Up);
+        QVERIFY(inSight(keys.first(), shortcuts));
+        // They were the shortcuts' meanwhile, and not the timer's.
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+
+        // Shown again, the shortcuts start from the top.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTRY_VERIFY(inSight(keys.first(), shortcuts));
 
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
