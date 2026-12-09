@@ -307,6 +307,50 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theTimesAndTheSharesOfTheRowsStandInColumns()
+    {
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+        // Where the times end, in a window of the usual size.
+        qreal times = 0;
+
+        // Eleven focus sessions for a local task and one of no task: a
+        // share of two digits over one of a single digit, and a time with
+        // hours over one without.
+        {
+            Window w([](Rig &rig) {
+                finish(rig, "Lecture 3", 11);
+                finish(rig, "");
+            });
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            QTest::keyClick(w.window, Qt::Key_G);
+            QTRY_COMPARE(rows(w), (QStringList{"Local tasks · 4 h 35 min · 92%", "No task · 25 min · 8%"}));
+            const QList<QQuickItem *> made = groups(w);
+
+            // The shares end in one line, at the end of the row, and so do
+            // the times before them, however wide the share beside each is
+            // written.
+            QTRY_COMPARE(right(item(made.at(0), "share")), right(item(made.at(0), "track")));
+            QCOMPARE(right(item(made.at(1), "share")), right(item(made.at(0), "share")));
+            QCOMPARE(right(item(made.at(1), "time")), right(item(made.at(0), "time")));
+            times = right(item(made.at(0), "time"));
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+
+        // A share of a hundred, the widest there is, leaves the time where
+        // the times were.
+        Window w([](Rig &rig) { finish(rig, "Lecture 3"); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(rows(w), QStringList{"Local tasks · 25 min · 100%"});
+        QQuickItem *share = item(groups(w).first(), "share");
+        QTRY_COMPARE(right(item(groups(w).first(), "time")), times);
+        QCOMPARE(right(share), right(item(groups(w).first(), "track")));
+        QVERIFY(share->width() >= share->property("implicitWidth").toReal());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theCursorMovesOverTheRowsAndALongListScrollsWithIt()
     {
         // Ten repositories, an issue in each: more groups than the window

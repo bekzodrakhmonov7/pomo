@@ -113,6 +113,16 @@ ColumnLayout {
         }
     }
 
+    // The widest a share is written: a hundred percent, in the language and
+    // its digits. Every row keeps that room for its share, so the times
+    // before the shares end in one line as well.
+    TextMetrics {
+        id: widestShare
+        font.pixelSize: 12
+        font.features: { "tnum": 1 }
+        text: qsTr("%1%").arg(view.window.digits(100))
+    }
+
     // What the focus went to: a row for each group, in the room that is
     // left.
     Item {
@@ -219,6 +229,8 @@ ColumnLayout {
                         }
                         Label {
                             objectName: "share"
+                            Layout.preferredWidth: Math.max(implicitWidth, Math.ceil(widestShare.advanceWidth))
+                            horizontalAlignment: Text.AlignRight
                             textFormat: Text.PlainText
                             text: qsTr("%1%").arg(view.window.digits(row.share))
                             font.pixelSize: 12
