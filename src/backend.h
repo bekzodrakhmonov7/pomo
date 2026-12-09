@@ -34,6 +34,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool waiting READ waiting NOTIFY stateChanged)
     Q_PROPERTY(QString task READ task WRITE setTask NOTIFY stateChanged)
+    Q_PROPERTY(QString taskId READ taskId NOTIFY stateChanged)
 
 public:
     enum Phase { Focus, ShortBreak, LongBreak };
@@ -78,6 +79,15 @@ public:
     // as touching the timer.
     QString task() const { return m_tasks.task(m_taskId).name; }
     void setTask(const QString &name);
+    // The current task's id, or empty when there is none. Picking makes the
+    // open task of an id the current task; an id that no open task has picks
+    // nothing. Like naming one, it does not count as touching the timer.
+    QString taskId() const { return m_taskId; }
+    Q_INVOKABLE void pickTask(const QString &id);
+
+    // The task list, for whoever shows it. It changes only through the
+    // timer, which says so with tasksChanged().
+    const TaskList &tasks() const { return m_tasks; }
 
     // Clock time the phase ends while running, or 0 while paused.
     qint64 endsAt() const { return m_running ? m_endMs : 0; }
@@ -124,6 +134,9 @@ signals:
     void stateChanged();
     void remainingChanged();
     void errorChanged();
+    // The task list is no longer what it was, or another of its tasks is the
+    // current one, or none is.
+    void tasksChanged();
     // A phase just ran out: the moment to ring. Not sent for one that ended
     // while Pomo was closed or the computer was asleep.
     void timeUp(int phase);
@@ -153,6 +166,7 @@ private:
     bool ranOut();
     bool startOverIfANewDayBegan();
     void record(qint64 endedMs, qint64 lengthMs);
+    void makeCurrent(const QString &id);
     void run();
     void wait();
     void failed(bool &flag, bool now);

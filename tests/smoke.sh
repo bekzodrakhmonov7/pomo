@@ -131,8 +131,9 @@ ok "and its commands still land"          '"$P" start && "$P" status >/dev/null'
 kill -TERM $one $two 2>/dev/null; wait $one $two 2>/dev/null
 ok "SIGTERM removes state.json"           '[ ! -e "$state" ]'
 
+# A new Pomo opens on the task list; T shows the timer for Space to start.
 look="$box/look"; mkdir -p "$look"
-OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="Space ?" \
+OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="T Space ?" \
   OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 timeout 30 "$P"
 ok "a look saves a screenshot"            '[ -s "$look/o.png" ]'
 

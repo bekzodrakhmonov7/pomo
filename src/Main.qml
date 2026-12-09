@@ -20,9 +20,14 @@ ApplicationWindow {
 
     property bool helpVisible: false
 
-    // Which view is up: the one the window shows, and the one whose own
-    // shortcuts act. The timer's is the only view there is.
+    // Which view is up, "tasks" or "timer": the one the window shows, and the
+    // one whose own shortcuts act. Opened with nothing under way, a focus
+    // phase that hasn't begun, Pomo shows what there is to do; anything else
+    // is a timer to carry on with. Opening is every time the window comes up,
+    // also after it was closed over a running timer.
     property string view: "timer"
+    onVisibleChanged: if (visible)
+        view = backend.phase === 0 && !backend.running && backend.progress === 0 ? "tasks" : "timer"
 
     // The room the window leaves around what is in it.
     readonly property int margin: 28
@@ -89,6 +94,10 @@ ApplicationWindow {
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: Qt.quit() }
     Shortcut {
+        sequence: "T"; context: Qt.ApplicationShortcut; autoRepeat: false
+        onActivated: win.view = win.view === "timer" ? "tasks" : "timer"
+    }
+    Shortcut {
         sequence: "M"; context: Qt.ApplicationShortcut; autoRepeat: false
         onActivated: { alarm.toggle(); win.announce(alarm.enabled ? qsTr("Alarm on") : qsTr("Alarm off")) }
     }
@@ -102,6 +111,7 @@ ApplicationWindow {
 
     // The window's own keys and what each does, as the shortcuts list them.
     readonly property var keys: [
+        ["T", qsTr("Show the tasks or the timer")],
         ["M", qsTr("Mute or unmute the alarm")],
         ["D", qsTr("Silence or allow notifications in focus")],
         ["?", qsTr("Show or hide shortcuts")],
@@ -110,10 +120,14 @@ ApplicationWindow {
     ]
 
     // What the shortcuts list, from the top: the keys of each view under the
-    // view's name, then the window's own. A heading is a row with no key.
+    // view's name, the view that is up first, then the window's own. A
+    // heading is a row with no key.
     readonly property var shortcuts: {
+        const views = [[qsTr("Tasks"), taskList.keys], [qsTr("Timer"), timer.keys]]
+        if (win.view === "timer")
+            views.reverse()
         const rows = []
-        for (const [heading, keys] of [[qsTr("Timer"), timer.keys], [qsTr("Everywhere"), win.keys]]) {
+        for (const [heading, keys] of views.concat([[qsTr("Everywhere"), win.keys]])) {
             rows.push({ row: rows.length, key: "", text: heading })
             for (const [key, text] of keys)
                 rows.push({ row: rows.length, key: key, text: text })
@@ -132,6 +146,14 @@ ApplicationWindow {
             anchors.fill: parent
             anchors.margins: win.margin
             spacing: 18
+
+            TaskListView {
+                id: taskList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                window: win
+                up: win.view === "tasks"
+            }
 
             TimerView {
                 id: timer
@@ -242,7 +264,6 @@ ApplicationWindow {
                                 model: win.shortcuts.filter(row => row.key !== "")
                                 delegate: Item {
                                     required property var modelData
-                                    objectName: "key"
                                     Layout.row: modelData.row
                                     Layout.column: 0
                                     implicitWidth: keyLabel.implicitWidth + 14
@@ -254,6 +275,7 @@ ApplicationWindow {
                                     }
                                     Label {
                                         id: keyLabel
+                                        objectName: "key"
                                         anchors.centerIn: parent
                                         text: modelData.key
                                         font.family: "monospace"

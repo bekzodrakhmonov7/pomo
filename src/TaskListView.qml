@@ -1,0 +1,187 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+// The task list's view: what there is to do, a row for each open task.
+ColumnLayout {
+    id: view
+
+    // The window the view is in (Main.qml): its colours for text and
+    // surfaces, the view it has up, and whether the shortcuts are over it.
+    required property var window
+
+    // Whether this is the view that is up. One that is not is out of sight,
+    // and its shortcuts do nothing.
+    required property bool up
+    visible: up
+
+    // As far apart as the window keeps the view from what is under it.
+    spacing: 18
+
+    // The cursor: the row Enter picks. Each time the task list comes up it
+    // is on the current task, or on the first row when there is none, and
+    // in sight wherever the list was left.
+    property int cursor: 0
+    onUpChanged: if (up) {
+        cursor = Math.max(0, tasks.rowOf(backend.taskId))
+        list.reveal()
+    }
+    onCursorChanged: list.reveal()
+
+    function move(rows) {
+        cursor = Math.max(0, Math.min(tasks.count - 1, cursor + rows))
+    }
+
+    // Makes the task in a row the current task and shows the timer, which is
+    // not started by it. A row that isn't there picks nothing.
+    function pick(row) {
+        const id = tasks.idAt(row)
+        if (id === "")
+            return
+        backend.pickTask(id)
+        view.window.view = "timer"
+    }
+
+    // The task list's shortcuts. They are off while the shortcuts are over
+    // the view: the arrows scroll those then, and Esc closes them.
+    readonly property bool listening: up && !window.helpVisible
+    Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(-1) }
+    Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(1) }
+    Shortcut {
+        sequences: ["Return", "Enter"]; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
+        onActivated: view.pick(view.cursor)
+    }
+    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.window.view = "timer" }
+
+    // The same keys with what each does, as the shortcuts list them.
+    readonly property var keys: [
+        ["↑ ↓ / K J", qsTr("Move the cursor")],
+        ["Enter", qsTr("Pick the task and show the timer")],
+        ["Esc", qsTr("Show the timer")],
+    ]
+
+    Label {
+        Layout.alignment: Qt.AlignHCenter
+        text: qsTr("Tasks")
+        font.pixelSize: 22
+        font.weight: Font.DemiBold
+        color: theme.accent
+    }
+
+    Item {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+
+        ListView {
+            id: list
+            objectName: "tasks"
+            anchors.fill: parent
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            spacing: 2
+            model: tasks
+
+            // A task that joins the task list has the rows made anew, and a
+            // list shows new rows from the top. It is put back where it was,
+            // with the cursor's row in sight.
+            property real place: 0
+
+            // Brings the cursor's row in sight, moving the list no further
+            // than that takes. A list that has no room yet has nothing in
+            // sight; it does this once it has, and again in a window made
+            // smaller. The rows are laid out first: asked for a row before
+            // it has any, a list starts from that row instead of the top.
+            function reveal() {
+                if (height > 0) {
+                    forceLayout()
+                    positionViewAtIndex(view.cursor, ListView.Contain)
+                }
+            }
+            onHeightChanged: reveal()
+            function settle() {
+                contentY = Math.max(0, Math.min(place, contentHeight - height))
+                reveal()
+            }
+            Connections {
+                target: tasks
+                function onModelAboutToBeReset() { list.place = list.contentY }
+                function onModelReset() { Qt.callLater(list.settle) }
+            }
+
+            // A language read from the other side turns the list around,
+            // which makes its rows anew as well.
+            onEffectiveLayoutDirectionChanged: Qt.callLater(list.reveal)
+
+            delegate: Item {
+                id: row
+                objectName: "row"
+                required property int index
+                required property string name
+                required property bool current
+                width: ListView.view.width
+                height: 40
+
+                Rectangle {
+                    objectName: "cursor"
+                    anchors.fill: parent
+                    radius: theme.radius
+                    color: view.window.ink(0.08)
+                    visible: row.index === view.cursor
+                }
+
+                // Off under the shortcuts, so the click that closes them
+                // doesn't pick the task under it as well.
+                TapHandler { enabled: !view.window.helpVisible; onTapped: view.pick(row.index) }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 10
+
+                    // The current task's mark. Its room is kept in every
+                    // row, so the names start in one line.
+                    Item {
+                        implicitWidth: 8
+                        implicitHeight: 8
+                        Rectangle {
+                            objectName: "current"
+                            anchors.fill: parent
+                            radius: width / 2
+                            color: theme.accent
+                            visible: row.current
+                        }
+                    }
+
+                    // A name too long for the row is cut short, never wrapped.
+                    // It starts beside the mark whatever it is written in:
+                    // on the left, which a mirrored window turns to the right.
+                    Label {
+                        objectName: "name"
+                        Layout.fillWidth: true
+                        textFormat: Text.PlainText
+                        text: row.name
+                        horizontalAlignment: Text.AlignLeft
+                        elide: Text.ElideRight
+                        font.pixelSize: 15
+                        font.weight: row.current ? Font.DemiBold : Font.Normal
+                        color: row.current ? theme.accent : view.window.ink(0.85)
+                    }
+                }
+            }
+        }
+
+        Label {
+            objectName: "empty"
+            visible: tasks.count === 0
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: qsTr("No tasks yet")
+            color: view.window.soft(0.65)
+            font.pixelSize: 14
+        }
+    }
+}

@@ -33,6 +33,7 @@
 #include "hooks.h"
 #include "quiet.h"
 #include "tasklist.h"
+#include "taskmodel.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -440,6 +441,8 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<Hooks> hooks;
     if (!looking)
         hooks = std::make_unique<Hooks>(&backend);
+    // The task list, a row for each task, for the window to show.
+    TaskModel tasks(&backend);
     quitGracefully(&app);
 
     QQmlApplicationEngine engine;
@@ -452,6 +455,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("tasks", &tasks);
     engine.rootContext()->setContextProperty("alarm", &alarm);
     engine.rootContext()->setContextProperty("quiet", &quiet);
     engine.rootContext()->setContextProperty("control", &control);
