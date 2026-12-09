@@ -799,6 +799,26 @@ private slots:
         QVERIFY(colour(of("track")).alphaF() > 0 && colour(of("track")).alphaF() < 0.25);
         QCOMPARE(colour(of("name")).rgb(), QColor("#202020").rgb());
 
+        // The periods stand in a track of the foreground made faint. The
+        // chosen one is written in the foreground, on a mark that is the
+        // same colour less faint than the track; the others are written
+        // quieter, and have no mark.
+        QQuickItem *track = part(w, "periods"), *chosen = named(w).value(0), *other = named(w).value(1);
+        QVERIFY(track && chosen && other);
+        const QQuickItem *mark = item(chosen, "chosen");
+        QVERIFY(mark && mark->isVisible() && !item(other, "chosen")->isVisible());
+        QCOMPARE(colour(chosen), QColor("#202020"));
+        QVERIFY(colour(other) != colour(chosen));
+        QCOMPARE(colour(track).rgb(), QColor("#202020").rgb());
+        QCOMPARE(mark->property("color").value<QColor>().rgb(), QColor("#202020").rgb());
+        QVERIFY(colour(track).alphaF() > 0 && colour(track).alphaF() < mark->property("color").value<QColor>().alphaF());
+        QVERIFY(mark->property("color").value<QColor>().alphaF() < 0.25);
+        // The track holds the three of them, and the mark is as large as
+        // the period it is on.
+        QVERIFY(left(track) <= left(chosen) && right(named(w).value(2)) <= right(track));
+        QCOMPARE(mark->width(), chosen->width());
+        QCOMPARE(mark->height(), chosen->height());
+
         // Left to right a row starts with its name, and the time and the
         // share come after it; the bar starts at the left end of its track.
         const auto startsFrom = [&] { return of("name")->property("effectiveHorizontalAlignment").toInt(); };
@@ -901,16 +921,37 @@ private slots:
             QVERIFY2(label && label->isVisible() && !label->property("truncated").toBool(), whole);
             QVERIFY2(left(label) >= 28 && right(label) <= 360 - 28 && top(label) >= 28, whole);
         }
-        QCOMPARE(periods(w), (QStringList{"7 Tage", "30 Tage", "Gesamt"}));
-        for (QQuickItem *period : named(w)) {
-            QVERIFY(!period->property("truncated").toBool());
-            QVERIFY(period->width() >= period->property("implicitWidth").toReal());
-            QVERIFY(left(period) >= 28 && right(period) <= 360 - 28 && top(period) >= bottom(part(w, "heading")));
-        }
         QCOMPARE(says(w, "total"), QString("2 Std. 5 Min."));
         QVERIFY(top(list) >= bottom(part(w, "count")));
         QQuickItem *status = item(w.window->contentItem(), "status");
         QVERIFY(top(status) >= bottom(list) && bottom(status) <= 480 - 28 + 0.5);
+
+        // The three periods are whole, side by side in their track and in
+        // the window, in each language Pomo is written in: their names are
+        // not equally long in all of them.
+        const QList<QStringList> written{{"de", "7 Tage", "30 Tage", "Gesamt"},
+                                         {"en", "7 days", "30 days", "All time"},
+                                         {"da", "7 dage", "30 dage", "Al tid"},
+                                         {"es-MX", "7 días", "30 días", "Desde siempre"},
+                                         {"fr", "7 jours", "30 jours", "Depuis le début"},
+                                         {"ru", "7 дней", "30 дней", "Всё время"}};
+        QQuickItem *switcher = part(w, "periods");
+        QVERIFY(switcher);
+        for (const QStringList &language : written) {
+            const QByteArray in = language.first().toUtf8();
+            write(w.rig.dir.filePath("language"), in + "\n");
+            QTRY_COMPARE(periods(w), language.mid(1));
+            const QList<QQuickItem *> three = named(w);
+            // They are laid out a moment after their words have changed.
+            QTRY_VERIFY2(right(three.at(2)) <= right(switcher) && left(switcher) <= left(three.at(0)), in);
+            for (QQuickItem *period : three) {
+                QVERIFY2(!period->property("truncated").toBool(), in);
+                QTRY_VERIFY2(period->width() >= period->property("implicitWidth").toReal(), in);
+                QVERIFY2(top(period) >= bottom(part(w, "heading")) && bottom(period) <= top(part(w, "total")), in);
+            }
+            QVERIFY2(right(three.at(0)) <= left(three.at(1)) && right(three.at(1)) <= left(three.at(2)), in);
+            QVERIFY2(left(switcher) >= 28 && right(switcher) <= 360 - 28, in);
+        }
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

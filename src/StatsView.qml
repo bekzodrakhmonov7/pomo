@@ -92,8 +92,10 @@ ColumnLayout {
         ["Esc", qsTr("Go back")],
     ]
 
-    // What the view is, and the periods there are to see it for, the chosen
-    // one marked: the last seven days, the last thirty, and all time.
+    // What the view is, and the periods there are to see it for: the last
+    // seven days, the last thirty, and all time. They stand side by side in
+    // a track of their own, and the chosen one is marked: written as strong
+    // as the total, on a ground that is raised from the track.
     ColumnLayout {
         Layout.alignment: Qt.AlignHCenter
         spacing: 6
@@ -106,38 +108,52 @@ ColumnLayout {
             font.weight: Font.DemiBold
             color: theme.accent
         }
-        RowLayout {
+        Rectangle {
+            objectName: "periods"
             Layout.alignment: Qt.AlignHCenter
-            spacing: 2
+            implicitWidth: periods.implicitWidth + 4
+            implicitHeight: periods.implicitHeight + 4
+            radius: Math.min(height / 2, theme.radius + 2)
+            color: view.window.ink(0.06)
 
-            Repeater {
-                model: stats.periods
-                delegate: Label {
-                    id: period
-                    objectName: "period"
-                    required property int index
-                    // The days of the period; all time has none.
-                    required property int modelData
-                    readonly property bool chosen: index === stats.period
-                    textFormat: Text.PlainText
-                    text: modelData > 0 ? qsTr("%1 days").arg(view.window.digits(modelData)) : qsTr("All time")
-                    font.pixelSize: 13
-                    color: chosen ? view.window.ink(0.85) : view.window.soft(0.65)
-                    leftPadding: 10
-                    rightPadding: 10
-                    topPadding: 4
-                    bottomPadding: 4
-                    background: Rectangle {
-                        objectName: "chosen"
-                        visible: period.chosen
-                        radius: Math.min(height / 2, theme.radius)
-                        color: view.window.ink(0.1)
+            RowLayout {
+                id: periods
+                anchors.centerIn: parent
+                spacing: 0
+
+                Repeater {
+                    model: stats.periods
+                    delegate: Label {
+                        id: period
+                        objectName: "period"
+                        required property int index
+                        // The days of the period; all time has none.
+                        required property int modelData
+                        readonly property bool chosen: index === stats.period
+                        // As tall as the tallest of the three, where the
+                        // digits of a language stand taller than its words.
+                        Layout.fillHeight: true
+                        verticalAlignment: Text.AlignVCenter
+                        textFormat: Text.PlainText
+                        text: modelData > 0 ? qsTr("%1 days").arg(view.window.digits(modelData)) : qsTr("All time")
+                        font.pixelSize: 13
+                        color: chosen ? theme.foreground : view.window.soft(0.65)
+                        leftPadding: 12
+                        rightPadding: 12
+                        topPadding: 4
+                        bottomPadding: 4
+                        background: Rectangle {
+                            objectName: "chosen"
+                            visible: period.chosen
+                            radius: Math.min(height / 2, theme.radius)
+                            color: view.window.ink(0.14)
+                        }
+
+                        // A click chooses the period. Off under the shortcuts,
+                        // so the click that closes them doesn't choose the
+                        // period under it as well.
+                        TapHandler { enabled: !view.window.helpVisible; onTapped: view.choose(period.index) }
                     }
-
-                    // A click chooses the period. Off under the shortcuts,
-                    // so the click that closes them doesn't choose the
-                    // period under it as well.
-                    TapHandler { enabled: !view.window.helpVisible; onTapped: view.choose(period.index) }
                 }
             }
         }
