@@ -22,6 +22,10 @@ added to neither.
 Something the user wants to get done: a line in the task list, with a name.
 It is open until the user marks it done.
 
+**Source**:
+Where a task comes from: made in Pomo itself (local), or taken from GitHub
+Issues. Every task has exactly one source.
+
 **Task list**:
 The open tasks the user picks from. It is a standing list: it does not start
 over with a new day.
