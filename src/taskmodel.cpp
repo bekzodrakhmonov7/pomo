@@ -19,6 +19,7 @@ QVariant TaskModel::data(const QModelIndex &index, int role) const {
     const Row &row = m_rows.at(index.row());
     switch (role) {
     case NameRole: return row.name;
+    case MarkRole: return row.mark;
     case CurrentRole: return row.current;
     case SessionsRole: return row.sessions;
     case MinutesRole: return row.minutes;
@@ -27,7 +28,8 @@ QVariant TaskModel::data(const QModelIndex &index, int role) const {
 }
 
 QHash<int, QByteArray> TaskModel::roleNames() const {
-    return {{NameRole, "name"}, {CurrentRole, "current"}, {SessionsRole, "sessions"}, {MinutesRole, "minutes"}};
+    return {{NameRole, "name"}, {MarkRole, "mark"}, {CurrentRole, "current"}, {SessionsRole, "sessions"},
+            {MinutesRole, "minutes"}};
 }
 
 QString TaskModel::idAt(int row) const {
@@ -44,7 +46,7 @@ int TaskModel::rowOf(const QString &id) const {
 void TaskModel::refresh() {
     QVector<Row> rows;
     for (const Backend::TaskRow &row : m_backend->taskRows())
-        rows.append({row.task.id, row.task.name, row.current, row.sessions, row.minutes});
+        rows.append({row.task.id, row.task.name, row.task.mark(), row.current, row.sessions, row.minutes});
 
     // The same tasks in the same rows have at most something new to say,
     // and whoever shows them keeps the rows it has. Anything else is another

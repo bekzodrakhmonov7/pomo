@@ -30,6 +30,7 @@
 #include "alarm.h"
 #include "backend.h"
 #include "control.h"
+#include "github.h"
 #include "hooks.h"
 #include "quiet.h"
 #include "tasklist.h"
@@ -181,12 +182,16 @@ static int task(const QStringList &words) {
     return runCommand("task " + name);
 }
 
-// The open tasks, a name a line, in the order the task list shows them. They
-// are read from what Pomo saved, so no Pomo needs to be open.
+// The open tasks, a name a line, in the order the task list shows them. An
+// issue's line goes on, after a tab, with its repository and number; a name
+// has no tab in it, so a script can tell the two apart. They are read from
+// what Pomo saved, so no Pomo needs to be open.
 static int printTasks() {
     QTextStream out(stdout);
-    for (const Backend::TaskRow &row : Backend::taskRows(stateDirectory()))
-        out << row.task.name << "\n";
+    for (const Backend::TaskRow &row : Backend::taskRows(stateDirectory())) {
+        const QString mark = row.task.mark();
+        out << row.task.name << (mark.isEmpty() ? QString() : "\t" + mark) << "\n";
+    }
     return 0;
 }
 
@@ -356,7 +361,7 @@ int main(int argc, char *argv[]) {
                                "  stats --by-task Count the sessions and the time each task took\n"
                                "  task [<name>]   Print the current task, or pick one by name, adding it when it's new; --clear picks none\n"
                                "  task --done     Mark the current task done; exits 1 when there is none\n"
-                               "  tasks           Print the open tasks, one a line\n"
+                               "  tasks           Print the open tasks, one a line; an issue's ends with its repository and number\n"
                                "  resume          Open Pomo out of sight if a phase was running when it last quit\n"
                                "  quit            Quit Pomo, even while a phase runs\n"
                                "  widget install  Add the Pomo timer to the Omarchy bar\n"
@@ -454,6 +459,9 @@ int main(int argc, char *argv[]) {
         hooks = std::make_unique<Hooks>(&backend);
     // The task list, a row for each task, for the window to show.
     TaskModel tasks(&backend);
+    // A look goes nowhere near GitHub, whatever its pomo.conf says: `true`
+    // stands in for gh as well, and answers nothing.
+    GitHub github(&backend, looking ? "true" : QString());
     quitGracefully(&app);
 
     QQmlApplicationEngine engine;
@@ -470,6 +478,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("alarm", &alarm);
     engine.rootContext()->setContextProperty("quiet", &quiet);
     engine.rootContext()->setContextProperty("control", &control);
+    engine.rootContext()->setContextProperty("github", &github);
     if (hidden)
         engine.setInitialProperties({{"visible", false}});
     engine.load(QUrl("qrc:/Main.qml"));

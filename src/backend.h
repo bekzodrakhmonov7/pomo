@@ -95,6 +95,9 @@ public:
     // partway, stays the current task until that phase is over: it runs out,
     // or is skipped or restarted. A session that finishes is so still added
     // to it. Marked at any other time, it is the current task no longer.
+    //
+    // An issue is not marked done here: it stays as it is, and announced()
+    // says that issues are changed on GitHub.
     Q_INVOKABLE void markDone(const QString &id);
 
     // Adds a local task of that name to the task list, and gives back its
@@ -107,8 +110,9 @@ public:
 
     // The name of the task of an id, for whoever is about to rename it to
     // start from. A task that is not Pomo's own to change has none to give:
-    // nothing is typed over a name that would not be taken.
-    Q_INVOKABLE QString nameToRename(const QString &id) const;
+    // nothing is typed over a name that would not be taken. Asked for an
+    // issue's, announced() says that issues are changed on GitHub.
+    Q_INVOKABLE QString nameToRename(const QString &id);
     // Gives the open task of an id another name. It stays the task it was:
     // its sessions stay with it, and the stats show them under the new
     // name; it stays the current task if it was. A name another open task
@@ -124,9 +128,16 @@ public:
     // in the stats under its name. As the current task it is treated as a
     // done one is: kept until a focus phase under way is over, and the
     // current task no longer at once when there is none. A task that is not
-    // Pomo's own to change stays. What was removed is said with
-    // announced(), and undo() brings it back.
+    // Pomo's own to change stays: of an issue, announced() says that issues
+    // are changed on GitHub. What was removed is said with announced(), and
+    // undo() brings it back.
     Q_INVOKABLE void removeTask(const QString &id);
+
+    // Takes in what GitHub answered when asked for the open issues assigned
+    // to the user: the one way an answer reaches the task list, whoever did
+    // the asking. An issue the list has no task for becomes one. The timer
+    // is not touched by it, and nothing is said.
+    void takeIssues(const QVector<TaskList::Issue> &answer);
 
     // The task list, for whoever shows it. It changes only through the
     // timer, which says so with tasksChanged().
@@ -266,6 +277,10 @@ private:
     // by its rule, the timer saved, and everyone told, the user in the
     // words given.
     void tasksDiffer(const QString &said);
+    // Whether the open task of an id is left to where it comes from, and is
+    // not Pomo's own to change: an issue. One that is has that said in the
+    // bottom line, to whoever just asked for the change.
+    bool leftToGitHub(const QString &id);
     qint64 idle() const;
     void noteIdle();
     void advance(bool notifyUser = true);

@@ -1,0 +1,115 @@
+#include "github.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTimer>
+#include <memory>
+
+namespace {
+
+// Every open issue assigned to whoever is signed in to gh, in any
+// repository, the oldest first, so that issues join the task list in the
+// order they were opened. Left to itself gh stops at thirty; a thousand is
+// as many as GitHub's search gives.
+const QStringList Search{"search", "issues", "--assignee", "@me", "--state", "open", "--sort", "created",
+                         "--order", "asc", "--limit", "1000", "--json", "number,title,url,repository"};
+
+// The issues in what gh printed for that search: a list, with an entry for
+// each. Anything else is no answer at all, which is not the same as an answer
+// of no issues. What an entry may hold is the task list's to say.
+bool issuesIn(const QByteArray &printed, QVector<TaskList::Issue> *issues) {
+    const QJsonDocument answer = QJsonDocument::fromJson(printed);
+    if (!answer.isArray())
+        return false;
+    for (const QJsonValue &value : answer.array()) {
+        const QJsonObject entry = value.toObject();
+        issues->append({entry.value("repository").toObject().value("nameWithOwner").toString(),
+                        entry.value("number").toInt(), entry.value("title").toString(),
+                        entry.value("url").toString()});
+    }
+    return true;
+}
+
+}  // namespace
+
+GitHub::GitHub(Backend *backend, const QString &gh, QObject *parent)
+    : QObject(parent), m_backend(backend), m_gh(gh) {
+    // Left out, the source is off. Pomo never writes this key itself.
+    m_enabled = QSettings(backend->settingsFile(), QSettings::IniFormat).value("github/enabled", false).toBool();
+}
+
+GitHub::~GitHub() {
+    // Nothing gh says from here on has anyone left to hear it, and a gh
+    // still at work is not left behind.
+    for (QProcess *process : findChildren<QProcess *>()) {
+        process->disconnect(this);
+        if (process->state() != QProcess::NotRunning) {
+            process->kill();
+            process->waitForFinished(1000);
+        }
+    }
+}
+
+void GitHub::refresh() {
+    if (!m_enabled || m_refreshing)
+        return;
+    m_refreshing = true;
+    run(Search, [this](const Answer &answer) { refreshed(answer); });
+}
+
+void GitHub::refreshed(Answer answer) {
+    m_refreshing = false;
+    QVector<TaskList::Issue> issues;
+    // A gh that says it is fine and prints something else has not answered.
+    if (answer.kind == Answer::Fine && !issuesIn(answer.printed, &issues))
+        answer.kind = Answer::Failed;
+    // Whatever went wrong, the task list stays as the last answer left it.
+    if (answer.kind == Answer::Fine && m_backend)
+        m_backend->takeIssues(issues);
+}
+
+void GitHub::run(const QStringList &arguments, std::function<void(const Answer &)> then) {
+    const QString gh = m_gh.isEmpty() ? QStandardPaths::findExecutable("gh") : m_gh;
+    if (gh.isEmpty()) {
+        then({Answer::NoGh, {}});
+        return;
+    }
+    auto *process = new QProcess(this);
+    // gh has nobody to ask anything of, and what it complains of is in
+    // English and not for showing: its exit code says what went wrong.
+    process->setStandardInputFile(QProcess::nullDevice());
+    process->setStandardErrorFile(QProcess::nullDevice());
+
+    // A process that never started says so once, and one that ran says how
+    // it ended once; whichever comes is the answer.
+    auto answered = std::make_shared<bool>(false);
+    const auto answer = [process, answered, then = std::move(then)](Answer::Kind kind) {
+        if (*answered)
+            return;
+        *answered = true;
+        const QByteArray printed = process->readAllStandardOutput();
+        process->deleteLater();
+        then({kind, printed});
+    };
+    connect(process, &QProcess::errorOccurred, this, [answer](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            answer(Answer::NoGh);
+    });
+    connect(process, &QProcess::finished, this, [answer](int code, QProcess::ExitStatus status) {
+        // gh exits with 4 when nobody is signed in to it, before it goes on
+        // the network at all.
+        answer(status != QProcess::NormalExit ? Answer::Failed
+               : code == 0 ? Answer::Fine : code == 4 ? Answer::NotSignedIn : Answer::Failed);
+    });
+
+    // A gh that hangs is given up on rather than waited for.
+    auto *patience = new QTimer(process);
+    patience->setSingleShot(true);
+    connect(patience, &QTimer::timeout, process, &QProcess::kill);
+    patience->start(m_patience);
+    process->start(gh, arguments);
+}

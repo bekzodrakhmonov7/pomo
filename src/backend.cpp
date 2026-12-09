@@ -177,6 +177,10 @@ void Backend::makeCurrent(const QString &id) {
 }
 
 void Backend::markDone(const QString &id) {
+    // An issue marked done is an issue closed on GitHub, and Pomo closes
+    // none.
+    if (leftToGitHub(id))
+        return;
     const TaskList::Change change = m_tasks.markDone(id);
     if (change.kind == TaskList::Change::Nothing)
         return;
@@ -196,8 +200,8 @@ QString Backend::addTask(const QString &name) {
     return task.id;
 }
 
-QString Backend::nameToRename(const QString &id) const {
-    return m_tasks.changeable(id) ? m_tasks.task(id).name : QString();
+QString Backend::nameToRename(const QString &id) {
+    return !leftToGitHub(id) && m_tasks.changeable(id) ? m_tasks.task(id).name : QString();
 }
 
 QString Backend::renameTask(const QString &id, const QString &name) {
@@ -217,11 +221,28 @@ QString Backend::renameTask(const QString &id, const QString &name) {
 }
 
 void Backend::removeTask(const QString &id) {
+    if (leftToGitHub(id))
+        return;
     const TaskList::Change change = m_tasks.remove(id);
     if (change.kind == TaskList::Change::Nothing)
         return;
     remember(stepOf(change));
     tasksDiffer(words(change, false));
+}
+
+bool Backend::leftToGitHub(const QString &id) {
+    const TaskList::Task task = m_tasks.task(id);
+    if (task.id.isEmpty() || task.state != TaskList::Open || task.source != TaskList::GitHub)
+        return false;
+    emit announced(tr("Issues are changed on GitHub"));
+    return true;
+}
+
+void Backend::takeIssues(const QVector<TaskList::Issue> &answer) {
+    // New rows are all there is to tell of: the timer and the current task
+    // are as they were, so nobody is told the timer was touched.
+    if (m_tasks.takeIssues(answer))
+        emit tasksChanged();
 }
 
 Backend::Step Backend::stepOf(const TaskList::Change &change) const {

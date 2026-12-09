@@ -7,8 +7,9 @@ class Backend;
 
 // The task list as the window shows it: a row for each open task, in the
 // order the timer works out, with the current task first. A row says the
-// task's name, whether it is the current task, and what it has taken: its
-// finished focus sessions and the minutes they add up to.
+// task's name, what marks it as one from elsewhere (an issue's repository and
+// number; a local task has no mark), whether it is the current task, and what
+// it has taken: its finished focus sessions and the minutes they add up to.
 //
 // It follows the timer, which owns the task list: a task that was just
 // named, one that just became the current task, and a focus session that
@@ -18,7 +19,7 @@ class TaskModel : public QAbstractListModel {
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
-    enum Role { NameRole = Qt::UserRole + 1, CurrentRole, SessionsRole, MinutesRole };
+    enum Role { NameRole = Qt::UserRole + 1, MarkRole, CurrentRole, SessionsRole, MinutesRole };
 
     explicit TaskModel(Backend *backend, QObject *parent = nullptr);
 
@@ -37,7 +38,7 @@ signals:
 
 private:
     struct Row {
-        QString id, name;
+        QString id, name, mark;
         bool current;
         int sessions, minutes;
     };
