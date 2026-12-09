@@ -70,15 +70,43 @@ QVector<TaskList::Task> TaskList::open() const {
     return open;
 }
 
-bool TaskList::markDone(const QString &id) {
+TaskList::Change TaskList::markDone(const QString &id) {
     const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
                                  [&](const Task &known) { return known.state == Open && known.id == id; });
     if (it == m_tasks.end())
-        return false;
+        return {};
     it->state = Done;
     it->doneAt = m_clock();
     save();
-    return true;
+    return {Change::MarkedDone, id};
+}
+
+void TaskList::takeBack(const Change &change) {
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
+                                 [&](const Task &known) { return known.id == change.id; });
+    if (it == m_tasks.end())
+        return;
+    switch (change.kind) {
+    case Change::MarkedDone:
+        if (it->state != Done)
+            return;
+        it->state = Open;
+        it->doneAt = 0;
+        break;
+    case Change::Nothing:
+        return;
+    }
+    save();
+}
+
+void TaskList::makeAgain(const Change &change) {
+    switch (change.kind) {
+    case Change::MarkedDone:
+        markDone(change.id);
+        break;
+    case Change::Nothing:
+        break;
+    }
 }
 
 // The whole list, done tasks too, written in one piece.

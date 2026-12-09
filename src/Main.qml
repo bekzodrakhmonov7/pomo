@@ -53,7 +53,7 @@ ApplicationWindow {
     // whichever key or command asked for it.
     Connections {
         target: backend
-        function onTaskMarkedDone(name) { win.announce(qsTr("Done: %1").arg(name)) }
+        function onAnnounced(what) { win.announce(what) }
     }
     // A task that becomes the current task ends the moment early, or the
     // line would go on saying "No task" under it.
@@ -113,6 +113,12 @@ ApplicationWindow {
         sequence: "N"; context: Qt.ApplicationShortcut; autoRepeat: false
         onActivated: { backend.task = ""; win.announce(qsTr("No task")) }
     }
+    // Undo and redo are the window's, since what they take back and put
+    // back is the timer's and the task list's alike, in one order.
+    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; onActivated: backend.undo() }
+    // StandardKey.Redo is Ctrl+Shift+Z here already; naming it twice made
+    // the two tie, and a tie never fires.
+    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; onActivated: backend.redo() }
     Shortcut {
         sequence: "M"; context: Qt.ApplicationShortcut; autoRepeat: false
         onActivated: { alarm.toggle(); win.announce(alarm.enabled ? qsTr("Alarm on") : qsTr("Alarm off")) }
@@ -129,6 +135,8 @@ ApplicationWindow {
     readonly property var keys: [
         ["T", qsTr("Show the tasks or the timer")],
         ["N", qsTr("Clear the current task")],
+        ["Ctrl+Z", qsTr("Undo")],
+        ["Ctrl+Shift+Z", qsTr("Redo")],
         ["M", qsTr("Mute or unmute the alarm")],
         ["D", qsTr("Silence or allow notifications in focus")],
         ["?", qsTr("Show or hide shortcuts")],

@@ -52,10 +52,6 @@ ColumnLayout {
     Shortcut { sequence: "Down"; context: Qt.ApplicationShortcut; enabled: view.up && !view.window.helpVisible; onActivated: backend.adjust(-1) }
     // Marks the current task done; with none there is nothing to mark.
     Shortcut { sequence: "X"; context: Qt.ApplicationShortcut; enabled: view.up; autoRepeat: false; onActivated: backend.markDone(backend.taskId) }
-    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: view.up; onActivated: backend.undo() }
-    // StandardKey.Redo is Ctrl+Shift+Z here already; naming it twice made
-    // the two tie, and a tie never fires.
-    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: view.up; onActivated: backend.redo() }
 
     // The same keys with what each does, as the shortcuts list them.
     readonly property var keys: [
@@ -66,8 +62,6 @@ ColumnLayout {
         ["+ / ↑", qsTr("One minute longer")],
         ["- / ↓", qsTr("One minute shorter")],
         ["X", qsTr("Mark the current task done")],
-        ["Ctrl+Z", qsTr("Undo")],
-        ["Ctrl+Shift+Z", qsTr("Redo")],
     ]
 
     Label {

@@ -150,7 +150,7 @@ For scripts and keybindings:
 | `pomo skip`, `pomo reset` | Skip to the next phase, restart this one |
 | `pomo new` | Start the session count over |
 | `pomo longer`, `pomo shorter` | A minute more or less |
-| `pomo undo`, `pomo redo` | Take back a skip, a restart or a new length |
+| `pomo undo`, `pomo redo` | Take back a skip, a restart, a new length or a done mark, or put it back |
 | `pomo alarm on\|off`, `pomo quiet on\|off` | The alarm and quiet focus |
 | `pomo status [--json]` | What the timer is doing |
 | `pomo stats` | Focus sessions finished today, this week, and ever |
@@ -265,6 +265,13 @@ over, whether it runs out or is skipped or restarted, so a session that
 finishes is still added to it; after that there is no current task. Marked
 done at any other time, it stops being the current task at once.
 
+`Ctrl+Z`, in either view, takes the mark back: the task is open again, back
+in the task list, and the current task again if it was and no other has been
+picked since. It takes back one thing at a time, the most recent first,
+whether that was the timer's, a skip, a restart or a new length, or a done
+mark; `Ctrl+Shift+Z` puts it back. A phase that ends by itself settles what
+was done to the timer before it, and leaves a done mark to be taken back.
+
 `pomo tasks` prints the open tasks, one a line, in the order they were
 added. It reads the task list as it was saved, so it works with Pomo closed.
 The list is kept in `~/.local/state/pomo/tasks.json`, beside the history; it
@@ -307,8 +314,6 @@ In the timer's view:
 | + / ↑ | One minute longer |
 | - / ↓ | One minute shorter |
 | X | Mark the current task done |
-| Ctrl+Z | Undo a skip, restart, or length change |
-| Ctrl+Shift+Z | Redo |
 
 In either:
 
@@ -316,6 +321,8 @@ In either:
 | --- | --- |
 | T | Show the tasks or the timer |
 | N | Clear the current task |
+| Ctrl+Z | Undo a skip, restart, length change, or done mark |
+| Ctrl+Shift+Z | Redo |
 | M | Mute or unmute the alarm |
 | D | Silence or allow notifications in focus |
 | ? / F1 | Show or hide shortcuts |

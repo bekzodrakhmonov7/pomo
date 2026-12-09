@@ -88,7 +88,8 @@ public:
     // Marks the open task of an id done: it leaves the task list and keeps
     // what it took in the stats. Nothing else marks a task done, least of
     // all the end of a focus session. An id that no open task has marks
-    // nothing. What was marked is said with taskMarkedDone().
+    // nothing. What was marked is said with announced(), and undo() takes
+    // the mark back.
     //
     // The current task, marked done while a focus phase is running or paused
     // partway, stays the current task until that phase is over: it runs out,
@@ -133,6 +134,15 @@ public:
     Q_INVOKABLE void skip();
     Q_INVOKABLE void reset();
     Q_INVOKABLE void adjust(int minutes);
+    // Takes back the most recent thing that can still be taken back, and
+    // puts back what was taken back last. The timer's skips, restarts and
+    // changes of length and the task list's done marks are in one order,
+    // the order they happened in. A phase that ends by itself, and a new
+    // day, make the timer's forgotten and leave the task list's.
+    //
+    // A task whose mark is taken back is open again, and the current task
+    // again if marking it cost it that place and no other has been picked
+    // since.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     // Starts the count of sessions over, with a fresh focus phase.
@@ -148,8 +158,9 @@ signals:
     // The task list is no longer what it was, or another of its tasks is the
     // current one, or none is.
     void tasksChanged();
-    // A task was just marked done, for whoever says so to the user.
-    void taskMarkedDone(const QString &name);
+    // What was just done to a task, in words for the user: marked done, or
+    // the mark taken back. The window says it in its bottom line.
+    void announced(const QString &what);
     // A phase just ran out: the moment to ring. Not sent for one that ended
     // while Pomo was closed or the computer was asleep.
     void timeUp(int phase);
@@ -168,11 +179,42 @@ private:
         // that followed stopped it (a reset or a skip, not a new length).
         qint64 idleMs;
         bool stops;
+        // The current task then, when it was one no longer open that the
+        // focus phase under way had kept. A phase that is brought back is
+        // for that task again, unless another has been picked since.
+        QString keptTask;
+    };
+
+    // One thing undo() takes back: the timer as it was before a skip, a
+    // restart or a change of length, or a change to the task list. Both are
+    // kept together, in the order they happened in.
+    struct Step {
+        bool ofTheTimer = true;
+        Snapshot timer{};
+        TaskList::Change change;
+        // Whether the change took the current task off the task list. Taken
+        // back, the task is then the current one again.
+        bool wasCurrent = false;
     };
 
     Snapshot snapshot() const;
     void restore(const Snapshot &s);
     void remember(bool stops = true);
+    void remember(const Step &step);
+    // The timer's steps are forgotten and the task list's stay.
+    static void forgetTheTimers(QVector<Step> &steps);
+    // The step that takes back a change the task list has just made.
+    Step stepOf(const TaskList::Change &change) const;
+    // Takes a step of the task list back, and makes one again.
+    void takeBack(const Step &step);
+    void makeAgain(const Step &step);
+    // What a change to the task list is called in the bottom line, made or
+    // taken back.
+    QString words(const TaskList::Change &change, bool takenBack) const;
+    // The task list is no longer what it was: the current task is settled
+    // by its rule, the timer saved, and everyone told, the user in the
+    // words given.
+    void tasksDiffer(const QString &said);
     qint64 idle() const;
     void noteIdle();
     void advance(bool notifyUser = true);
@@ -231,6 +273,6 @@ private:
     // Kept as what went wrong rather than as sentences, so the sentences
     // follow a language switch.
     bool m_notifyFailed = false, m_stateUnsaved = false, m_lengthsUnsaved = false;
-    QVector<Snapshot> m_undo, m_redo;
+    QVector<Step> m_undo, m_redo;
     qint64 m_idleMs = 0, m_idleSince = -1;
 };

@@ -11,7 +11,7 @@
 // `pomo tasks` for what to print.
 //
 // A task that is no longer open stays in the file, so the stats can still
-// name it.
+// name it and the change that took it off the list can be taken back.
 class TaskList {
 public:
     // Where a task comes from. A local task is one made in Pomo itself.
@@ -49,10 +49,24 @@ public:
     // The open tasks, in the order they were added.
     QVector<Task> open() const;
 
+    // Something done to a task that can be taken back, and made again after
+    // that: what was done, and to which task. One that says Nothing came of
+    // asking for what could not be done.
+    struct Change {
+        enum Kind { Nothing, MarkedDone };
+        Kind kind = Nothing;
+        QString id;
+    };
+
     // Marks the open task of that id done, and notes when. It leaves the
-    // open tasks and stays in the file. False, and nothing changes, when no
-    // open task has the id.
-    bool markDone(const QString &id);
+    // open tasks and stays in the file. Nothing changes when no open task
+    // has the id.
+    Change markDone(const QString &id);
+
+    // Takes a change back: a task marked done is open again, as if it had
+    // never been marked. And makes a change again that was taken back.
+    void takeBack(const Change &change);
+    void makeAgain(const Change &change);
 
 private:
     void save() const;

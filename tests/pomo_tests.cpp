@@ -1031,6 +1031,34 @@ private slots:
         QVERIFY(!rig.backend->canRedo());
     }
 
+    void aNewDayForgetsTheTimersActionsAndKeepsTheTaskLists()
+    {
+        Rig rig;
+        rig.backend->setTask("Lecture 3");
+        const QString id = rig.backend->taskId();
+        rig.backend->adjust(1);
+        rig.backend->markDone(id);
+        rig.backend->skip();
+        QCOMPARE(openTasks(rig.dir), QStringList());
+
+        // Pomo is left open overnight, and the first press brings up the
+        // new day's timer.
+        rig.now += 24 * 3600000;
+        rig.awake += 24 * 3600000;
+        rig.backend->toggle();
+        QCOMPARE(rig.backend->phase(), int(Backend::Focus));
+
+        // The skip and the minute more went with yesterday's timer. The task
+        // list is the same list as yesterday, and the mark is still the last
+        // thing done to it.
+        QVERIFY(rig.backend->canUndo());
+        rig.backend->undo();
+        QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
+        QCOMPARE(rig.backend->task(), QString("Lecture 3"));
+        QVERIFY(!rig.backend->canUndo());
+        QCOMPARE(rig.backend->total(), 26 * 60);
+    }
+
     void aPressRightAfterThePhaseEndsStillCountsIt()
     {
         // The phase is over but the next tick hasn't noticed yet.
@@ -2631,12 +2659,13 @@ private slots:
             QTest::keyClick(w.window, key);
             QCOMPARE(w.rig.backend->total(), 26 * 60);
         }
+
+        // The window's own keys act whichever view is up, and undo and redo
+        // are among them: what they take back is not only the timer's.
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
-        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
         QCOMPARE(w.rig.backend->total(), 26 * 60);
-
-        // The window's own keys act whichever view is up.
         QTest::keyClick(w.window, Qt::Key_Question);
         QVERIFY(w.window->property("helpVisible").toBool());
         QTest::keyClick(w.window, Qt::Key_Escape);
@@ -3293,6 +3322,265 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void ctrlZTakesADoneMarkBack()
+    {
+        // Three tasks, the second the current one, and nothing under way.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", "Problem set 2"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList all{"Lecture 3", "Problem set 2", "Read chapter 4"};
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.rig.backend->task(), QString());
+
+        // Ctrl+Z in the task list: the task is open again, back in the row
+        // it had, and the current task again, and the bottom line says so.
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(w.names(), all);
+        QCOMPARE(w.names("current"), QStringList{"Problem set 2"});
+        QCOMPARE(w.status(), QString("Open again: Problem set 2"));
+        QCOMPARE(openTasks(w.rig.dir), all);
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+
+        // Ctrl+Shift+Z marks it done once more, and Ctrl+Z takes that back.
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.status(), QString("Done: Problem set 2"));
+        QCOMPARE(w.rig.backend->task(), QString());
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(w.names(), all);
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+
+        // A task that was not the current one comes back as that.
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Read chapter 4"}));
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(w.names(), all);
+        QCOMPARE(w.status(), QString("Open again: Lecture 3"));
+        QCOMPARE(w.names("current"), QStringList{"Problem set 2"});
+
+        // In the timer's view, five minutes into focus: the mark is taken
+        // back from a task that the phase had kept as its own, so nothing
+        // changes above the bottom line, which is where it is said.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(5 * 60000);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.status(), QString("Open again: Problem set 2"));
+        QCOMPARE(openTasks(w.rig.dir), all);
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+        QCOMPARE(w.view(), QString("timer"));
+        // It is open, so the session is its own and it stays the current
+        // task when the phase is over.
+        w.rig.pass(20 * 60000);
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Problem set 2: 1"});
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void ctrlZTakesBackTheTimersAndTheTaskListsActionsInTheirOrder()
+    {
+        // Two tasks, the first the current one.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Lecture 3"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const auto undo = [&] { QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier); };
+        const auto redo = [&] { QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier); };
+
+        // Four actions, the timer's and the task list's in turn: a minute
+        // more, the second task done, the focus phase skipped, the current
+        // task done.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QCOMPARE(w.rig.backend->total(), 5 * 60);
+        QCOMPARE(openTasks(w.rig.dir), QStringList());
+        QCOMPARE(w.rig.backend->task(), QString());
+
+        // Ctrl+Z takes them back one at a time, the last one first,
+        // whichever view is up.
+        undo();
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        undo();
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("tasks"));
+        undo();
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2"}));
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        undo();
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+        // There is nothing before the first.
+        undo();
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2"}));
+        QTRY_COMPARE(w.names("current"), QStringList{"Lecture 3"});
+
+        // Ctrl+Shift+Z puts them back in the order they happened.
+        redo();
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2"}));
+        redo();
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        redo();
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+        redo();
+        QCOMPARE(openTasks(w.rig.dir), QStringList());
+        QCOMPARE(w.rig.backend->task(), QString());
+        redo();
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+
+        // `pomo undo` and the card in the bar take back the same things.
+        QVERIFY(w.control.handle("undo"));
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+        QVERIFY(w.control.handle("undo"));
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QVERIFY(w.control.handle("redo"));
+        QVERIFY(w.control.handle("redo"));
+        QCOMPARE(openTasks(w.rig.dir), QStringList());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aPhaseThatEndsForgetsTheTimersActionsAndKeepsTheTaskLists()
+    {
+        // Two tasks, the first the current one.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Lecture 3"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+        // A minute more, and ten minutes into the phase the current task is
+        // marked done. The phase keeps it, and runs out.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(10 * 60000);
+        QTest::keyClick(w.window, Qt::Key_X);
+        w.rig.pass(16 * 60000);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(w.rig.backend->completed(), 1);
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Problem set 2"});
+
+        // The mark can still be taken back: the task is open again, and the
+        // current task as it was. The session it got stays its own.
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.status(), QString("Open again: Lecture 3"));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2"}));
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Lecture 3: 1"});
+
+        // The minute from before the phase ended is settled with it, and so
+        // is the session: there is nothing more to take back.
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(w.rig.backend->completed(), 1);
+        QCOMPARE(w.rig.backend->lengthMinutes(Backend::Focus), 26);
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2"}));
+
+        // What was taken back before a phase ended is kept the same way:
+        // the mark can be put back after it, the skip of the break cannot.
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2"}));
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(5 * 60000);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aFocusPhaseThatIsBroughtBackIsForItsDoneTaskAgain()
+    {
+        // Three tasks, the first the current one, ten minutes into focus.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", "Lecture 3"})
+                rig.backend->setTask(name);
+            rig.backend->toggle();
+            rig.pass(10 * 60000);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+        // The task is marked done and kept by the phase, and then a slip of
+        // the finger skips the phase, which lets the task go.
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(w.rig.backend->task(), QString());
+
+        // Ctrl+Z brings the phase back, and with it what it was for: the
+        // task is as done as it was, and the session is added to it.
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QCOMPARE(w.rig.backend->remaining(), 15 * 60);
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Problem set 2", "Read chapter 4"}));
+        w.rig.pass(15 * 60000);
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Lecture 3: 1"});
+        QCOMPARE(w.rig.backend->task(), QString());
+
+        // A restart taken back does the same.
+        QTest::keyClick(w.window, Qt::Key_S);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(5 * 60000);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTest::keyClick(w.window, Qt::Key_R);
+        QCOMPARE(w.rig.backend->task(), QString());
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->remaining(), 20 * 60);
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+
+        // Put back, the restart lets the task go again. A task picked after
+        // that is the current one, and stays it when the phase comes back.
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.rig.backend->remaining(), 25 * 60);
+        QCOMPARE(w.rig.backend->task(), QString());
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->remaining(), 20 * 60);
+        QCOMPARE(w.rig.backend->task(), QString("Read chapter 4"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theTaskListFollowsTheThemeTheLayoutAndTheLanguage()
     {
         Window w([](Rig &rig) { rig.backend->setTask("Lecture 3"); });
@@ -3356,6 +3644,8 @@ private slots:
         // X is a key of each view: of the task under the cursor in the one,
         // of the current task in the other.
         QCOMPARE(keys().count("X"), 2);
+        // Undo and redo are keys of neither: they come with the window's.
+        QCOMPARE(keys().mid(keys().indexOf("T"), 4), (QStringList{"T", "N", "Ctrl+Z", "Ctrl+Shift+Z"}));
 
         // Over the timer, the timer's do.
         QTest::keyClick(w.window, Qt::Key_Question);
