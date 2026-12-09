@@ -37,6 +37,7 @@
   "Local tasks": "Tâches locales",
   "%1%": "%1\u00a0%",
   "No focus sessions finished in the last %1 days.": "Aucune session terminée ces %1 derniers jours.",
+  "No focus sessions finished yet.": "Aucune session terminée pour l’instant.",
   "Everywhere": "Partout",
   "No tasks yet. Press A to add one.": "Aucune tâche pour l’instant. Appuyez sur A pour en ajouter une.",
   "%Ln sessions": { "one": "%Ln session", "many": "%Ln sessions", "other": "%Ln sessions" },

@@ -298,17 +298,20 @@ ColumnLayout {
             }
         }
 
-        // With no finished focus session in those days there are no rows,
-        // and this line is in their place: the first thing a new Pomo says
-        // of its stats.
+        // With no finished focus session in the chosen period there are no
+        // rows, and this line is in their place, naming the period: the
+        // first thing a new Pomo says of its stats.
         Label {
             objectName: "empty"
+            // The days of the chosen period; all time has none.
+            readonly property int days: stats.periods[stats.period]
             visible: stats.sessions === 0
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: qsTr("No focus sessions finished in the last %1 days.").arg(view.window.digits(7))
+            text: days > 0 ? qsTr("No focus sessions finished in the last %1 days.").arg(view.window.digits(days))
+                : qsTr("No focus sessions finished yet.")
             color: view.window.soft(0.65)
             font.pixelSize: 14
         }

@@ -37,6 +37,7 @@
   "Local tasks": "Lokale opgaver",
   "%1%": "%1\u00a0%",
   "No focus sessions finished in the last %1 days.": "Ingen fokusperioder afsluttet de seneste %1 dage.",
+  "No focus sessions finished yet.": "Ingen fokusperioder afsluttet endnu.",
   "Everywhere": "Overalt",
   "No tasks yet. Press A to add one.": "Ingen opgaver endnu. Tryk A for at tilføje en.",
   "%Ln sessions": { "one": "%Ln periode", "other": "%Ln perioder" },

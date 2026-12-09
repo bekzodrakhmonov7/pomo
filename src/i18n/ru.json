@@ -37,6 +37,7 @@
   "Local tasks": "Локальные задачи",
   "%1%": "%1\u00a0%",
   "No focus sessions finished in the last %1 days.": "За последние %1 дней не завершено ни одной сессии.",
+  "No focus sessions finished yet.": "Пока не завершено ни одной сессии.",
   "Everywhere": "Везде",
   "No tasks yet. Press A to add one.": "Задач пока нет. Нажмите A, чтобы добавить.",
   "%Ln sessions": { "one": "%Ln сессия", "few": "%Ln сессии", "many": "%Ln сессий", "other": "%Ln сессии" },

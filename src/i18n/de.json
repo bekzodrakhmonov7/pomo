@@ -37,6 +37,7 @@
   "Local tasks": "Lokale Aufgaben",
   "%1%": "%1\u00a0%",
   "No focus sessions finished in the last %1 days.": "In den letzten %1 Tagen wurde keine Fokusphase abgeschlossen.",
+  "No focus sessions finished yet.": "Es wurde noch keine Fokusphase abgeschlossen.",
   "Everywhere": "Überall",
   "No tasks yet. Press A to add one.": "Noch keine Aufgaben. Drück A, um eine hinzuzufügen.",
   "%Ln sessions": { "one": "%Ln Einheit", "other": "%Ln Einheiten" },

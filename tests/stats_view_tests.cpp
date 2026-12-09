@@ -754,6 +754,13 @@ private slots:
             QCOMPARE(says(w, "count"), QString("0 Einheiten"));
             write(w.rig.dir.filePath("language"), "fa\n");
             QTRY_COMPARE(says(w, "empty"), QString("No focus sessions finished in the last ۷ days."));
+            // And so is the line of each other period.
+            write(w.rig.dir.filePath("language"), "de\n");
+            QTRY_COMPARE(says(w, "count"), QString("0 Einheiten"));
+            QTest::keyClick(w.window, Qt::Key_L);
+            QCOMPARE(says(w, "empty"), QString("In den letzten 30 Tagen wurde keine Fokusphase abgeschlossen."));
+            QTest::keyClick(w.window, Qt::Key_L);
+            QCOMPARE(says(w, "empty"), QString("Es wurde noch keine Fokusphase abgeschlossen."));
             QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
         }
 
@@ -1249,6 +1256,72 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_H);
         QCOMPARE(says(w, "total"), QString("25 min"));
         QTRY_COMPARE(rows(w), QStringList{"Local tasks · 25 min · 100%"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aPeriodWithNoSessionSaysSoOfItself()
+    {
+        const QString seven = "No focus sessions finished in the last 7 days.",
+                      thirty = "No focus sessions finished in the last 30 days.", ever = "No focus sessions finished yet.";
+        // A new Pomo has no history at all: whichever period is chosen, the
+        // line in place of the rows names that one.
+        {
+            Window w;
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            QTest::keyClick(w.window, Qt::Key_G);
+            QCOMPARE(says(w, "empty"), seven);
+            QTest::keyClick(w.window, Qt::Key_L);
+            QCOMPARE(periods(w, "chosen"), QStringList{"30 days"});
+            QCOMPARE(says(w, "empty"), thirty);
+            QCOMPARE(says(w, "total"), QString("0 min"));
+            QCOMPARE(says(w, "count"), QString("0 sessions"));
+            QTest::keyClick(w.window, Qt::Key_L);
+            QCOMPARE(periods(w, "chosen"), QStringList{"All time"});
+            QCOMPARE(says(w, "empty"), ever);
+            QCOMPARE(says(w, "total"), QString("0 min"));
+            QCOMPARE(says(w, "count"), QString("0 sessions"));
+            QCOMPARE(rows(w), QStringList());
+            QTest::keyClick(w.window, Qt::Key_H);
+            QCOMPARE(says(w, "empty"), thirty);
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+
+        // Two focus sessions thirty days ago and one of no task ten days
+        // ago: the last seven days have none, and say so; the last thirty
+        // have the one, and all time the three.
+        Window w([](Rig &rig) {
+            finish(rig, "Lecture 3", 2);
+            daysLater(rig, 20);
+            finish(rig, "");
+            daysLater(rig, 10);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(says(w, "empty"), seven);
+        QCOMPARE(rows(w), QStringList());
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(rows(w), QStringList{"No task · 25 min · 100%"});
+        QCOMPARE(says(w, "empty"), QString());
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(rows(w), (QStringList{"Local tasks · 50 min · 67%", "No task · 25 min · 33%"}));
+        QCOMPARE(says(w, "empty"), QString());
+        QTest::keyClick(w.window, Qt::Key_Left);
+        QTRY_COMPARE(rows(w), QStringList{"No task · 25 min · 100%"});
+
+        // Nothing is pressed from here on. Twenty days go by with the last
+        // thirty days up, and their one session is too old for them: the
+        // line is there, and names them.
+        w.rig.sleep(20 * 24 * 3600000LL);
+        QTRY_COMPARE(rows(w), QStringList());
+        QCOMPARE(periods(w, "chosen"), QStringList{"30 days"});
+        QCOMPARE(says(w, "empty"), thirty);
+        // All time has all three still, and no such line.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(rows(w).size(), 2);
+        QCOMPARE(says(w, "empty"), QString());
+        QCOMPARE(says(w, "count"), QString("3 sessions"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

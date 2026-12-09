@@ -27,6 +27,7 @@
   "Local tasks": "Local tasks",
   "%1%": "%1%",
   "No focus sessions finished in the last %1 days.": "No focus sessions finished in the last %1 days.",
+  "No focus sessions finished yet.": "No focus sessions finished yet.",
   "Everywhere": "Everywhere",
   "No tasks yet. Press A to add one.": "No tasks yet. Press A to add one.",
   "%Ln sessions": { "one": "%Ln session", "other": "%Ln sessions" },
