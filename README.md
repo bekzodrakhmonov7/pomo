@@ -388,7 +388,10 @@ there for `Ctrl+Z` to take back. While GitHub is being told, `Ctrl+Z` and
 says what is under way; pressed again once GitHub has answered, `Ctrl+Z`
 is for the issue. An issue marked done in Pomo stays done there whatever
 GitHub answers afterwards, since its search can go on naming an issue for
-a while after it was closed.
+a while after it was closed: only `Ctrl+Z` brings it back. And an answer
+that was on its way while GitHub was being told to close an issue or to open
+it again says nothing of that issue, which it may have seen as it was
+before.
 
 `pomo task --done` closes an issue that is the current task the same way.
 It waits for GitHub's answer, and exits 4 when the issue couldn't be

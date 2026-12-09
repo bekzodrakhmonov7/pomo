@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <functional>
@@ -46,6 +47,10 @@ public:
     // issues assigned to whoever is signed in to gh, whose answer goes to
     // the task list when it comes. One that is under way is not started a
     // second time. With the source off, nothing is run.
+    //
+    // An answer says nothing of an issue that GitHub was told to close or
+    // to open again while the answer was on its way: it may be from before
+    // the change, and the task is left to the one who made it.
     Q_INVOKABLE void refresh();
     // Whether a refresh is under way: GitHub was asked, and has not answered
     // yet.
@@ -99,6 +104,11 @@ private:
     bool m_enabled = false;
     bool m_offline = false;
     bool m_refreshing = false;
+    // The issues, by id, that GitHub is being told to close or to open
+    // again at this moment, and those it was told of since the search under
+    // way was started. That search may answer as things were before or
+    // after, so of these issues its answer is taken to say nothing.
+    QSet<QString> m_telling, m_toldMeanwhile;
     // How the last refresh ended.
     Answer::Kind m_ended = Answer::Fine;
     // A search took a second or so over a good network when this was written.

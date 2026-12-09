@@ -75,6 +75,9 @@ void GitHub::refresh() {
     if (!m_enabled || m_offline || m_refreshing)
         return;
     m_refreshing = true;
+    // An issue GitHub is being told of at this moment may be in the answer
+    // as it was or as it will be.
+    m_toldMeanwhile = m_telling;
     run(Search, [this](const Answer &answer) { refreshed(answer); });
 }
 
@@ -85,9 +88,12 @@ void GitHub::refreshed(Answer answer) {
     if (answer.kind == Answer::Fine && !issuesIn(answer.printed, &issues))
         answer.kind = Answer::Failed;
     // Whatever went wrong, the task list stays as the last answer left it,
-    // and what went wrong is there to be said until a refresh works.
+    // and what went wrong is there to be said until a refresh works. An
+    // answer that came says nothing of the issues GitHub was told to close
+    // or to open again while it was on its way: it may be from before.
     if (answer.kind == Answer::Fine && m_backend)
-        m_backend->takeIssues(issues);
+        m_backend->takeIssues(issues, m_toldMeanwhile);
+    m_toldMeanwhile.clear();
     if (answer.kind != m_ended) {
         m_ended = answer.kind;
         emit failureChanged();
@@ -114,12 +120,19 @@ void GitHub::tell(const TaskList::Task &issue, bool close, std::function<void(bo
         then(false);
         return;
     }
+    // A search that is under way, or is started before gh has answered,
+    // may see the issue as it was or as it will be.
+    m_telling.insert(issue.id);
+    if (m_refreshing)
+        m_toldMeanwhile.insert(issue.id);
     // gh says that it closed or reopened the issue by ending well, and that
     // is all that is asked of it: what it prints is for a person to read.
-    run({"issue", close ? "close" : "reopen", issue.url}, [this, then = std::move(then)](const Answer &answer) {
+    const auto told = [this, id = issue.id, then = std::move(then)](const Answer &answer) {
+        m_telling.remove(id);
         if (m_backend)
             then(answer.kind == Answer::Fine);
-    });
+    };
+    run({"issue", close ? "close" : "reopen", issue.url}, told);
 }
 
 void GitHub::run(const QStringList &arguments, std::function<void(const Answer &)> then) {

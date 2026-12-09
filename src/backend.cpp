@@ -308,9 +308,9 @@ QString Backend::words(const Telling &telling) const {
         .arg(m_tasks.task(telling.id).name);
 }
 
-void Backend::takeIssues(const QVector<TaskList::Issue> &answer) {
+void Backend::takeIssues(const QVector<TaskList::Issue> &answer, const QSet<QString> &unsure) {
     const QString name = task();
-    if (m_tasks.takeIssues(answer))
+    if (m_tasks.takeIssues(answer, unsure))
         issuesDiffer(name);
 }
 

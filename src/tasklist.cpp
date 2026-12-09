@@ -10,7 +10,6 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSaveFile>
-#include <QSet>
 #include <algorithm>
 #include <iterator>
 
@@ -93,7 +92,7 @@ QString TaskList::issueId(const QString &repository, int number) {
     return QString("%1#%2").arg(repository).arg(number);
 }
 
-bool TaskList::takeIssues(const QVector<Issue> &answer) {
+bool TaskList::takeIssues(const QVector<Issue> &answer, const QSet<QString> &unsure) {
     // A repository is an owner and a name, in the letters GitHub allows
     // them. Nothing else gets into an id, which is a field of a line of the
     // history.
@@ -109,6 +108,9 @@ bool TaskList::takeIssues(const QVector<Issue> &answer) {
             continue;
         const QString id = issueId(issue.repository, issue.number);
         given.insert(id);
+        // What the answer has of an issue it may be behind on goes unheard.
+        if (unsure.contains(id))
+            continue;
         const auto known = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &task) { return task.id == id; });
         if (known == m_tasks.end()) {
             Task taken;
@@ -132,8 +134,9 @@ bool TaskList::takeIssues(const QVector<Issue> &answer) {
         }
     }
     // What GitHub no longer gives is closed there, or someone else's now.
+    // That it does not give an issue it may be behind on says nothing.
     for (Task &task : m_tasks) {
-        if (task.source == GitHub && task.state == Open && !given.contains(task.id)) {
+        if (task.source == GitHub && task.state == Open && !given.contains(task.id) && !unsure.contains(task.id)) {
             task.state = Gone;
             changed = true;
         }

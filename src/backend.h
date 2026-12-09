@@ -159,7 +159,12 @@ public:
     // task is treated as a task marked done is: kept until a focus phase
     // under way is over, and the current task no longer at once when there
     // is none. The timer is not touched by any of it, and nothing is said.
-    void takeIssues(const QVector<TaskList::Issue> &answer);
+    //
+    // An issue that was marked done here stays done whatever the answer
+    // says of it. And the issues named in `unsure`, by id, are left as they
+    // are: those GitHub was told to close or to open again while it was
+    // being asked, which its answer may not know of yet.
+    void takeIssues(const QVector<TaskList::Issue> &answer, const QSet<QString> &unsure = {});
     // Says whether the GitHub source is switched on, which the source does
     // once it has read pomo.conf; until then the task list is as its file
     // has it. Switched off, the list holds local tasks only: the issues of

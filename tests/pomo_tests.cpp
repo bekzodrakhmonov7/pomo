@@ -190,20 +190,24 @@ struct Hush {
 // some. For as long as the file `held` exists it keeps whoever called it
 // waiting, the call noted and not answered, and for as long as the file
 // `broken` exists it fails, with the exit code written there. It prints its
-// answer all the same, so that a test sees Pomo go by how gh ended.
+// answer all the same, so that a test sees Pomo go by how gh ended. Two more
+// files hold one kind of call and let the other through: `searchHeld` the
+// searches, whose answer is the one of the moment they are let go, and
+// `tellingHeld` the calls that close an issue or open it again.
 //
 // It is the same stand-in however often it is made on one directory, so a
 // test can set it up before its window opens and read it afterwards.
 struct Gh {
-    QString answer, calls, held, broken, program;
+    QString answer, calls, held, searchHeld, tellingHeld, broken, program;
     explicit Gh(const QTemporaryDir &dir)
         : answer(dir.filePath("gh-answer")), calls(dir.filePath("gh-calls")), held(dir.filePath("gh-held")),
+          searchHeld(held + "-search"), tellingHeld(held + "-issue"),
           broken(dir.filePath("gh-broken")), program(dir.filePath("gh")) {
         if (!QFile::exists(answer))
             writeFile(answer, "[]\n");
         script(program,
             "echo \"$*\" >> '" + calls.toUtf8() + "'\n"
-            "while [ -e '" + held.toUtf8() + "' ]; do sleep 0.02; done\n"
+            "while [ -e '" + held.toUtf8() + "' ] || [ -e '" + held.toUtf8() + "'-\"$1\" ]; do sleep 0.02; done\n"
             "[ \"$1 $2\" = 'search issues' ] && cat '" + answer.toUtf8() + "'\n"
             "[ -e '" + broken.toUtf8() + "' ] && exit \"$(cat '" + broken.toUtf8() + "')\"\n"
             "exit 0\n");
@@ -7019,6 +7023,118 @@ private slots:
             QVERIFY2(!w.rig.backend->canUndo(), qPrintable(url));
             QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
         }
+    }
+
+    void anAnswerThatWasOnItsWayWhileAnIssueWasOpenedAgainDoesNotTakeItAway()
+    {
+        // Two issues. The first is the current task, and is marked done, and
+        // so closed: what GitHub answers from here on has it no longer.
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        Window w([&](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash, meeting});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList both{"Fix the crash on resume", "Write up the meeting"};
+        QTRY_COMPARE(w.names(), both);
+        QVERIFY(w.answered());
+        QVERIFY(w.control.handle("task Fix the crash on resume"));
+        QTRY_COMPARE(w.names("current"), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.names("cursor"), QStringList{"Fix the crash on resume"});
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), QStringList{"Write up the meeting"});
+        w.gh.assign({meeting});
+
+        // The task list is shown again, which asks GitHub, and GitHub is
+        // slow to answer. Meanwhile Ctrl+Z has the issue opened again, which
+        // GitHub does at once: the task is back, and the current task again.
+        writeFile(w.gh.searchHeld, "");
+        const int calls = w.gh.said().size();
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.github->refreshing());
+        QTRY_COMPARE(w.gh.said().size(), calls + 1);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(w.names(), both);
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QVERIFY(w.github->refreshing());
+        QSignalSpy said(w.rig.backend.get(), &Backend::announced);
+
+        // The answer that was on its way comes now. It was asked for while
+        // the issue was closed, and has it not, which takes the issue away
+        // from nobody: of an issue GitHub was told of meanwhile, that answer
+        // knows nothing.
+        QVERIFY(QFile::remove(w.gh.searchHeld));
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), both);
+        QCOMPARE(w.names("current"), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QCOMPARE(openTasks(w.rig.dir), both);
+        QCOMPARE(said.count(), 0);
+
+        // An answer asked for after that is taken at its word again. With
+        // the issue in it, the issue stays; without it, closed on GitHub by
+        // someone else this time, the issue leaves the task list as any
+        // does.
+        const auto askedAgain = [&] {
+            QTest::keyClick(w.window, Qt::Key_T);
+            QTest::keyClick(w.window, Qt::Key_T);
+            return w.answered() ? w.names() : QStringList{"GitHub has not answered"};
+        };
+        w.gh.assign({crash, meeting});
+        QCOMPARE(askedAgain(), both);
+        w.gh.assign({meeting});
+        QCOMPARE(askedAgain(), QStringList{"Write up the meeting"});
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(w.gh.told(), (QStringList{"issue close https://github.com/acme/app/issues/12",
+                                           "issue reopen https://github.com/acme/app/issues/12"}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void anAnswerThatComesWhileAnIssueIsBeingClosedLeavesItToBeMarkedDone()
+    {
+        // Two issues. X on the first: GitHub is told to close it, and gh is
+        // slow to say that it has.
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        Window w([&](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash, meeting});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList both{"Fix the crash on resume", "Write up the meeting"};
+        const QString close = "issue close https://github.com/acme/app/issues/12";
+        const QString reopen = "issue reopen https://github.com/acme/app/issues/12";
+        QTRY_COMPARE(w.names(), both);
+        QVERIFY(w.answered());
+        writeFile(w.gh.tellingHeld, "");
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.gh.told(), QStringList{close});
+        QCOMPARE(w.status(), QString("Closing on GitHub: Fix the crash on resume"));
+
+        // GitHub has closed it by then, and what it answers to F5 has the
+        // issue no longer. That is not for the answer to act on: the issue
+        // is being marked done, and is in the task list until it is.
+        w.gh.assign({meeting});
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(w.github->refreshing());
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), both);
+        QCOMPARE(openTasks(w.rig.dir), both);
+
+        // gh says that the issue is closed: the task is done by its user's
+        // mark, said as ever, and the mark is there to take back.
+        QVERIFY(QFile::remove(w.gh.tellingHeld));
+        QTRY_COMPARE(w.names(), QStringList{"Write up the meeting"});
+        QCOMPARE(w.status(), QString("Done: Fix the crash on resume"));
+        QVERIFY(w.rig.backend->canUndo());
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(w.names(), both);
+        QCOMPARE(w.gh.told(), (QStringList{close, reopen}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
 private:

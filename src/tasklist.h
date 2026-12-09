@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QSet>
 #include <QString>
 #include <QVector>
 #include <functional>
@@ -94,10 +95,14 @@ public:
     // one that was gone and is in the answer is open again. A task stays the
     // one it was through all of it, id and all, so what it took stays with
     // it. An entry that names no issue is left out, and an issue that was
-    // marked done here stays done whatever the answer says of it. True when
-    // the task list is another for it. With the GitHub source switched off
-    // no answer is taken.
-    bool takeIssues(const QVector<Issue> &answer);
+    // marked done here stays done whatever the answer says of it: only its
+    // user takes that mark back. True when the task list is another for it.
+    // With the GitHub source switched off no answer is taken.
+    //
+    // `unsure` names the issues, by id, that the answer may be behind on:
+    // those GitHub was told to close or to open again while it was being
+    // asked. They are left as they are, in the answer or not.
+    bool takeIssues(const QVector<Issue> &answer, const QSet<QString> &unsure = {});
 
     // Says whether the GitHub source is switched on. It is taken to be until
     // someone says otherwise: the task list is then as the file has it.
