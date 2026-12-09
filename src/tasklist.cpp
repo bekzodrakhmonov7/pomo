@@ -45,7 +45,8 @@ TaskList::TaskList(const QString &directory, Clock clock)
 }
 
 QString TaskList::Task::mark() const {
-    return source == GitHub ? QString("%1#%2").arg(repository).arg(number) : QString();
+    // GitHub writes an issue the way its id is made.
+    return isIssue() ? issueId(repository, number) : QString();
 }
 
 QString TaskList::tidy(const QString &name) {
@@ -57,7 +58,7 @@ QString TaskList::tidy(const QString &name) {
 TaskList::Task TaskList::named(const QString &untidy) const {
     const QString name = tidy(untidy);
     const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
-                                 [&](const Task &known) { return known.state == Open && known.name == name; });
+                                 [&](const Task &known) { return known.isOpen() && known.name == name; });
     return it == m_tasks.end() ? Task() : *it;
 }
 
@@ -81,9 +82,17 @@ TaskList::Task TaskList::findOrAdd(const QString &untidy) {
     return task;
 }
 
+int TaskList::indexOf(const QString &id) const {
+    for (int at = 0; at < m_tasks.size(); ++at) {
+        if (m_tasks[at].id == id)
+            return at;
+    }
+    return -1;
+}
+
 TaskList::Task TaskList::task(const QString &id) const {
-    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) { return known.id == id; });
-    return it == m_tasks.end() ? Task() : *it;
+    // Asked for one that is not there, a list gives a task with no id.
+    return m_tasks.value(indexOf(id));
 }
 
 TaskList::Task TaskList::addedUnder(const QString &name) const {
@@ -96,7 +105,7 @@ TaskList::Task TaskList::addedUnder(const QString &name) const {
 QVector<TaskList::Task> TaskList::open() const {
     QVector<Task> open;
     std::copy_if(m_tasks.begin(), m_tasks.end(), std::back_inserter(open),
-                 [](const Task &task) { return task.state == Open; });
+                 [](const Task &task) { return task.isOpen(); });
     return open;
 }
 
@@ -123,8 +132,8 @@ bool TaskList::takeIssues(const QVector<Issue> &answer, const QSet<QString> &uns
         // What the answer has of an issue it may be behind on goes unheard.
         if (unsure.contains(id))
             continue;
-        const auto known = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &task) { return task.id == id; });
-        if (known == m_tasks.end()) {
+        const int at = indexOf(id);
+        if (at < 0) {
             Task taken;
             taken.id = id;
             taken.name = name;
@@ -135,22 +144,27 @@ bool TaskList::takeIssues(const QVector<Issue> &answer, const QSet<QString> &uns
             taken.url = issue.url;
             m_tasks.append(taken);
             changed = true;
-        } else if (known->source == GitHub && (known->state == Open || known->state == Gone)) {
+            continue;
+        }
+        Task &known = m_tasks[at];
+        if (!known.isIssue())
+            continue;
+        if (known.state == Open || known.state == Gone) {
             // An issue the list has goes by the title GitHub has for it now.
             // One that was gone is given again: opened again there, or
             // assigned back.
-            changed = changed || known->state != Open || known->name != name || known->url != issue.url;
-            known->state = Open;
-            known->name = name;
-            known->url = issue.url;
-        } else if (known->source == GitHub && known->state == Done && m_clock() - known->doneAt >= SearchLag) {
+            changed = changed || known.state != Open || known.name != name || known.url != issue.url;
+            known.state = Open;
+            known.name = name;
+            known.url = issue.url;
+        } else if (known.state == Done && m_clock() - known.doneAt >= SearchLag) {
             // Marked done here, which closed it, and given all the same,
             // by a search that has had its time to catch up: it was opened
             // again on GitHub, and the mark went with that.
-            known->state = Open;
-            known->doneAt = 0;
-            known->name = name;
-            known->url = issue.url;
+            known.state = Open;
+            known.doneAt = 0;
+            known.name = name;
+            known.url = issue.url;
             changed = true;
         }
     }
@@ -158,7 +172,7 @@ bool TaskList::takeIssues(const QVector<Issue> &answer, const QSet<QString> &uns
     // That it does not give an issue it may be behind on says nothing, and
     // it may be behind on one that was opened again from here a moment ago.
     for (Task &task : m_tasks) {
-        if (task.source == GitHub && task.state == Open && !given.contains(task.id) && !unsure.contains(task.id)
+        if (task.isIssue() && task.isOpen() && !given.contains(task.id) && !unsure.contains(task.id)
             && m_clock() - task.openedAgainAt >= SearchLag) {
             task.state = Gone;
             changed = true;
@@ -184,28 +198,27 @@ bool TaskList::switchGitHub(bool on) {
 }
 
 TaskList::Change TaskList::markDone(const QString &id) {
-    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
-                                 [&](const Task &known) { return known.state == Open && known.id == id; });
-    if (it == m_tasks.end())
+    const int at = indexOf(id);
+    if (at < 0 || !m_tasks[at].isOpen())
         return {};
-    it->state = Done;
-    it->doneAt = m_clock();
+    m_tasks[at].state = Done;
+    m_tasks[at].doneAt = m_clock();
     save();
     return {Change::MarkedDone, id, {}, {}};
 }
 
 bool TaskList::changeable(const QString &id) const {
     const Task known = task(id);
-    return !known.id.isEmpty() && known.state == Open && known.source == Local;
+    return !known.id.isEmpty() && known.isOpen() && !known.isIssue();
 }
 
 TaskList::Change TaskList::rename(const QString &id, const QString &untidy) {
     const QString name = tidy(untidy);
-    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) { return known.id == id; });
-    if (!changeable(id) || name.isEmpty() || name == it->name || !named(name).id.isEmpty())
+    if (!changeable(id) || name.isEmpty() || name == task(id).name || !named(name).id.isEmpty())
         return {};
-    const Change change{Change::Renamed, id, it->name, name};
-    it->name = name;
+    Task &known = m_tasks[indexOf(id)];
+    const Change change{Change::Renamed, id, known.name, name};
+    known.name = name;
     save();
     return change;
 }
@@ -213,16 +226,16 @@ TaskList::Change TaskList::rename(const QString &id, const QString &untidy) {
 TaskList::Change TaskList::remove(const QString &id) {
     if (!changeable(id))
         return {};
-    std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) { return known.id == id; })->state = Removed;
+    m_tasks[indexOf(id)].state = Removed;
     save();
     return {Change::Removed, id, {}, {}};
 }
 
 TaskList::Task TaskList::twinOf(const QString &id, const QString &name) const {
-    if (task(id).source != Local)
+    if (task(id).isIssue())
         return {};
     const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) {
-        return known.id != id && known.state == Open && known.source == Local && known.name == name;
+        return known.id != id && known.isOpen() && !known.isIssue() && known.name == name;
     });
     return it == m_tasks.end() ? Task() : *it;
 }
@@ -247,27 +260,27 @@ TaskList::Task TaskList::inTheWayOfMakingAgain(const Change &change) const {
 }
 
 void TaskList::takeBack(const Change &change) {
-    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
-                                 [&](const Task &known) { return known.id == change.id; });
-    if (it == m_tasks.end() || !inTheWayOfTakingBack(change).id.isEmpty())
+    const int at = indexOf(change.id);
+    if (at < 0 || !inTheWayOfTakingBack(change).id.isEmpty())
         return;
+    Task &known = m_tasks[at];
     switch (change.kind) {
     case Change::MarkedDone:
-        if (it->state != Done)
+        if (!known.isDone())
             return;
-        it->state = Open;
-        it->doneAt = 0;
+        known.state = Open;
+        known.doneAt = 0;
         // Of an issue this is the moment GitHub opened it again.
-        if (it->source == GitHub)
-            it->openedAgainAt = m_clock();
+        if (known.isIssue())
+            known.openedAgainAt = m_clock();
         break;
     case Change::Renamed:
-        it->name = change.from;
+        known.name = change.from;
         break;
     case Change::Removed:
-        if (it->state != Removed)
+        if (known.state != Removed)
             return;
-        it->state = Open;
+        known.state = Open;
         break;
     case Change::Nothing:
         return;
@@ -276,16 +289,15 @@ void TaskList::takeBack(const Change &change) {
 }
 
 void TaskList::makeAgain(const Change &change) {
-    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
-                                 [&](const Task &known) { return known.id == change.id; });
+    const int at = indexOf(change.id);
     switch (change.kind) {
     case Change::MarkedDone:
         markDone(change.id);
         break;
     case Change::Renamed:
-        if (it == m_tasks.end() || !inTheWayOfMakingAgain(change).id.isEmpty())
+        if (at < 0 || !inTheWayOfMakingAgain(change).id.isEmpty())
             return;
-        it->name = change.to;
+        m_tasks[at].name = change.to;
         save();
         break;
     case Change::Removed:

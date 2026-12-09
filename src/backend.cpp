@@ -184,13 +184,7 @@ void Backend::markDone(const QString &id) {
 }
 
 void Backend::markDone(const QString &id, std::function<void(bool done)> then) {
-    const auto mark = [this, id] {
-        const TaskList::Change change = m_tasks.markDone(id);
-        if (change.kind == TaskList::Change::Nothing)
-            return;
-        remember(stepOf(change));
-        tasksDiffer(words(change, false));
-    };
+    const auto mark = [this, id] { made(m_tasks.markDone(id)); };
     // An issue marked done is an issue closed on GitHub: the mark is made
     // when GitHub has been told, and not before.
     const TaskList::Task task = m_tasks.task(id);
@@ -225,8 +219,7 @@ QString Backend::nameToRename(const QString &id) {
 QString Backend::renameTask(const QString &id, const QString &name) {
     const TaskList::Change change = m_tasks.rename(id, name);
     if (change.kind != TaskList::Change::Nothing) {
-        remember(stepOf(change));
-        tasksDiffer(words(change, false));
+        made(change);
         return id;
     }
     // Where the name was refused because another open task has it, that is
@@ -239,9 +232,12 @@ QString Backend::renameTask(const QString &id, const QString &name) {
 }
 
 void Backend::removeTask(const QString &id) {
-    if (leftToGitHub(id))
-        return;
-    const TaskList::Change change = m_tasks.remove(id);
+    if (!leftToGitHub(id))
+        made(m_tasks.remove(id));
+}
+
+void Backend::made(const TaskList::Change &change) {
+    // Asked for what could not be done, the task list has changed nothing.
     if (change.kind == TaskList::Change::Nothing)
         return;
     remember(stepOf(change));

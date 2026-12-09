@@ -334,6 +334,10 @@ private:
     static void forgetTheTimers(QVector<Step> &steps);
     // The step that takes back a change the task list has just made.
     Step stepOf(const TaskList::Change &change) const;
+    // The task list has just made a change its user asked for: undo() has
+    // the step to take it back, and everyone is told, the user in the words
+    // for that change.
+    void made(const TaskList::Change &change);
     // Takes a step of the task list back, and makes one again.
     void takeBack(const Step &step);
     void makeAgain(const Step &step);

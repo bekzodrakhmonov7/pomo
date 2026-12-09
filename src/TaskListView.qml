@@ -40,15 +40,20 @@ ColumnLayout {
     // the cursor is on a task, and goes where the task's row goes. The task
     // is noted before the rows change and found again right after. One that
     // has left the task list leaves the cursor in its row, for the task that
-    // comes up into it.
+    // comes up into it. The list notes its place at the same moment, and
+    // settles there once the rows are made.
     property string cursorTask: ""
     Connections {
         target: tasks
-        function onModelAboutToBeReset() { view.cursorTask = tasks.idAt(view.cursor) }
+        function onModelAboutToBeReset() {
+            view.cursorTask = tasks.idAt(view.cursor)
+            list.place = list.contentY
+        }
         function onModelReset() {
             const row = tasks.rowOf(view.cursorTask)
             if (row >= 0)
                 view.cursor = row
+            Qt.callLater(list.settle)
         }
     }
 
@@ -221,11 +226,6 @@ ColumnLayout {
                 view.cursor = Math.max(0, Math.min(view.cursor, tasks.count - 1))
                 contentY = Math.max(0, Math.min(place, contentHeight - height))
                 reveal()
-            }
-            Connections {
-                target: tasks
-                function onModelAboutToBeReset() { list.place = list.contentY }
-                function onModelReset() { Qt.callLater(list.settle) }
             }
 
             // A language read from the other side turns the list around,

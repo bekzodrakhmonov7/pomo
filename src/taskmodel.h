@@ -3,7 +3,7 @@
 #include <QAbstractListModel>
 #include <QVector>
 
-class Backend;
+#include "backend.h"
 
 // The task list as the window shows it: a row for each open task, in the
 // order the timer works out, with the current task first. A row says the
@@ -37,14 +37,9 @@ signals:
     void countChanged();
 
 private:
-    struct Row {
-        QString id, name, mark;
-        bool current;
-        int sessions, minutes;
-    };
-
     void refresh();
 
     Backend *m_backend;
-    QVector<Row> m_rows;
+    // The rows as the timer last gave them.
+    QVector<Backend::TaskRow> m_rows;
 };

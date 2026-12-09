@@ -203,6 +203,8 @@ public:
 
 private:
     void save() const;
+    // Where among the tasks the one of that id is, or -1 when none has it.
+    int indexOf(const QString &id) const;
     // The open local task of that name that is not the task of that id,
     // where that one is a local task as well.
     Task twinOf(const QString &id, const QString &name) const;
