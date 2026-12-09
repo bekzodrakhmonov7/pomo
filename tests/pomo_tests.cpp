@@ -4148,6 +4148,42 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void aClickOnATaskGivesUpTheNameBeingTyped()
+    {
+        Window w([](Rig &rig) {
+            for (const char *name : {"Problem set 2", "Lecture 3"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2"}));
+        QQuickItem *second = w.rows().at(1);
+        const QPoint onTheSecond = second->mapToScene(QPointF(second->width() / 2, second->height() / 2)).toPoint();
+
+        // A click on a row picks its task and shows the timer, with a name
+        // half typed as without one. The name is given up by it.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("Read chap");
+        QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier, onTheSecond);
+        QTRY_COMPARE(w.view(), QString("timer"));
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Problem set 2", "Lecture 3"}));
+
+        // The keys are the window's again, in the timer's view and back in
+        // the task list, where no line is left.
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(w.rig.backend->running());
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("tasks"));
+        QVERIFY(!w.line());
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QCOMPARE(w.typed(), QString());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void addingANameAnOpenTaskHasGoesToThatTask()
     {
         // Three tasks. The one added last is the current task, so the task
