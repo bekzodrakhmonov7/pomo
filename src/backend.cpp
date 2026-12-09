@@ -343,66 +343,21 @@ bool Backend::letGoOfATaskNoLongerOpen() {
     return true;
 }
 
-// What each task took, given the history its sessions are in and the task
-// list that says which task a session is of and what the task is called now.
-static QVector<Backend::TaskTotal> totalsOf(const QString &historyFile, const TaskList &tasks) {
-    using TaskTotal = Backend::TaskTotal;
-    QVector<TaskTotal> totals;
-    QFile file(historyFile);
-    if (!file.open(QIODevice::ReadOnly))
-        return totals;
-    int line = 0;
-    while (!file.atEnd()) {
-        const QList<QByteArray> fields = file.readLine(1024).trimmed().split('\t');
-        if (!QDateTime::fromString(QString::fromUtf8(fields.value(0)), Qt::ISODate).isValid())
-            continue;
-        const QString name = TaskList::tidy(QString::fromUtf8(fields.value(2)));
-        QString id = QString::fromUtf8(fields.value(3)).trimmed();
-        // A session counts for the task of its id. One written before Pomo
-        // kept a task list has a name and no id: it counts for the task that
-        // name became, the local task that was added under it, and under
-        // the name alone where there never was one.
-        if (id.isEmpty() && !name.isEmpty())
-            id = tasks.addedUnder(name).id;
-        auto it = std::find_if(totals.begin(), totals.end(), [&](const TaskTotal &t) {
-            return t.id == id && (!id.isEmpty() || t.task == name);
-        });
-        if (it == totals.end())
-            it = totals.insert(totals.end(), TaskTotal{id, name, 0, 0});
-        it->task = name;
-        ++it->sessions;
-        it->minutes += std::clamp(fields.value(1).toInt(), 0, 180);
-        it->latest = ++line;
-    }
-    // A task goes by the name it has now. One the list doesn't know keeps
-    // the name its last session was written with.
-    for (TaskTotal &total : totals) {
-        const TaskList::Task task = tasks.task(total.id);
-        if (!task.id.isEmpty())
-            total.task = task.name;
-    }
-    std::stable_sort(totals.begin(), totals.end(),
-                     [](const TaskTotal &a, const TaskTotal &b) { return a.minutes > b.minutes; });
-    return totals;
-}
-
-QVector<Backend::TaskTotal> Backend::taskTotals(const QString &stateDirectory) {
-    return totalsOf(stateDirectory + "/history.log", TaskList(stateDirectory));
-}
-
-// The rows of a task list, given the history its sessions are in and the id
-// of the current task. Their order is worked out here each time and kept
-// nowhere: the current task; then the tasks with a finished focus session,
-// the one whose latest session is the latest of all first; then the tasks
-// with none, as the list gives them, which is in the order they were added.
-static QVector<Backend::TaskRow> rowsOf(const QString &historyFile, const TaskList &tasks, const QString &currentId) {
-    const QVector<Backend::TaskTotal> totals = totalsOf(historyFile, tasks);
+// The rows of a task list, given the state directory it is kept in and the
+// id of the current task. What each task has taken is asked of the stats,
+// which add it up from the history there. The order of the rows is worked
+// out here each time and kept nowhere: the current task; then the tasks
+// with a finished focus session, the one whose latest session is the latest
+// of all first; then the tasks with none, as the list gives them, which is
+// in the order they were added.
+static QVector<Backend::TaskRow> rowsOf(const QString &stateDirectory, const TaskList &tasks, const QString &currentId) {
+    const QVector<Stats::TaskTotal> totals = Stats::byTask(stateDirectory, tasks);
     struct Ranked { Backend::TaskRow row; int latest; };
     QVector<Ranked> ranked;
     for (const TaskList::Task &task : tasks.open()) {
         const auto total = std::find_if(totals.begin(), totals.end(),
-                                        [&](const Backend::TaskTotal &total) { return total.id == task.id; });
-        const Backend::TaskTotal taken = total == totals.end() ? Backend::TaskTotal() : *total;
+                                        [&](const Stats::TaskTotal &total) { return total.id == task.id; });
+        const Stats::TaskTotal taken = total == totals.end() ? Stats::TaskTotal() : *total;
         ranked.append({{task, taken.sessions, taken.minutes, task.id == currentId}, taken.latest});
     }
     // A task with no session has no latest one, and sorts as it stood.
@@ -416,7 +371,7 @@ static QVector<Backend::TaskRow> rowsOf(const QString &historyFile, const TaskLi
 }
 
 QVector<Backend::TaskRow> Backend::taskRows() const {
-    return rowsOf(historyFile(), m_tasks, m_taskId);
+    return rowsOf(QFileInfo(m_stateFile).absolutePath(), m_tasks, m_taskId);
 }
 
 QVector<Backend::TaskRow> Backend::taskRows(const QString &stateDirectory, bool gitHub) {
@@ -425,7 +380,7 @@ QVector<Backend::TaskRow> Backend::taskRows(const QString &stateDirectory, bool 
         ? QJsonDocument::fromJson(saved.readAll()).object().value("taskId").toString() : QString();
     TaskList tasks(stateDirectory);
     tasks.switchGitHub(gitHub);
-    return rowsOf(stateDirectory + "/history.log", tasks, currentId);
+    return rowsOf(stateDirectory, tasks, currentId);
 }
 
 // Picks up where the last Pomo left off.

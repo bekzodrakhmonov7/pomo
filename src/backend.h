@@ -198,32 +198,15 @@ public:
     // One line for every focus session that ran to its end.
     QString historyFile() const;
 
-    // Sessions and minutes of focus for each task in the history, the most
-    // minutes first. They are counted by the task's id and come under the
-    // name the task has now in the task list. Sessions written before there
-    // was a list have a name and no id: they are counted for the local task
-    // that was added under that name, the earliest where there were several,
-    // and under the name alone where there was none. The sessions of no
-    // task come with neither. `latest` says where a task's latest session
-    // is in the history: the number of its line. The history is written in
-    // the order the sessions finish, so the larger number is the later
-    // session, whatever the clock said at the time.
-    //
-    // They are added up from what a Pomo saved in its state directory, the
-    // history and the task list, so no Pomo needs to be open. This is what
-    // `pomo stats --by-task` prints.
-    struct TaskTotal { QString id, task; int sessions = 0, minutes = 0, latest = 0; };
-    static QVector<TaskTotal> taskTotals(const QString &stateDirectory);
-
     // A row of the task list: an open task, the finished focus sessions the
-    // history has for it with the minutes they add up to, and whether it is
+    // stats count for it with the minutes they add up to, and whether it is
     // the current task.
     struct TaskRow { TaskList::Task task; int sessions = 0, minutes = 0; bool current = false; };
     // The task list as it is shown, a row for each open task: the current
     // task; then the tasks that were worked on, the one with the latest
     // finished session first; then the ones not started, in the order they
-    // were added. The order is worked out from the history each time it is
-    // asked for, and kept nowhere.
+    // were added. The order is worked out each time it is asked for, from
+    // what the stats say of each task, and kept nowhere.
     QVector<TaskRow> taskRows() const;
     // The same of a Pomo that need not be open, from what it saved in its
     // state directory: the task list, the history, and the current task as

@@ -209,7 +209,7 @@ static int printTaskStats() {
     // The history has what was done and the task list what each task is
     // called now; both are files, so no Pomo needs to be open.
     QTextStream out(stdout);
-    for (const Backend::TaskTotal &total : Backend::taskTotals(stateDirectory())) {
+    for (const Stats::TaskTotal &total : Stats::byTask(stateDirectory())) {
         out << QString::number(total.sessions).rightJustified(4) << (total.sessions == 1 ? " session   " : " sessions  ")
             << QString::number(total.minutes / 60).rightJustified(3) << " h " << QString::number(total.minutes % 60).rightJustified(2)
             << " min  " << (total.task.isEmpty() ? QString("(no task)") : total.task) << "\n";

@@ -106,7 +106,7 @@ inline QStringList openTasks(const QTemporaryDir &dir) {
 // for the sessions of none.
 inline QStringList sessionsByTask(const Rig &rig) {
     QStringList lines;
-    for (const Backend::TaskTotal &total : Backend::taskTotals(rig.dir.path()))
+    for (const Stats::TaskTotal &total : Stats::byTask(rig.dir.path()))
         lines << QString("%1: %2").arg(total.task.isEmpty() ? "(no task)" : total.task).arg(total.sessions);
     lines.sort();
     return lines;

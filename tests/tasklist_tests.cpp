@@ -38,7 +38,7 @@ private slots:
 
         // The sessions of a task still count as sessions.
         QCOMPARE(Stats::counts(rig.dir.path(), rig.now).today, 3);
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
+        const QVector<Stats::TaskTotal> totals = Stats::byTask(rig.dir.path());
         QCOMPARE(totals.size(), 2);
         QCOMPARE(totals[0].task, QString("Lecture 3: inverses and more"));
         QCOMPARE(totals[0].sessions, 2);
@@ -73,7 +73,7 @@ private slots:
                       "2026-03-06T10:00:00\t5\n");
         history.close();
 
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
+        const QVector<Stats::TaskTotal> totals = Stats::byTask(rig.dir.path());
         QCOMPARE(totals.size(), 4);
         // Counted by id, and shown under the name the task has now. The
         // sessions from before the task list are the task's as well.
@@ -262,7 +262,7 @@ private slots:
         QCOMPARE(kept.value("id").toString(), id);
         QCOMPARE(kept.value("state").toString(), QString("done"));
         QCOMPARE(qint64(kept.value("doneAt").toDouble()), marked);
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
+        const QVector<Stats::TaskTotal> totals = Stats::byTask(rig.dir.path());
         QCOMPARE(totals.size(), 1);
         QCOMPARE(totals[0].task, QString("Problem set 1"));
         QCOMPARE(totals[0].sessions, 1);
@@ -299,7 +299,7 @@ private slots:
         QCOMPARE(kept.value("id").toString(), id);
         QCOMPARE(kept.value("state").toString(), QString("removed"));
         QCOMPARE(qint64(kept.value("doneAt").toDouble()), qint64(0));
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
+        const QVector<Stats::TaskTotal> totals = Stats::byTask(rig.dir.path());
         QCOMPARE(totals.size(), 1);
         QCOMPARE(totals[0].task, QString("Problem set 1"));
         QCOMPARE(totals[0].sessions, 1);
