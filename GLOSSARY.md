@@ -17,10 +17,10 @@ day's count of sessions and to its task. One that was skipped or restarted is
 added to neither.
 
 **Stats**:
-The counts of finished focus sessions: for the day, the week, all time, by
-task, and by repository. By repository, the issues of one repository are
-counted together, the local tasks together, and the sessions of no task on
-their own.
+The counts of finished focus sessions: for the day, the last seven days, the
+last thirty days and all time, and by task and by repository. By repository,
+the issues of one repository are counted together, the local tasks together,
+and the sessions of no task on their own.
 _Avoid_: Analytics
 
 ### Tasks
@@ -35,7 +35,7 @@ Where a task comes from: made in Pomo itself (local), or an issue on GitHub
 that is open and assigned to the user, in any repository. Every task has
 exactly one source. The GitHub source can be switched off: its tasks are
 then set aside, out of the task list and neither done nor gone, until it is
-switched on again.
+switched on again. Their finished focus sessions stay in the stats.
 
 **Task list**:
 The open tasks from every source, as one list. It is a standing list: it does
