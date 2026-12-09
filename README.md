@@ -237,7 +237,8 @@ esac
 Every finished focus session adds a line to
 `~/.local/state/pomo/history.log`: when it ended and how many minutes it
 was, and when it was for a task, the task's name and then its id.
-`pomo stats` counts them.
+`pomo stats` counts them, and `G` in the window shows what the last seven
+days of them add up to.
 
 ## Tasks
 
@@ -266,7 +267,7 @@ current task, or on the first row when there is none; `↑` and `↓`, or `K`
 and `J`, move it. Enter, or a click on a row, makes that task the current
 task and shows the timer, which stays as it was: time only runs after Space.
 `Esc` leaves the task list for the timer too, and like `T` it changes
-nothing. `N`, in either view, clears the current task as `pomo task --clear`
+nothing. `N`, in any view, clears the current task as `pomo task --clear`
 does: the task stays in the task list, and the sessions finished from then
 on are added to no task.
 
@@ -321,7 +322,7 @@ when there is none.
 in the timer's view, and `pomo undo` takes the mark back. It needs Pomo
 open, and exits 1 when there is no current task.
 
-`Ctrl+Z`, in either view, takes the mark back: the task is open again, back
+`Ctrl+Z`, in any view, takes the mark back: the task is open again, back
 in the task list, and the current task again if it was and no other has been
 picked since. It brings a removed task back the same way, and takes a rename
 back as well: the task has the name it had. It takes back one thing at a
@@ -471,10 +472,42 @@ written down before Pomo kept a task list, with a name and no id, are
 counted among the local tasks. Like the other stats it reads what Pomo
 saved, so it works with Pomo closed, and it runs no `gh`.
 
+## Stats
+
+`G` shows the stats, a third view of the window: what the focus sessions you
+finished in the last seven days add up to. Those are today and the six days
+before it, and a day turns at 4 in the morning, as it does for the session
+count. At the top is the total, as time and as a number of sessions: the
+"Last 7 days" of `pomo stats`.
+
+Under the total is what the focus went to: a row for each repository whose
+issues you focused on in those days, one for the local tasks together and
+one for the sessions of no task, the most time first. A row has its name, a
+bar, its time and its share of the total. The longest row's bar fills its
+track, and the others are as much shorter as they took less. A share is a
+whole percent, each rounded by itself, so they need not add up to a hundred.
+A task is counted where `pomo stats --by-repository` counts it, whatever has
+become of it, and a group with no session in those days has no row.
+
+`↑` and `↓`, or `K` and `J`, move a cursor over the rows. A list longer than
+the window scrolls with it, and every group keeps a row of its own, however
+little it took. With no session finished in the last seven days, as in a new
+Pomo, one line says so in place of the rows.
+
+`G` works from the task list and from the timer, and `G` again, or `Esc`,
+goes back to the view the stats were shown from. `T` leaves them as well, and
+does what it would have done there: over the timer it shows the task list.
+Pomo never opens on the stats. While they are up the keys of the timer and of
+the task list do nothing, so a look at the stats changes neither; the keys
+that work in every view still do.
+
+The stats keep up. A session that finishes while they are up is in the total
+and in its row at once, and when a new day begins they move on by themselves.
+
 ## Shortcuts
 
-The window shows the task list or the timer, and each has keys of its own.
-The timer's do nothing while the task list is up, and the other way round.
+The window shows the task list, the timer or the stats, and each has keys of
+its own, which do nothing while another view is up.
 
 In the task list:
 
@@ -501,11 +534,19 @@ In the timer's view:
 | - / ↓ | One minute shorter |
 | X | Mark the current task done |
 
-In either:
+In the stats:
+
+| Key | Action |
+| --- | --- |
+| ↑ ↓ / K J | Move the cursor |
+| Esc | Go back |
+
+In every view:
 
 | Key | Action |
 | --- | --- |
 | T | Show the tasks or the timer |
+| G | Show or hide the stats |
 | N | Clear the current task |
 | Ctrl+Z | Undo a skip, restart, length change, or a task's done mark, removal or rename |
 | Ctrl+Shift+Z | Redo |
