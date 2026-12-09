@@ -819,8 +819,9 @@ private slots:
         // the window, and the track is as long as the row.
         for (const char *whole : {"time", "share"}) {
             QQuickItem *label = item(first, whole);
+            // The row is laid out a moment after its words have changed.
+            QTRY_VERIFY2(label->width() >= label->property("implicitWidth").toReal(), whole);
             QVERIFY2(label->isVisible() && !label->property("truncated").toBool(), whole);
-            QVERIFY2(label->width() >= label->property("implicitWidth").toReal(), whole);
             QVERIFY2(left(label) >= right(name) && right(label) <= 360 - 28, whole);
         }
         QVERIFY(right(item(first, "time")) <= left(item(first, "share")));
