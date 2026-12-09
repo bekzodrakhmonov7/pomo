@@ -144,6 +144,12 @@ ok "a finished session is counted for its task" '"$P" stats --by-task | grep -Eq
 ok "in one line with the older one of its name" '[ "$("$P" stats --by-task | grep -c "Lecture 3$")" -eq 1 ]'
 ok "an older one of no task is under its name" '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 50 min  Problem set 1$"'
 ok "which puts no task on the list"       '[ "$("$P" tasks | wc -l)" -eq 2 ]'
+# What the two stats commands print, to the letter. The session that just
+# finished is today's, and the two from March are older than seven days.
+by_task="$(printf '   2 sessions    1 h  5 min  Lecture 3\n   1 session     0 h 50 min  Problem set 1')"
+counts="$(printf 'Today:       1 session, 0 h 25 min of focus\nLast 7 days: 1 session, 0 h 25 min of focus\nAll time:    3 sessions, 1 h 55 min of focus')"
+ok "stats --by-task prints the most time first" '[ "$("$P" stats --by-task)" = "$by_task" ]'
+ok "stats counts today, seven days and all time" '[ "$("$P" stats)" = "$counts" ]'
 
 # The current task is marked done from a terminal, with a break waiting.
 ok "task --done marks the current task done" '"$P" task --done && ! "$P" task'
@@ -160,6 +166,7 @@ ok "tasks lists a task just named first"  '[ "$("$P" tasks)" = "$(printf "Readin
 ok "then the one worked on, then as added" '[ "$("$P" tasks)" = "$(printf "Lecture 3\nLecture 3: inverses\nReading")" ]'
 "$P" quit; until_true "[ ! -e \"$state\" ]"
 ok "and so does a closed Pomo"            '[ "$("$P" tasks)" = "$(printf "Lecture 3\nLecture 3: inverses\nReading")" ]'
+ok "which prints the stats it printed open" '[ "$("$P" stats)" = "$counts" ] && [ "$("$P" stats --by-task)" = "$by_task" ]'
 "$P" task --done 2>/dev/null; rc=$?
 ok "task --done with no Pomo exits 3"     '[ $rc -eq 3 ] && [ "$("$P" tasks | wc -l)" -eq 3 ]'
 
