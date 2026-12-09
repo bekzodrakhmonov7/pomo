@@ -1,0 +1,47 @@
+#!/bin/bash
+set -euo pipefail
+
+# Saves pictures of the bar's card where there is no bar: the real
+# widget/Card.qml, drawn offscreen on stand-ins for the shell's modules. It
+# starts no Pomo and no shell, and the card's buttons reach nothing.
+# docs/agents/test-rigs.md says what such a picture can and cannot show.
+usage() {
+  cat >&2 <<'USAGE'
+usage: bin/look-card [-l language] folder [state.json ...]
+
+  bin/look-card out                 the card in each of its states, a picture each
+  bin/look-card -l de out           in one of the widget's languages
+  bin/look-card out state.json      as it is for a state Pomo published, such as
+                                    $XDG_RUNTIME_DIR/pomo/state.json of an open Pomo
+USAGE
+  exit 2
+}
+
+language=en
+while getopts "l:" option; do
+  case "$option" in
+    l) language="$OPTARG" ;;
+    *) usage ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -ge 1 ] || usage
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$root/widget/i18n/$language.json" ] || { echo "look-card: the widget has no $language" >&2; exit 2; }
+mkdir -p "$1"
+out="$(realpath "$1")"
+shift
+states=()
+for state in "$@"; do
+  [ -r "$state" ] || { echo "look-card: cannot read $state" >&2; exit 2; }
+  states+=("$(realpath "$state")")
+done
+
+# The rig reads the catalogs and the states as files, which QML allows only
+# when told to. Qt keeps what the QML warns about for the journal unless told
+# otherwise, and a card that failed to load would leave nothing here to say why.
+env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u DBUS_SESSION_BUS_ADDRESS \
+  QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 QT_MESSAGE_PATTERN='%{message}' \
+  QML_XHR_ALLOW_FILE_READ=1 \
+  timeout 60 qml6 -I "$root/tests/card" "$root/tests/card/look.qml" -- "$out" "$language" "${states[@]}"

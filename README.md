@@ -505,6 +505,7 @@ list.
 bin/build      # build/pomo
 bin/test       # the unit tests and an end-to-end run of the built app, offscreen
 bin/look       # a picture of the window, drawn offscreen: bin/look out.png
+bin/look-card  # pictures of the bar's card, drawn offscreen: bin/look-card out
 bin/install    # makepkg -fsi, so Pomo shows up in the app launcher
 ```
 
