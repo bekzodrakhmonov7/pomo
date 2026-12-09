@@ -162,7 +162,7 @@ For scripts and keybindings:
 | `pomo stats --by-task` | The sessions and the time each task took |
 | `pomo task [<name>]` | The current task: prints it, or picks the task of that name, adding it when it's new; `--clear` clears it |
 | `pomo task --done` | Mark the current task done; exits 1 when there is none |
-| `pomo tasks` | The open tasks, one a line |
+| `pomo tasks` | The open tasks, one a line; an issue's ends with its repository and number |
 | `pomo resume` | Carry on in the background if a phase was running |
 | `pomo quit` | Quit Pomo, even while a phase runs |
 
@@ -355,10 +355,12 @@ A name that is the title of an issue in the task list adds nothing: `A`
 takes the cursor to the issue, and `pomo task` picks it.
 
 `pomo tasks` prints the open tasks, one a line, in the order the window has
-them: the current task first, and an issue by its name like any other. It
-reads what Pomo saved, so it works with Pomo closed, and runs no `gh`. The
-list is kept in `~/.local/state/pomo/tasks.json`, beside the history; it is
-not meant for editing by hand, and has nothing of the order in it.
+them: the current task first. An issue's line goes on after its name with a
+tab and its repository and number, `acme/app#12`; a local task's is its name
+and nothing more. It reads what Pomo saved, so it works with Pomo closed,
+and runs no `gh`. The list is kept in
+`~/.local/state/pomo/tasks.json`, beside the history; it is not meant for
+editing by hand, and has nothing of the order in it.
 
 `pomo stats --by-task` adds the sessions up:
 

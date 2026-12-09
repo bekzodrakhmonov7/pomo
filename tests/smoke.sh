@@ -180,9 +180,10 @@ ok "left out of pomo.conf, GitHub is never asked" '! grep -q "^gh " "$log"'
 # Switched on, the open issues assigned to me are tasks beside the local ones.
 mkdir -p "$XDG_CONFIG_HOME/pomo"
 printf '\n[github]\nenabled=true\n' >> "$XDG_CONFIG_HOME/pomo/pomo.conf"
-issue="Fix the crash on resume"
+issue="$(printf 'Fix the crash on resume\tacme/app#12')"
 "$P" &
 ok "switched on, my issue is a task"      'until_true "\"$P\" tasks | grep -q \"^Fix the crash on resume\""'
+ok "tasks prints it with its repository and number" '[ "$("$P" tasks | tail -n 1)" = "$issue" ]'
 ok "after the local tasks, printed as ever" '[ "$("$P" tasks | head -n 3)" = "$(printf "Lecture 3\nLecture 3: inverses\nReading")" ]'
 ok "it took one search through gh"        '[ "$(grep -c "^gh " "$log")" -eq 1 ] && grep -q "^gh search issues --assignee @me --state open " "$log"'
 ok "task picks an issue by its title"     '"$P" task Fix the crash on resume && [ "$("$P" tasks | head -n 1)" = "$issue" ] && [ "$("$P" tasks | wc -l)" -eq 4 ]'

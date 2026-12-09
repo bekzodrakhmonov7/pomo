@@ -182,12 +182,16 @@ static int task(const QStringList &words) {
     return runCommand("task " + name);
 }
 
-// The open tasks, a name a line, in the order the task list shows them. They
-// are read from what Pomo saved, so no Pomo needs to be open.
+// The open tasks, a name a line, in the order the task list shows them. An
+// issue's line goes on, after a tab, with its repository and number; a name
+// has no tab in it, so a script can tell the two apart. They are read from
+// what Pomo saved, so no Pomo needs to be open.
 static int printTasks() {
     QTextStream out(stdout);
-    for (const Backend::TaskRow &row : Backend::taskRows(stateDirectory()))
-        out << row.task.name << "\n";
+    for (const Backend::TaskRow &row : Backend::taskRows(stateDirectory())) {
+        const QString mark = row.task.mark();
+        out << row.task.name << (mark.isEmpty() ? QString() : "\t" + mark) << "\n";
+    }
     return 0;
 }
 
@@ -357,7 +361,7 @@ int main(int argc, char *argv[]) {
                                "  stats --by-task Count the sessions and the time each task took\n"
                                "  task [<name>]   Print the current task, or pick one by name, adding it when it's new; --clear picks none\n"
                                "  task --done     Mark the current task done; exits 1 when there is none\n"
-                               "  tasks           Print the open tasks, one a line\n"
+                               "  tasks           Print the open tasks, one a line; an issue's ends with its repository and number\n"
                                "  resume          Open Pomo out of sight if a phase was running when it last quit\n"
                                "  quit            Quit Pomo, even while a phase runs\n"
                                "  widget install  Add the Pomo timer to the Omarchy bar\n"
