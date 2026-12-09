@@ -249,6 +249,7 @@ ApplicationWindow {
                 color: "#3a1d1d"
                 Label {
                     id: errorLabel
+                    objectName: "trouble"
                     anchors.fill: parent
                     anchors.margins: 8
                     text: win.trouble

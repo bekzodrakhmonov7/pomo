@@ -377,6 +377,126 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void inTheStatsTheKeysOfTheOtherViewsDoNothingAndTheWindowsAct()
+    {
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            rig.backend->setTask("Problem set 1");
+            rig.backend->setTask("Lecture 3");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QVERIFY(w.answered());
+
+        // A focus phase paused five minutes in, a minute longer than it
+        // began, with a minute more to take back and another to bring back,
+        // and the stats shown over it.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(5 * 60000);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("stats"));
+
+        // Not one key of the timer acts there, nor one of the task list:
+        // the timer stands as it stood, the tasks are the tasks there were,
+        // no name is asked for, GitHub is asked nothing, and the stats stay
+        // up.
+        const QStringList open = openTasks(w.rig.dir);
+        QCOMPARE(open.size(), 2);
+        const qsizetype asked = w.gh.said().size();
+        const auto untouched = [&] {
+            return !w.rig.backend->running() && w.rig.backend->phase() == int(Backend::Focus)
+                && w.rig.backend->total() == 26 * 60 && w.rig.backend->remaining() == 21 * 60
+                && w.rig.backend->completed() == 0 && w.rig.backend->task() == "Lecture 3"
+                && openTasks(w.rig.dir) == open && !w.line() && w.view() == "stats" && w.answered()
+                && w.gh.said().size() == asked;
+        };
+        QVERIFY(untouched());
+        const QList<QPair<Qt::Key, Qt::KeyboardModifiers>> theirs{
+            {Qt::Key_Space, Qt::NoModifier}, {Qt::Key_S, Qt::NoModifier},      {Qt::Key_R, Qt::NoModifier},
+            {Qt::Key_R, Qt::ShiftModifier},  {Qt::Key_Plus, Qt::NoModifier},   {Qt::Key_Equal, Qt::NoModifier},
+            {Qt::Key_Minus, Qt::NoModifier}, {Qt::Key_X, Qt::NoModifier},      {Qt::Key_A, Qt::NoModifier},
+            {Qt::Key_E, Qt::NoModifier},     {Qt::Key_Delete, Qt::NoModifier}, {Qt::Key_Return, Qt::NoModifier},
+            {Qt::Key_Enter, Qt::NoModifier}, {Qt::Key_F5, Qt::NoModifier}};
+        for (const auto &[key, modifiers] : theirs) {
+            QTest::keyClick(w.window, key, modifiers);
+            QVERIFY2(untouched(), qPrintable(QKeySequence(key | modifiers).toString()));
+        }
+        // The arrows are the cursor's here, not the timer's length.
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QVERIFY(untouched());
+        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+
+        // The window's own keys act as in any view.
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(!w.window->property("helpVisible").toBool());
+        QTest::keyClick(w.window, Qt::Key_M);
+        QVERIFY(!w.alarm.enabled());
+        QCOMPARE(w.status(), QString("Alarm off"));
+        QTest::keyClick(w.window, Qt::Key_D);
+        QVERIFY(!w.quiet.enabled());
+        QCOMPARE(w.status(), QString("Focus leaves notifications on"));
+        QTest::keyClick(w.window, Qt::Key_N);
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(w.status(), QString("No task"));
+        QCOMPARE(w.view(), QString("stats"));
+        const QSignalSpy quit(&w.engine, &QQmlEngine::quit);
+        QTest::keyClick(w.window, Qt::Key_Q, Qt::ControlModifier);
+        QTRY_COMPARE(quit.count(), 1);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theBottomLineAndTheTroubleLinesStayUnderTheStats()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("stats"));
+        QQuickItem *view = item(w.window->contentItem(), "stats");
+        QQuickItem *status = item(w.window->contentItem(), "status");
+        QQuickItem *trouble = item(w.window->contentItem(), "trouble");
+        QVERIFY(view && status && trouble);
+        const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
+        const auto bottom = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height())).y(); };
+
+        // The bottom line is under the view, with its hint and with what
+        // Pomo has to say: here, that the alarm is off.
+        QVERIFY(status->isVisible());
+        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+        QTRY_VERIFY(view->height() > 0 && top(status) >= bottom(view));
+        QVERIFY(bottom(status) <= w.window->height());
+        QVERIFY(!trouble->isVisible());
+        w.alarm.toggle();
+        QTRY_COMPARE(w.status(), QString("Alarm off"));
+
+        // Something goes wrong while the stats are up: a focus session ends
+        // and the notification can't be shown. The line that says so comes
+        // up between the view and the bottom line, and the view makes room.
+        w.rig.notifierWorks = false;
+        w.rig.backend->setTask("Lecture 3");
+        w.rig.backend->toggle();
+        w.rig.pass(25 * 60000);
+        QTRY_VERIFY(trouble->isVisible());
+        QCOMPARE(trouble->property("text").toString(), QString("Couldn't show a notification: notify-send is missing."));
+        QTRY_VERIFY(top(trouble) >= bottom(view) && bottom(trouble) <= top(status));
+        QVERIFY(bottom(status) <= w.window->height());
+        QCOMPARE(w.view(), QString("stats"));
+        QCOMPARE(rows(w), QStringList{"Local tasks · 25 min · 100%"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void withNoSessionInTheLastSevenDaysTheStatsSaySo()
     {
         const QString none = "No focus sessions finished in the last 7 days.";
