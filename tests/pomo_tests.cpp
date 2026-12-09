@@ -5486,11 +5486,11 @@ private slots:
             QVERIFY(QTest::qWaitForWindowExposed(w.window));
 
             // The task list shows, which asks GitHub, and nothing comes of
-            // it: the list is the one it was, and its tasks are there to
-            // pick as ever.
-            if (QFile::exists(w.gh.program))
-                QTRY_VERIFY2(w.gh.said().size() == 1, way.what);
-            QTest::qWait(100);
+            // it: once the search has ended, badly, the list is the one it
+            // was, and its tasks are there to pick as ever.
+            QTRY_VERIFY2(!w.github->failure().isEmpty(), way.what);
+            QVERIFY2(!w.github->refreshing(), way.what);
+            QVERIFY2(w.gh.said().size() == (QFile::exists(w.gh.program) ? 1 : 0), way.what);
             QVERIFY2(w.names() == QStringList{"Lecture 3"}, way.what);
             QVERIFY2(openTasks(w.rig.dir) == QStringList{"Lecture 3"}, way.what);
             QTest::keyClick(w.window, Qt::Key_Return);
@@ -5498,19 +5498,14 @@ private slots:
             QTest::keyClick(w.window, Qt::Key_N);
 
             // Mended, gh answers when the task list is shown again, and the
-            // issue is in it: nothing is left of the failure. The list is
-            // shown until it has asked, which it does not while the search
-            // before is still under way.
+            // issue is in it: nothing is left of the failure.
             const Gh mended(w.rig.dir);
             QFile::remove(mended.broken);
             mended.assign({issue});
-            const auto shownAgain = [&] {
-                QTest::keyClick(w.window, Qt::Key_T);
-                QTest::keyClick(w.window, Qt::Key_T);
-                return w.names();
-            };
             QTest::keyClick(w.window, Qt::Key_T);
-            QTRY_VERIFY2(shownAgain() == (QStringList{"Lecture 3", "Fix the crash on resume"}), way.what);
+            QVERIFY2(w.view() == "tasks", way.what);
+            QTRY_VERIFY2(w.names() == (QStringList{"Lecture 3", "Fix the crash on resume"}), way.what);
+            QVERIFY2(w.github->failure().isEmpty(), way.what);
             QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
         }
     }
@@ -5529,25 +5524,29 @@ private slots:
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QCOMPARE(w.view(), QString("timer"));
-        QTest::qWait(100);
+        QVERIFY(!w.github->refreshing());
         QCOMPARE(w.gh.said(), QStringList());
         w.github->setPatience(100);
 
         // The task list is shown, and gh, asked, hangs. It is not waited for
-        // for ever: shown again a little later, the task list asks again.
+        // for ever: the search ends with no answer, and no issue.
         QTest::keyClick(w.window, Qt::Key_T);
         QCOMPARE(w.view(), QString("tasks"));
+        QVERIFY(w.github->refreshing());
         QTRY_COMPARE(w.gh.said().size(), 1);
-        const auto shownAgain = [&] {
-            QTest::keyClick(w.window, Qt::Key_T);
-            QTest::keyClick(w.window, Qt::Key_T);
-            return w.names();
-        };
-        QTRY_VERIFY(shownAgain().isEmpty() && w.gh.said().size() >= 2);
+        QVERIFY(w.answered());
+        QCOMPARE(w.github->failure(), QString("no answer"));
+        QCOMPARE(w.names(), QStringList());
 
-        // And a gh that answers again is heard.
+        // Shown again, the task list asks again, and a gh that answers by
+        // then is heard. It is given the time to this once.
         QVERIFY(QFile::remove(w.gh.held));
-        QTRY_COMPARE(shownAgain(), QStringList{"Fix the crash on resume"});
+        w.github->setPatience(30000);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.gh.said().size(), 2);
+        QCOMPARE(w.github->failure(), QString());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -5583,23 +5582,27 @@ private slots:
     void leftOutOfPomoConfTheGitHubSourceIsOffAndGhIsNeverRun()
     {
         // An issue is assigned to me, and pomo.conf says nothing of GitHub,
-        // or says no.
+        // or says no. gh is held: asked, it would be at it for as long as
+        // this takes.
         for (const char *conf : {"", "[github]\nenabled=false\n"}) {
             Window w([&](Rig &rig) {
                 rig.backend->setTask("Lecture 3");
                 writeFile(rig.dir.filePath("pomo.conf"), conf);
-                Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+                const Gh gh(rig.dir);
+                gh.assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+                writeFile(gh.held, "");
             });
             QVERIFY(w.window);
             QVERIFY(QTest::qWaitForWindowExposed(w.window));
             QCOMPARE(w.view(), QString("tasks"));
 
-            // The task list is shown, left and shown again, and with time to
-            // answer in, gh was not once run.
+            // The task list is shown, left and shown again, and F5 pressed:
+            // no search is under way, and gh was not once run.
             QTest::keyClick(w.window, Qt::Key_T);
             QTest::keyClick(w.window, Qt::Key_T);
             QCOMPARE(w.view(), QString("tasks"));
-            QTest::qWait(150);
+            QTest::keyClick(w.window, Qt::Key_F5);
+            QVERIFY(!w.github->refreshing());
             QCOMPARE(w.gh.said(), QStringList());
             QCOMPARE(w.names(), QStringList{"Lecture 3"});
             QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
@@ -6233,10 +6236,12 @@ private slots:
         QCOMPARE(openTasks(first->rig.dir), (QStringList{"Fix the crash on resume", "Lecture 3", "Write up the meeting"}));
 
         // The source is switched off in pomo.conf, and Pomo opened again.
-        // gh, were it asked, would answer with no issue at all.
+        // gh is held: asked, it would be at it for as long as this takes.
         auto second = std::make_unique<Window>([&](Rig &rig) {
             writeFile(rig.dir.filePath("pomo.conf"), "[github]\nenabled=false\n");
-            Gh(rig.dir).assign({});
+            const Gh gh(rig.dir);
+            gh.assign({});
+            writeFile(gh.held, "");
         }, &first->rig);
         first.reset();
         {
@@ -6326,7 +6331,11 @@ private slots:
         // Opened again with the source switched off, Pomo shows the timer
         // where it was left, for the issue still: the session under way has
         // its task. The task list has no issue in it.
-        Window w([](Rig &rig) { writeFile(rig.dir.filePath("pomo.conf"), "[github]\nenabled=false\n"); }, &first->rig);
+        // gh is held: asked, it would be at it for as long as this takes.
+        Window w([](Rig &rig) {
+            writeFile(rig.dir.filePath("pomo.conf"), "[github]\nenabled=false\n");
+            writeFile(Gh(rig.dir).held, "");
+        }, &first->rig);
         first.reset();
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
@@ -6355,6 +6364,7 @@ private slots:
         QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
         QCOMPARE(w.rig.backend->task(), QString());
         QVERIFY(!task->isVisible());
+        QVERIFY(!w.github->refreshing());
         QCOMPARE(w.gh.said(), QStringList());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
