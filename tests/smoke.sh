@@ -73,6 +73,7 @@ alive() { kill -0 "$1" 2>/dev/null; }
 
 ok "--help lists the commands"            '"$P" --help | grep -q "widget install" && "$P" --help | grep -q "^  tasks "'
 ok "--help lists task --done"             '"$P" --help | grep -q "^  task --done "'
+ok "--help lists stats --by-repository"   '"$P" --help | grep -q "^  stats --by-repository"'
 ok "--version prints a version"           '"$P" --version | grep -Eq "^pomo [0-9]+\.[0-9]+\.[0-9]+$"'
 ok "an unknown command exits 1"           '! "$P" bogus 2>/dev/null'
 ok "alarm without on or off exits 1"      '! "$P" alarm 2>/dev/null'
@@ -124,6 +125,7 @@ ok "the running timer was saved"          'grep -q "\"running\":true" "$XDG_STAT
 ok "a closed Pomo still knows its task"   '[ "$("$P" task)" = "Lecture 3" ]'
 ok "and tasks still lists it first"       '[ "$("$P" tasks)" = "$(printf "Lecture 3\nLecture 3: inverses")" ]'
 ok "stats --by-task lists nothing yet"    '[ -z "$("$P" stats --by-task)" ]'
+ok "and neither does stats --by-repository" '"$P" stats --by-repository && [ -z "$("$P" stats --by-repository)" ]'
 
 # A login after a phase was cut short.
 ok "resume brings a running timer back"   '"$P" resume & until_true "grep -qs \"\\\"running\\\":true\" \"$state\""'
@@ -150,6 +152,9 @@ by_task="$(printf '   2 sessions    1 h  5 min  Lecture 3\n   1 session     0 h 
 counts="$(printf 'Today:       1 session, 0 h 25 min of focus\nLast 7 days: 1 session, 0 h 25 min of focus\nAll time:    3 sessions, 1 h 55 min of focus')"
 ok "stats --by-task prints the most time first" '[ "$("$P" stats --by-task)" = "$by_task" ]'
 ok "stats counts today, seven days and all time" '[ "$("$P" stats)" = "$counts" ]'
+# By repository they are all the local tasks': the older two have a name and
+# no id, whether or not a task was ever added under the name.
+ok "stats --by-repository counts them for the local tasks" '[ "$("$P" stats --by-repository)" = "   3 sessions    1 h 55 min  (local tasks)" ]'
 
 # The current task is marked done from a terminal, with a break waiting.
 ok "task --done marks the current task done" '"$P" task --done && ! "$P" task'
@@ -279,5 +284,29 @@ ok "and so it does with Pomo open"        '[ "$("$P" tasks)" = "$locals" ]'
 ok "which asked GitHub nothing"           '[ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
 sed -i '/^\[github\]/,/^\[/ s/^enabled=false$/enabled=true/' "$XDG_CONFIG_HOME/pomo/pomo.conf"
 ok "switched on again, the issue is back unasked" '[ "$("$P" tasks | tail -n 1)" = "$issue" ] && [ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
+
+# The stats by repository, with Pomo closed, on sessions as other days left
+# them in the history: two of the issue in the task list, under the title it
+# had then and the one it has now, one of an issue the task list never had,
+# whose repository is in its id, and one of no task.
+{
+  printf '2026-03-11T10:00:00\t25\tFix the crash on resume\tacme/app#12\n'
+  printf '2026-03-11T11:00:00\t50\tFix the crash on wake\tacme/app#12\n'
+  printf '2026-03-12T10:00:00\t30\tWrite up the meeting\thome/notes#3\n'
+  printf '2026-03-13T10:00:00\t20\n'
+} >> "$XDG_STATE_HOME/pomo/history.log"
+by_repository="$(printf '%s\n' '   3 sessions    1 h 55 min  (local tasks)' \
+                               '   2 sessions    1 h 15 min  acme/app' \
+                               '   1 session     0 h 30 min  home/notes' \
+                               '   1 session     0 h 20 min  (no task)')"
+# What the lines of the stats by repository add up to, as the last line of
+# `pomo stats` says it.
+added_up() {
+  awk '{ sessions += $1; minutes += $3 * 60 + $5 }
+       END { printf "All time:    %d sessions, %d h %d min of focus", sessions, minutes / 60, minutes % 60 }'
+}
+ok "stats --by-repository prints a line for each, the most time first" '[ "$("$P" stats --by-repository)" = "$by_repository" ]'
+ok "whose lines add up to all time"       '[ "$("$P" stats --by-repository | added_up)" = "$("$P" stats | tail -n 1)" ]'
+ok "and it asked GitHub nothing"          '[ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
 
 exit $fail

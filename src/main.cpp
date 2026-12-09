@@ -205,14 +205,30 @@ static int printTasks() {
     return 0;
 }
 
+// A line of the stats by task or by repository: the sessions, the time they
+// add up to, and whose they are.
+static void printTaken(int sessions, int minutes, const QString &name) {
+    QTextStream(stdout) << QString::number(sessions).rightJustified(4) << (sessions == 1 ? " session   " : " sessions  ")
+                        << QString::number(minutes / 60).rightJustified(3) << " h "
+                        << QString::number(minutes % 60).rightJustified(2) << " min  " << name << "\n";
+}
+
 static int printTaskStats() {
     // The history has what was done and the task list what each task is
     // called now; both are files, so no Pomo needs to be open.
-    QTextStream out(stdout);
-    for (const Stats::TaskTotal &total : Stats::byTask(stateDirectory())) {
-        out << QString::number(total.sessions).rightJustified(4) << (total.sessions == 1 ? " session   " : " sessions  ")
-            << QString::number(total.minutes / 60).rightJustified(3) << " h " << QString::number(total.minutes % 60).rightJustified(2)
-            << " min  " << (total.task.isEmpty() ? QString("(no task)") : total.task) << "\n";
+    for (const Stats::TaskTotal &total : Stats::byTask(stateDirectory()))
+        printTaken(total.sessions, total.minutes, total.task.isEmpty() ? QString("(no task)") : total.task);
+    return 0;
+}
+
+static int printRepositoryStats() {
+    // The task list has the repository of each issue as well, and an id in
+    // the history has it where the list has lost the task: files again, so
+    // no Pomo needs to be open and nobody asks GitHub.
+    for (const Stats::Group &group : Stats::byRepository(stateDirectory())) {
+        printTaken(group.sessions, group.minutes,
+                   group.kind == Stats::Group::Repository ? group.name
+                   : group.kind == Stats::Group::LocalTasks ? QString("(local tasks)") : QString("(no task)"));
     }
     return 0;
 }
@@ -329,6 +345,8 @@ int main(int argc, char *argv[]) {
     if (command == "stats") {
         if (second == "--by-task")
             return printTaskStats();
+        if (second == "--by-repository")
+            return printRepositoryStats();
         return printStats();
     }
     if (command == "task") {
@@ -367,6 +385,8 @@ int main(int argc, char *argv[]) {
                                "  status [--json] Say what the timer is doing; exits 0 running, 1 paused, 3 not open\n"
                                "  stats           Count the focus sessions finished today, this week, and ever\n"
                                "  stats --by-task Count the sessions and the time each task took\n"
+                               "  stats --by-repository\n"
+                               "                  Count them for each repository, for the local tasks together, and for no task\n"
                                "  task [<name>]   Print the current task, or pick one by name, adding it when it's new; --clear picks none\n"
                                "  task --done     Mark the current task done, which closes an issue on GitHub; exits 1 no current task, 2 no answer in time, 3 not open, 4 issue not closed\n"
                                "  tasks           Print the open tasks, one a line; an issue's ends with its repository and number\n"

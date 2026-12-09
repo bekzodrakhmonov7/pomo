@@ -161,6 +161,7 @@ For scripts and keybindings:
 | `pomo status [--json]` | What the timer is doing |
 | `pomo stats` | Focus sessions finished today, this week, and ever |
 | `pomo stats --by-task` | The sessions and the time each task took |
+| `pomo stats --by-repository` | The same for each repository, for the local tasks together, and for no task |
 | `pomo task [<name>]` | The current task: prints it, or picks the task of that name, adding it when it's new; `--clear` clears it |
 | `pomo task --done` | Mark the current task done, which closes an issue on GitHub; its exit code says how that went |
 | `pomo tasks` | The open tasks, one a line; an issue's ends with its repository and number |
@@ -450,6 +451,23 @@ for the task you added under that name, the first of them if you gave the
 name to more than one, and stay with it when you rename it: its row in the
 task list has them too. A name you never added as a task is counted under
 the name alone.
+
+`pomo stats --by-repository` adds the same sessions up by repository: a line
+for each repository whose issues you focused on, one for the local tasks
+together and one for the sessions of no task, the most time first:
+
+```
+   9 sessions    3 h 45 min  acme/app
+   6 sessions    2 h 30 min  (local tasks)
+   2 sessions    0 h 50 min  (no task)
+```
+
+It counts all time, and its lines add up to the "All time" of `pomo stats`.
+An issue is counted for its repository whatever has become of it: done, no
+longer given by GitHub, or set aside with the source switched off. Sessions
+written down before Pomo kept a task list, with a name and no id, are
+counted among the local tasks. Like the other stats it reads what Pomo
+saved, so it works with Pomo closed, and it runs no `gh`.
 
 ## Shortcuts
 
