@@ -5012,7 +5012,7 @@ private slots:
 
         // Over the task list, the task list's keys come first.
         QTest::keyClick(w.window, Qt::Key_Question);
-        QTRY_COMPARE(keys().mid(0, 7), (QStringList{"↑ ↓ / K J", "Enter", "Esc", "X", "A", "E", "Delete"}));
+        QTRY_COMPARE(keys().mid(0, 8), (QStringList{"↑ ↓ / K J", "Enter", "Esc", "X", "A", "E", "Delete", "F5"}));
         for (const char *key : {"Space", "S", "T", "N", "M", "?", "Q", "Ctrl+Q"})
             QVERIFY2(keys().contains(key), key);
         // X is a key of each view: of the task under the cursor in the one,
@@ -5840,6 +5840,90 @@ private slots:
         QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
         QCOMPARE(w.rig.backend->task(), QString());
         QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void f5BringsTheIssuesUpToDateAndAsksOnlyOnceAtATime()
+    {
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        Window w([&](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume"}));
+        QVERIFY(w.answered());
+        QCOMPARE(w.gh.said().size(), 1);
+
+        // An issue I assigned to myself a moment ago is not in the task list
+        // yet. F5 asks GitHub there and then: the issue is in the list, which
+        // stayed up meanwhile, with the cursor on the task it was on.
+        w.gh.assign({crash, meeting});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(w.github->refreshing());
+        QCOMPARE(w.view(), QString("tasks"));
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Write up the meeting"}));
+        QCOMPARE(w.names("cursor"), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.gh.said().size(), 2);
+        QCOMPARE(w.gh.said().at(1), w.gh.said().at(0));
+
+        // gh is slow. While it is being asked, neither F5 again nor the task
+        // list shown again asks a second time.
+        writeFile(w.gh.held, "");
+        w.gh.assign({meeting});
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QTRY_COMPARE(w.gh.said().size(), 3);
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.github->refreshing());
+        QVERIFY(QFile::remove(w.gh.held));
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting"}));
+        // Asked once more after that, gh was called four times in all: a
+        // call started meanwhile would have been noted by now.
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(w.answered());
+        QCOMPARE(w.gh.said().size(), 4);
+
+        // F5 held asks once, and not again each time it repeats.
+        for (int i = 0; i < 5; ++i) {
+            QKeyEvent repeat(QEvent::KeyPress, Qt::Key_F5, Qt::NoModifier, QString(), true);
+            QCoreApplication::sendEvent(w.window, &repeat);
+        }
+        QVERIFY(!w.github->refreshing());
+        QTest::keyRelease(w.window, Qt::Key_F5);
+
+        // It is a key of the task list. Under the shortcuts it asks nothing,
+        // like the list's other keys, and while a name is typed neither.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(!w.github->refreshing());
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(!w.github->refreshing());
+        QVERIFY(w.line() && w.line()->hasActiveFocus());
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        // In the timer's view it asks nothing either.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("timer"));
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(!w.github->refreshing());
+        QCOMPARE(w.gh.said().size(), 4);
+
+        // The timer was never touched by any of it.
+        QVERIFY(!w.rig.backend->running());
+        QCOMPARE(w.rig.backend->remaining(), 25 * 60);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

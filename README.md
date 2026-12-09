@@ -335,11 +335,15 @@ Switched on, Pomo asks GitHub each time the task list is shown for the open
 issues assigned to you, in any repository, and each one joins the task list
 as a task with the issue's title for its name. The window doesn't wait for
 the answer: the list is there at once, and the issues are in it when GitHub
-has answered. Pomo asks through [`gh`](https://cli.github.com), GitHub's own
-command, as whoever is signed in to it with `gh auth login`, and keeps no
-token of its own. With the setting left out, Pomo never runs `gh`; and when
-`gh` isn't installed, isn't signed in or can't reach GitHub, the task list
-stays as it was.
+has answered. `F5` in the task list asks again there and then, for an issue
+you assigned to yourself a moment ago. GitHub is asked once at a time: `F5`
+while an answer is still on its way starts no second search.
+
+Pomo asks through [`gh`](https://cli.github.com), GitHub's own command, as
+whoever is signed in to it with `gh auth login`, and keeps no token of its
+own. With the setting left out, Pomo never runs `gh`; and when `gh` isn't
+installed, isn't signed in or can't reach GitHub, the task list stays as it
+was.
 
 Issues and local tasks, the ones made in Pomo itself, are one list, in the
 one order. An issue's row says where it is from under its name, its
@@ -400,6 +404,7 @@ In the task list:
 | A | Add a task |
 | E | Rename the task |
 | Delete | Remove the task |
+| F5 | Refresh the issues |
 
 In the timer's view:
 

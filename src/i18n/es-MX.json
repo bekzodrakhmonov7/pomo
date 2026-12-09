@@ -41,6 +41,7 @@
   "Add a task": "Agregar una tarea",
   "Rename the task": "Cambiar el nombre de la tarea",
   "Remove the task": "Eliminar la tarea",
+  "Refresh the issues": "Actualizar los issues",
   "Show the tasks or the timer": "Mostrar las tareas o el temporizador",
   "Clear the current task": "Quitar la tarea actual",
   "No task": "Sin tarea",
