@@ -43,22 +43,52 @@ ColumnLayout {
         view.window.view = "timer"
     }
 
+    // Whether a name is being typed: the line under the list is open, and
+    // has the keys. What is typed then is text, so the task list's shortcuts
+    // are off for as long, and the window switches its own off as well.
+    // Enter takes the name, and Esc gives up; a view that is no longer up
+    // has given up too.
+    property bool typing: false
+    Connections {
+        target: view
+        function onUpChanged() { if (!view.up) view.typing = false }
+    }
+
+    // Opens the line for the name of a task to add.
+    function ask() {
+        line.text = ""
+        line.justOpened = true
+        typing = true
+    }
+
+    // Adds what the line holds as a task and puts the cursor on it,
+    // wherever the task list has its row.
+    function enter() {
+        typing = false
+        const id = backend.addTask(line.text)
+        if (id !== "")
+            cursor = tasks.rowOf(id)
+    }
+
     // The task list's shortcuts. They are off while the shortcuts are over
     // the view: the arrows scroll those then, and Esc closes them.
-    readonly property bool listening: up && !window.helpVisible
+    readonly property bool listening: up && !window.helpVisible && !typing
     Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(-1) }
     Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(1) }
     Shortcut {
         sequences: ["Return", "Enter"]; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
         onActivated: view.pick(view.cursor)
     }
-    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.window.view = "timer" }
+    // Esc held to give up a name is still down once the name is gone, and
+    // would go on to leave the task list: it acts on the press alone.
+    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.window.view = "timer" }
     // Marks the task under the cursor done. A held key would go on to the
     // tasks after it, so it acts once.
     Shortcut {
         sequence: "X"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
         onActivated: backend.markDone(tasks.idAt(view.cursor))
     }
+    Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.ask() }
 
     // The same keys with what each does, as the shortcuts list them.
     readonly property var keys: [
@@ -66,6 +96,7 @@ ColumnLayout {
         ["Enter", qsTr("Pick the task and show the timer")],
         ["Esc", qsTr("Show the timer")],
         ["X", qsTr("Mark the task done")],
+        ["A", qsTr("Add a task")],
     ]
 
     Label {
@@ -194,9 +225,35 @@ ColumnLayout {
             width: Math.min(implicitWidth, parent.width)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: qsTr("No tasks yet")
+            text: qsTr("No tasks yet. Press A to add one.")
             color: view.window.soft(0.65)
             font.pixelSize: 14
+        }
+    }
+
+    // The line a task's name is typed into, there only while one is typed.
+    // It has the keys for exactly as long: out of sight it would go on
+    // taking them, and what was meant for the task list would be typed.
+    TextField {
+        id: line
+        objectName: "line"
+        Layout.fillWidth: true
+        visible: view.typing
+        focus: view.typing
+        placeholderText: qsTr("Add a task")
+        font.pixelSize: 15
+        onAccepted: view.enter()
+        Keys.onEscapePressed: view.typing = false
+
+        // The key that opened the line may still be down, and a held key
+        // repeats: what it repeats is no part of the name. The first key
+        // pressed afresh is.
+        property bool justOpened: false
+        Keys.onPressed: event => {
+            if (justOpened && event.isAutoRepeat)
+                event.accepted = true
+            else
+                justOpened = false
         }
     }
 }

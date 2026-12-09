@@ -38,14 +38,20 @@ QString TaskList::tidy(const QString &name) {
     return name.simplified().left(120).trimmed();
 }
 
+TaskList::Task TaskList::named(const QString &untidy) const {
+    const QString name = tidy(untidy);
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
+                                 [&](const Task &known) { return known.state == Open && known.name == name; });
+    return it == m_tasks.end() ? Task() : *it;
+}
+
 TaskList::Task TaskList::findOrAdd(const QString &untidy) {
     const QString name = tidy(untidy);
     if (name.isEmpty())
         return {};
-    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
-                                 [&](const Task &known) { return known.state == Open && known.name == name; });
-    if (it != m_tasks.end())
-        return *it;
+    const Task known = named(name);
+    if (!known.id.isEmpty())
+        return known;
     Task task;
     // A local task's id is twelve digits out of the hat. A number counted
     // up would start over with a lost file, and the history would then take

@@ -266,6 +266,15 @@ over, whether it runs out or is skipped or restarted, so a session that
 finishes is still added to it; after that there is no current task. Marked
 done at any other time, it stops being the current task at once.
 
+`A` in the task list adds a task without leaving the window. It opens a line
+under the list; type a name and press Enter, and the task is in the task
+list with the cursor on it, for Enter to pick. `Esc` gives the name up, and
+an empty one adds nothing. While the line is open every key is the name's:
+`Q` doesn't close the window, `T` doesn't show the timer, and `Ctrl+Z` takes
+back what was typed. Only `Ctrl+Q` still quits. The name is tidied as
+`pomo task` tidies it, and a name that an open task already has takes the
+cursor to that task instead of making a second one.
+
 `pomo task --done` marks the current task done from a terminal, as `X` does
 in the timer's view, and `pomo undo` takes the mark back. It needs Pomo
 open, and exits 1 when there is no current task.
@@ -307,6 +316,7 @@ In the task list:
 | Enter | Pick the task and show the timer |
 | Esc | Show the timer |
 | X | Mark the task done |
+| A | Add a task |
 
 In the timer's view:
 

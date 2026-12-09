@@ -180,6 +180,18 @@ void Backend::markDone(const QString &id) {
     tasksDiffer(words(change, false));
 }
 
+QString Backend::addTask(const QString &name) {
+    const TaskList::Task known = m_tasks.named(name);
+    if (!known.id.isEmpty()) {
+        emit announced(tr("Already in the task list: %1").arg(known.name));
+        return known.id;
+    }
+    const TaskList::Task task = m_tasks.findOrAdd(name);
+    if (!task.id.isEmpty())
+        tasksDiffer(tr("Added: %1").arg(task.name));
+    return task.id;
+}
+
 Backend::Step Backend::stepOf(const TaskList::Change &change) const {
     Step step;
     step.ofTheTimer = false;

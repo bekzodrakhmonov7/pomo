@@ -90,10 +90,14 @@ ApplicationWindow {
         return ink(1)
     }
 
+    // Whether the name of a task is being typed. Every key is the name's
+    // then: all of the window's shortcuts are off, but for Ctrl+Q.
+    readonly property bool typing: taskList.typing
+
     // The window's own shortcuts, which act whichever view is up; a view
     // keeps its own. A held key repeats forty times a second, which would
     // flip the shortcuts or the alarm back and forth, so each acts once.
-    Shortcut { sequences: ["?", "F1"]; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequences: ["?", "F1"]; context: Qt.ApplicationShortcut; enabled: !win.typing; autoRepeat: false; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: win.helpVisible = false }
     // While the shortcuts are up the arrows are theirs, for a window too
     // small to show them all; a view's own arrows are off meanwhile.
@@ -101,30 +105,31 @@ ApplicationWindow {
     Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: helpRows.scroll(1) }
     // Q closes the window, which leaves a running timer going in the
     // background; Ctrl+Q quits Pomo whatever the timer is doing.
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.close() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !win.typing; autoRepeat: false; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: Qt.quit() }
     Shortcut {
-        sequence: "T"; context: Qt.ApplicationShortcut; autoRepeat: false
+        sequence: "T"; context: Qt.ApplicationShortcut; enabled: !win.typing; autoRepeat: false
         onActivated: win.view = win.view === "timer" ? "tasks" : "timer"
     }
     // The task stays in the task list; the focus sessions from here on are
     // added to no task.
     Shortcut {
-        sequence: "N"; context: Qt.ApplicationShortcut; autoRepeat: false
+        sequence: "N"; context: Qt.ApplicationShortcut; enabled: !win.typing; autoRepeat: false
         onActivated: { backend.task = ""; win.announce(qsTr("No task")) }
     }
     // Undo and redo are the window's, since what they take back and put
-    // back is the timer's and the task list's alike, in one order.
-    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; onActivated: backend.undo() }
+    // back is the timer's and the task list's alike, in one order. In a
+    // name that is being typed they take back and put back what was typed.
+    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: backend.undo() }
     // StandardKey.Redo is Ctrl+Shift+Z here already; naming it twice made
     // the two tie, and a tie never fires.
-    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; onActivated: backend.redo() }
+    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: backend.redo() }
     Shortcut {
-        sequence: "M"; context: Qt.ApplicationShortcut; autoRepeat: false
+        sequence: "M"; context: Qt.ApplicationShortcut; enabled: !win.typing; autoRepeat: false
         onActivated: { alarm.toggle(); win.announce(alarm.enabled ? qsTr("Alarm on") : qsTr("Alarm off")) }
     }
     Shortcut {
-        sequence: "D"; context: Qt.ApplicationShortcut; autoRepeat: false
+        sequence: "D"; context: Qt.ApplicationShortcut; enabled: !win.typing; autoRepeat: false
         onActivated: {
             quiet.toggle()
             win.announce(quiet.enabled ? qsTr("Focus silences notifications") : qsTr("Focus leaves notifications on"))

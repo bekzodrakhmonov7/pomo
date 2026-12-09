@@ -236,6 +236,31 @@ struct Window {
         return label ? label->property("text").toString() : QString();
     }
 
+    // Types text as the keyboard would, a key for each character, to
+    // whatever in the window has the keys at that moment.
+    void type(const QString &text) {
+        for (const QChar character : text) {
+            if (character.unicode() < 128) {
+                QTest::keyClick(window, character.toLatin1());
+                continue;
+            }
+            // A letter that is on no key Qt Test knows arrives as its text.
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, QString(character));
+            QCoreApplication::sendEvent(window, &press);
+            QKeyEvent release(QEvent::KeyRelease, Qt::Key_unknown, Qt::NoModifier, QString(character));
+            QCoreApplication::sendEvent(window, &release);
+        }
+    }
+
+    // The line a task's name is typed into, when it is open; null when not.
+    QQuickItem *line() const {
+        QQuickItem *line = item(window->contentItem(), "line");
+        return line && line->isVisible() ? line : nullptr;
+    }
+
+    // What that line holds; empty when it is not open as well.
+    QString typed() const { return line() ? line()->property("text").toString() : QString(); }
+
     // The view that is up, by what is in sight: the task list or the timer's
     // ring. Empty when it is neither or both.
     QString view() const {
@@ -2594,6 +2619,18 @@ private slots:
         // that come under the cursor after it.
         hold(Qt::Key_X, "x");
         QCOMPARE(openTasks(w.rig.dir), (QStringList{"Problem set 2", "Read chapter 4"}));
+        // A held opens the line for a name, and is not the name's first
+        // letters. Once it is let go, the key is a letter like any other.
+        hold(Qt::Key_A, "a");
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QCOMPARE(w.typed(), QString());
+        w.type("aa");
+        QCOMPARE(w.typed(), QString("aa"));
+        // Esc held gives the name up, and does not leave the task list
+        // after that.
+        hold(Qt::Key_Escape, "");
+        QVERIFY(!w.line());
+        QCOMPARE(w.view(), QString("tasks"));
         // T held shows the timer once, and not the task list again.
         hold(Qt::Key_T, "t");
         QCOMPARE(w.view(), QString("timer"));
@@ -2874,14 +2911,14 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
-    void anEmptyTaskListSaysThereAreNoTasksYet()
+    void anEmptyTaskListSaysHowToAddTheFirstTask()
     {
         Window w;
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QQuickItem *empty = item(w.window->contentItem(), "empty");
         QVERIFY(empty && empty->isVisible());
-        QCOMPARE(empty->property("text").toString(), QString("No tasks yet"));
+        QCOMPARE(empty->property("text").toString(), QString("No tasks yet. Press A to add one."));
         QCOMPARE(w.names(), QStringList());
 
         // There is nothing to pick, so Enter leaves the task list where it is.
@@ -2890,12 +2927,21 @@ private slots:
 
         // In another language the line is in that language.
         write(w.rig.dir.filePath("language"), "de\n");
-        QTRY_COMPARE(empty->property("text").toString(), QString("Noch keine Aufgaben"));
+        QTRY_COMPARE(empty->property("text").toString(), QString("Noch keine Aufgaben. Drück A, um eine hinzuzufügen."));
 
-        // The line goes with the first task.
-        QVERIFY(w.control.handle("task Lecture 3"));
+        // A does as it says, and the line goes with the first task.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("Lecture 3");
+        QTest::keyClick(w.window, Qt::Key_Return);
         QTRY_COMPARE(w.names(), QStringList{"Lecture 3"});
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
         QVERIFY(!empty->isVisible());
+
+        // It is back when the last task has left the task list.
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), QStringList());
+        QVERIFY(empty->isVisible());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -3621,6 +3667,253 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void aOpensALineAndEnterAddsTheTaskTypedIntoIt()
+    {
+        // Two tasks, the first the current one.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Lecture 3"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QVERIFY(!w.line());
+
+        // A opens a line with nothing in it, and what is typed goes there.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QCOMPARE(w.typed(), QString());
+        w.type("Read chapter 4");
+        QCOMPARE(w.typed(), QString("Read chapter 4"));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2"}));
+
+        // Enter adds it as a task: the line is gone, the task is in the task
+        // list with the cursor on it, and the bottom line says so.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QVERIFY(!w.line());
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2", "Read chapter 4"}));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QCOMPARE(w.status(), QString("Added: Read chapter 4"));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2", "Read chapter 4"}));
+        // Adding is not picking: the task list stays up, and the current
+        // task is the one it was.
+        QCOMPARE(w.view(), QString("tasks"));
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+        QCOMPARE(w.names("current"), QStringList{"Lecture 3"});
+
+        // The keys are the task list's again: Enter picks the new task.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.view(), QString("timer"));
+        QCOMPARE(w.rig.backend->task(), QString("Read chapter 4"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void escGivesUpTheLineAndAnEmptyNameAddsNothing()
+    {
+        Window w([](Rig &rig) { rig.backend->setTask("Lecture 3"); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), QStringList{"Lecture 3"});
+        // The bottom line as it is while nothing has been said.
+        const QString quiet("Press ? for shortcuts");
+
+        // Esc gives up what was typed. It is the line's key meanwhile, and
+        // not the task list's: the timer is not shown by it.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("Not this one");
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QVERIFY(!w.line());
+        QCOMPARE(w.view(), QString("tasks"));
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+        QCOMPARE(w.status(), quiet);
+
+        // The line opens empty each time: what was given up is gone. Enter
+        // on it adds nothing, and neither does a name that is only spaces.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QCOMPARE(w.typed(), QString());
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QVERIFY(!w.line());
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("   ");
+        QTest::keyClick(w.window, Qt::Key_Enter);
+        QVERIFY(!w.line());
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+        QCOMPARE(w.names(), QStringList{"Lecture 3"});
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QCOMPARE(w.status(), quiet);
+        QCOMPARE(w.view(), QString("tasks"));
+
+        // With the line gone, Esc is the task list's again.
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QCOMPARE(w.view(), QString("timer"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void addingANameAnOpenTaskHasGoesToThatTask()
+    {
+        // Three tasks, the first the current one, with the cursor on it.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", "Lecture 3"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList three{"Lecture 3", "Problem set 2", "Read chapter 4"};
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+
+        // The name of the third, typed with spaces to spare: no second task
+        // of that name is made, the cursor goes to the one there is, and
+        // the bottom line says why.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("  Read  chapter 4 ");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QVERIFY(!w.line());
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QCOMPARE(w.names(), three);
+        QCOMPARE(openTasks(w.rig.dir), three);
+        QCOMPARE(w.status(), QString("Already in the task list: Read chapter 4"));
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+
+        // A task that was marked done is open no longer: its name is free,
+        // and adding it makes a new task, whose sessions are its own.
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2"}));
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("Read chapter 4");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), three);
+        QCOMPARE(w.status(), QString("Added: Read chapter 4"));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aTypedNameIsTidiedAsPomoTaskTidiesIt()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+        // Spaces before, after and in a row are not part of a name.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("  Write   the report ");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), QStringList{"Write the report"});
+        QCOMPARE(w.status(), QString("Added: Write the report"));
+        // `pomo task` with the same spaces names that very task.
+        QVERIFY(w.control.handle("task   Write   the report "));
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Write the report"});
+        QCOMPARE(w.rig.backend->task(), QString("Write the report"));
+
+        // What is pasted may have tabs and more than one line in it. A name
+        // is one line, without tabs.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QKeyEvent pasted(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, QString("Read\tchapter 4\n and 5"));
+        QCoreApplication::sendEvent(w.window, &pasted);
+        QCOMPARE(w.typed(), QString("Read\tchapter 4\n and 5"));
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), (QStringList{"Write the report", "Read chapter 4 and 5"}));
+
+        // And it is no longer than 120 characters, however long it was typed.
+        const QString typed = QString("Write the chapter on the history of timekeeping ").repeated(3);
+        QCOMPARE(typed.size(), 144);
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type(typed);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names().size(), 3);
+        QCOMPARE(w.names().last().size(), 120);
+        QVERIFY(typed.startsWith(w.names().last()));
+        QCOMPARE(openTasks(w.rig.dir).last(), w.names().last());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void whatIsTypedIntoTheLineIsTextAndNotAShortcut()
+    {
+        // Three tasks, the second the current one, and the third just
+        // marked done: something for Ctrl+Z to take back.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", "Problem set 2"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2"}));
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QCOMPARE(w.status(), QString("Done: Read chapter 4"));
+        const QSignalSpy quit(&w.engine, &QQmlEngine::quit);
+
+        // Every key that is a shortcut somewhere in the window, typed into
+        // the line: each is a letter of the name and nothing else.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        const QString keys("q s r R x t n m d j k a e ? + = -");
+        w.type(keys);
+        QCOMPARE(w.typed(), keys);
+        QVERIFY(w.window->isVisible());
+        QCOMPARE(w.view(), QString("tasks"));
+        QVERIFY(!w.window->property("helpVisible").toBool());
+        QVERIFY(!w.rig.backend->running());
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+        QVERIFY(w.alarm.enabled());
+        QVERIFY(w.quiet.enabled());
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2"}));
+        QCOMPARE(w.status(), QString("Done: Read chapter 4"));
+
+        // The keys that are no letters leave the window alone as well: the
+        // arrows move no cursor, F1 shows no shortcuts, and Ctrl+Z takes
+        // back what was typed last, not what was done to the task list.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QTest::keyClick(w.window, Qt::Key_F1);
+        QVERIFY(!w.window->property("helpVisible").toBool());
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2"}));
+        QVERIFY(w.typed() != keys);
+        QVERIFY(w.line() && w.line()->hasActiveFocus());
+
+        // With the name given up, all of those keys are the window's again.
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QVERIFY(!w.line());
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2"}));
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2", "Read chapter 4"}));
+        QTest::keyClick(w.window, Qt::Key_F1);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        QTest::keyClick(w.window, Qt::Key_F1);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("timer"));
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(w.rig.backend->running());
+
+        // Ctrl+Q is no letter of a name, and quits Pomo while one is typed
+        // as at any other time.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QCOMPARE(quit.count(), 0);
+        QTest::keyClick(w.window, Qt::Key_Q, Qt::ControlModifier);
+        QCOMPARE(quit.count(), 1);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theTaskListFollowsTheThemeTheLayoutAndTheLanguage()
     {
         Window w([](Rig &rig) { rig.backend->setTask("Lecture 3"); });
@@ -3678,7 +3971,7 @@ private slots:
 
         // Over the task list, the task list's keys come first.
         QTest::keyClick(w.window, Qt::Key_Question);
-        QTRY_COMPARE(keys().mid(0, 4), (QStringList{"↑ ↓ / K J", "Enter", "Esc", "X"}));
+        QTRY_COMPARE(keys().mid(0, 5), (QStringList{"↑ ↓ / K J", "Enter", "Esc", "X", "A"}));
         for (const char *key : {"Space", "S", "T", "N", "M", "?", "Q", "Ctrl+Q"})
             QVERIFY2(keys().contains(key), key);
         // X is a key of each view: of the task under the cursor in the one,

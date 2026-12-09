@@ -43,6 +43,10 @@ public:
     // The open task of that name, added as a local task when there is none.
     // A name with nothing in it is no task: what comes back has no id.
     Task findOrAdd(const QString &name);
+    // The open task of that name, tidied first: the one that adding the name
+    // would give back instead of a new one. A name no open task has gives
+    // back a task with no id.
+    Task named(const QString &name) const;
     // The task of that id, open or not. An id no task has gives back one
     // with no id.
     Task task(const QString &id) const;

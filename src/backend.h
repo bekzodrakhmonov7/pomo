@@ -97,6 +97,14 @@ public:
     // to it. Marked at any other time, it is the current task no longer.
     Q_INVOKABLE void markDone(const QString &id);
 
+    // Adds a local task of that name to the task list, and gives back its
+    // id, for whoever asked to point at it. The task list has no two open
+    // tasks of one name: where one has the name already, none is added and
+    // that one's id comes back. A name with nothing in it adds nothing and
+    // gives no id. Adding is not picking: the current task stays the one it
+    // was. What came of it is said with announced().
+    Q_INVOKABLE QString addTask(const QString &name);
+
     // The task list, for whoever shows it. It changes only through the
     // timer, which says so with tasksChanged().
     const TaskList &tasks() const { return m_tasks; }
