@@ -44,9 +44,7 @@ ApplicationWindow {
         if (!alarm.enabled) notes.push(qsTr("Alarm off"))
         // The issues in the task list are those of the last answer, for as
         // long as GitHub can't be asked for them.
-        if (github.failure === "no gh") notes.push(qsTr("Couldn't refresh the issues: gh is not installed."))
-        if (github.failure === "not signed in") notes.push(qsTr("Couldn't refresh the issues: gh is not signed in."))
-        if (github.failure === "no answer") notes.push(qsTr("Couldn't refresh the issues: GitHub didn't answer."))
+        if (github.error !== "") notes.push(github.error)
         return notes
     }
     function announce(text) {

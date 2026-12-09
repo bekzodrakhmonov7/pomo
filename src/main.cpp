@@ -481,6 +481,7 @@ int main(int argc, char *argv[]) {
     QObject::connect(&translator, &Translator::changed, &backend, &Backend::errorChanged);
     QObject::connect(&translator, &Translator::changed, &alarm, &Alarm::changed);
     QObject::connect(&translator, &Translator::changed, &quiet, &Quiet::changed);
+    QObject::connect(&translator, &Translator::changed, &github, &GitHub::errorChanged);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);

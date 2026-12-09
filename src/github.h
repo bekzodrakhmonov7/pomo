@@ -25,11 +25,11 @@
 //
 // Nothing waits for gh. It is started and left to answer, and the window and
 // the timer go on meanwhile. When no answer comes of it the task list keeps
-// the issues of the last one, and failure() says what was wrong until a
+// the issues of the last one, and error() says what was wrong until a
 // refresh works.
 class GitHub : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QString failure READ failure NOTIFY failureChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 
 public:
     // gh is looked for on the PATH each time it is needed; tests pass their
@@ -57,14 +57,13 @@ public:
     // yet.
     bool refreshing() const { return m_refreshing; }
 
-    // What was wrong when the issues were last to be refreshed, for the
-    // window to say in its notes: "no gh" when gh is not installed, "not
-    // signed in" when nobody is signed in to it, "no answer" for anything
-    // else, which as far as gh tells is no network. Empty once a refresh has
-    // worked, and before any was tried. It is a word and not a sentence, so
-    // that the sentence follows the language. The task list has the issues
-    // of the last answer meanwhile.
-    QString failure() const;
+    // What was wrong when the issues were last to be refreshed, in a
+    // sentence for the window to say in its notes: that gh is not installed,
+    // that nobody is signed in to it, or that GitHub didn't answer, which is
+    // anything else, and as far as gh tells no network. Empty once a refresh
+    // has worked, and before any was tried. The task list has the issues of
+    // the last answer meanwhile.
+    QString error() const;
 
     // From here on no gh is run: GitHub is asked for nothing and told
     // nothing. The task list keeps the issues it has, there is no failure
@@ -78,7 +77,8 @@ public:
     void setPatience(int ms) { m_patience = ms; }
 
 signals:
-    void failureChanged();
+    // The error is another, or is to be read again in another language.
+    void errorChanged();
     // What GitHub is being told, or could not be told, in words for the
     // user. They go where the timer's go: the timer's announced() passes
     // them on to the bottom line.

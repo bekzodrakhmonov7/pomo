@@ -335,6 +335,7 @@ struct Window {
         // As main() does, so a test can put the window in another language.
         QCoreApplication::installTranslator(&translator);
         QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+        QObject::connect(&translator, &Translator::changed, github.get(), &GitHub::errorChanged);
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", rig.backend.get());
@@ -5712,7 +5713,7 @@ private slots:
             // The task list shows, which asks GitHub, and nothing comes of
             // it: once the search has ended, badly, the list is the one it
             // was, and its tasks are there to pick as ever.
-            QTRY_VERIFY2(!w.github->failure().isEmpty(), way.what);
+            QTRY_VERIFY2(!w.github->error().isEmpty(), way.what);
             QVERIFY2(!w.github->refreshing(), way.what);
             QVERIFY2(w.gh.said().size() == (QFile::exists(w.gh.program) ? 1 : 0), way.what);
             QVERIFY2(w.names() == QStringList{"Lecture 3"}, way.what);
@@ -5729,7 +5730,7 @@ private slots:
             QTest::keyClick(w.window, Qt::Key_T);
             QVERIFY2(w.view() == "tasks", way.what);
             QTRY_VERIFY2(w.names() == (QStringList{"Lecture 3", "Fix the crash on resume"}), way.what);
-            QVERIFY2(w.github->failure().isEmpty(), way.what);
+            QVERIFY2(w.github->error().isEmpty(), way.what);
             QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
         }
     }
@@ -5759,7 +5760,7 @@ private slots:
         QVERIFY(w.github->refreshing());
         QTRY_COMPARE(w.gh.said().size(), 1);
         QVERIFY(w.answered());
-        QCOMPARE(w.github->failure(), QString("no answer"));
+        QCOMPARE(w.github->error(), QString("Couldn't refresh the issues: GitHub didn't answer."));
         QCOMPARE(w.names(), QStringList());
 
         // Shown again, the task list asks again, and a gh that answers by
@@ -5770,7 +5771,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_T);
         QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
         QCOMPARE(w.gh.said().size(), 2);
-        QCOMPARE(w.github->failure(), QString());
+        QCOMPARE(w.github->error(), QString());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

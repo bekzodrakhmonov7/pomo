@@ -108,15 +108,17 @@ void GitHub::refreshed(Answer answer) {
     m_toldMeanwhile.clear();
     if (answer.kind != m_ended) {
         m_ended = answer.kind;
-        emit failureChanged();
+        emit errorChanged();
     }
 }
 
-QString GitHub::failure() const {
+QString GitHub::error() const {
+    // Kept as how the refresh ended rather than as a sentence, so the
+    // sentence follows a language switch.
     switch (m_ended) {
-    case Answer::NoGh: return "no gh";
-    case Answer::NotSignedIn: return "not signed in";
-    case Answer::Failed: return "no answer";
+    case Answer::NoGh: return tr("Couldn't refresh the issues: gh is not installed.");
+    case Answer::NotSignedIn: return tr("Couldn't refresh the issues: gh is not signed in.");
+    case Answer::Failed: return tr("Couldn't refresh the issues: GitHub didn't answer.");
     case Answer::Fine: break;
     }
     return {};
