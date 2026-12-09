@@ -27,12 +27,21 @@ target_compile_definitions(pomo_core PUBLIC POMO_VERSION="${PROJECT_VERSION}")
 add_executable(pomo src/main.cpp src/resources.qrc)
 target_link_libraries(pomo PRIVATE pomo_core)
 
-# The tests load the real Main.qml, so they carry the resources too.
+# What every test program shares: the rigs of tests/rig.h, and the resources,
+# since the tests load the real Main.qml. Objects, so each is compiled once.
 enable_testing()
-add_executable(pomo_tests tests/pomo_tests.cpp src/resources.qrc)
-target_link_libraries(pomo_tests PRIVATE pomo_core Qt6::Concurrent Qt6::Test)
-add_test(NAME pomo_tests COMMAND pomo_tests)
-set_tests_properties(pomo_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+add_library(pomo_test_rig OBJECT tests/rig.cpp tests/rig.h src/resources.qrc)
+target_link_libraries(pomo_test_rig PUBLIC pomo_core Qt6::Concurrent Qt6::Test)
+# Each tests/*_tests.cpp is a test program of its own, named after its file
+# and known to ctest by that name, so a new one needs no line here.
+file(GLOB pomo_test_sources CONFIGURE_DEPENDS tests/*_tests.cpp)
+foreach(source ${pomo_test_sources})
+  get_filename_component(name ${source} NAME_WE)
+  add_executable(${name} ${source})
+  target_link_libraries(${name} PRIVATE pomo_test_rig)
+  add_test(NAME ${name} COMMAND ${name})
+  set_tests_properties(${name} PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+endforeach()
 # The built program itself, from its commands to quitting, in a throwaway home.
 add_test(NAME smoke COMMAND ${CMAKE_SOURCE_DIR}/tests/smoke.sh $<TARGET_FILE:pomo>)
 
