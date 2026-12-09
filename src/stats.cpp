@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QList>
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -41,6 +42,89 @@ QVector<Session> sessionsIn(const QString &stateDirectory) {
     return sessions;
 }
 
+// Whether a session is in the days that end with today: today and as many
+// days before it as make that number. A session counts for the day its end
+// belongs to. One from a day after today, written while the clock was set
+// ahead, is in none of them.
+bool inTheLast(int days, const Session &session, const QDate &today) {
+    const qint64 ago = Stats::dayOf(session.ended.toMSecsSinceEpoch()).daysTo(today);
+    return ago >= 0 && ago < days;
+}
+
+// How many days a period is.
+int daysOf(Stats::Period period) {
+    switch (period) {
+    case Stats::LastSevenDays: return 7;
+    }
+    return 7;
+}
+
+// Those sessions added up by task, as Stats::byTask() describes it. `latest`
+// counts the sessions it is given.
+QVector<Stats::TaskTotal> byTaskOf(const QVector<Session> &sessions, const TaskList &tasks) {
+    QVector<Stats::TaskTotal> totals;
+    int line = 0;
+    for (const Session &session : sessions) {
+        // A session counts for the task of its id. One written before Pomo
+        // kept a task list has a name and no id: it counts for the task that
+        // name became, the local task that was added under it, and under
+        // the name alone where there never was one.
+        const bool nameAlone = session.id.isEmpty() && !session.name.isEmpty();
+        const QString id = nameAlone ? tasks.addedUnder(session.name).id : session.id;
+        auto it = std::find_if(totals.begin(), totals.end(), [&](const Stats::TaskTotal &t) {
+            return t.id == id && (!id.isEmpty() || t.task == session.name);
+        });
+        if (it == totals.end())
+            it = totals.insert(totals.end(), Stats::TaskTotal{id, session.name, 0, 0});
+        it->task = session.name;
+        ++it->sessions;
+        it->minutes += session.minutes;
+        it->latest = ++line;
+    }
+    // A task goes by the name it has now. One the list doesn't know keeps
+    // the name its last session was written with.
+    for (Stats::TaskTotal &total : totals) {
+        const TaskList::Task task = tasks.task(total.id);
+        if (!task.id.isEmpty())
+            total.task = task.name;
+    }
+    std::stable_sort(totals.begin(), totals.end(),
+                     [](const Stats::TaskTotal &a, const Stats::TaskTotal &b) { return a.minutes > b.minutes; });
+    return totals;
+}
+
+// Those sessions added up by repository, as Stats::byRepository() describes
+// it. The groups are made from the stats by task, so which task a session
+// is of is decided in one place.
+QVector<Stats::Group> byRepositoryOf(const QVector<Session> &sessions, const TaskList &tasks) {
+    QVector<Stats::Group> groups;
+    for (const Stats::TaskTotal &total : byTaskOf(sessions, tasks)) {
+        // An issue belongs to its repository: the one the task list has
+        // for it, and where the list no longer knows the task, the one its
+        // id is made of. Any other task belongs to the local tasks. The
+        // sessions of no task have neither an id nor a name.
+        const TaskList::Task task = tasks.task(total.id);
+        const QString repository = task.id.isEmpty() ? TaskList::repositoryIn(total.id) : task.repository;
+        Stats::Group group;
+        if (!repository.isEmpty()) {
+            group.kind = Stats::Group::Repository;
+            group.name = repository;
+        } else if (!total.id.isEmpty() || !total.task.isEmpty()) {
+            group.kind = Stats::Group::LocalTasks;
+        }
+        auto it = std::find_if(groups.begin(), groups.end(), [&](const Stats::Group &known) {
+            return known.kind == group.kind && known.name == group.name;
+        });
+        if (it == groups.end())
+            it = groups.insert(groups.end(), group);
+        it->sessions += total.sessions;
+        it->minutes += total.minutes;
+    }
+    std::stable_sort(groups.begin(), groups.end(),
+                     [](const Stats::Group &a, const Stats::Group &b) { return a.minutes > b.minutes; });
+    return groups;
+}
+
 }  // namespace
 
 QDate Stats::dayOf(qint64 ms) {
@@ -51,14 +135,13 @@ Stats::Counts Stats::counts(const QString &stateDirectory, qint64 now) {
     Counts counts;
     const QDate today = dayOf(now);
     for (const Session &session : sessionsIn(stateDirectory)) {
-        const qint64 ago = dayOf(session.ended.toMSecsSinceEpoch()).daysTo(today);
         ++counts.all;
         counts.allMinutes += session.minutes;
-        if (ago >= 0 && ago < 7) {
+        if (inTheLast(daysOf(LastSevenDays), session, today)) {
             ++counts.week;
             counts.weekMinutes += session.minutes;
         }
-        if (ago == 0) {
+        if (inTheLast(1, session, today)) {
             ++counts.today;
             counts.todayMinutes += session.minutes;
         }
@@ -71,63 +154,34 @@ QVector<Stats::TaskTotal> Stats::byTask(const QString &stateDirectory) {
 }
 
 QVector<Stats::TaskTotal> Stats::byTask(const QString &stateDirectory, const TaskList &tasks) {
-    QVector<TaskTotal> totals;
-    int line = 0;
-    for (const Session &session : sessionsIn(stateDirectory)) {
-        // A session counts for the task of its id. One written before Pomo
-        // kept a task list has a name and no id: it counts for the task that
-        // name became, the local task that was added under it, and under
-        // the name alone where there never was one.
-        const bool nameAlone = session.id.isEmpty() && !session.name.isEmpty();
-        const QString id = nameAlone ? tasks.addedUnder(session.name).id : session.id;
-        auto it = std::find_if(totals.begin(), totals.end(), [&](const TaskTotal &t) {
-            return t.id == id && (!id.isEmpty() || t.task == session.name);
-        });
-        if (it == totals.end())
-            it = totals.insert(totals.end(), TaskTotal{id, session.name, 0, 0});
-        it->task = session.name;
-        ++it->sessions;
-        it->minutes += session.minutes;
-        it->latest = ++line;
-    }
-    // A task goes by the name it has now. One the list doesn't know keeps
-    // the name its last session was written with.
-    for (TaskTotal &total : totals) {
-        const TaskList::Task task = tasks.task(total.id);
-        if (!task.id.isEmpty())
-            total.task = task.name;
-    }
-    std::stable_sort(totals.begin(), totals.end(),
-                     [](const TaskTotal &a, const TaskTotal &b) { return a.minutes > b.minutes; });
-    return totals;
+    return byTaskOf(sessionsIn(stateDirectory), tasks);
 }
 
 QVector<Stats::Group> Stats::byRepository(const QString &stateDirectory) {
-    const TaskList tasks(stateDirectory);
-    QVector<Group> groups;
-    for (const TaskTotal &total : byTask(stateDirectory, tasks)) {
-        // An issue belongs to its repository: the one the task list has
-        // for it, and where the list no longer knows the task, the one its
-        // id is made of. Any other task belongs to the local tasks. The
-        // sessions of no task have neither an id nor a name.
-        const TaskList::Task task = tasks.task(total.id);
-        const QString repository = task.id.isEmpty() ? TaskList::repositoryIn(total.id) : task.repository;
-        Group group;
-        if (!repository.isEmpty()) {
-            group.kind = Group::Repository;
-            group.name = repository;
-        } else if (!total.id.isEmpty() || !total.task.isEmpty()) {
-            group.kind = Group::LocalTasks;
-        }
-        auto it = std::find_if(groups.begin(), groups.end(), [&](const Group &known) {
-            return known.kind == group.kind && known.name == group.name;
-        });
-        if (it == groups.end())
-            it = groups.insert(groups.end(), group);
-        it->sessions += total.sessions;
-        it->minutes += total.minutes;
+    return byRepositoryOf(sessionsIn(stateDirectory), TaskList(stateDirectory));
+}
+
+int Stats::Summary::share(int of) const {
+    return minutes > 0 ? int(std::lround(100.0 * of / minutes)) : 0;
+}
+
+Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint64 now) {
+    return summary(stateDirectory, TaskList(stateDirectory), period, now);
+}
+
+Stats::Summary Stats::summary(const QString &stateDirectory, const TaskList &tasks, Period period, qint64 now) {
+    // The sessions of the period first: the total and the groups are both
+    // added up from those, so they are of the same days.
+    const QDate today = dayOf(now);
+    QVector<Session> sessions;
+    for (const Session &session : sessionsIn(stateDirectory)) {
+        if (inTheLast(daysOf(period), session, today))
+            sessions.append(session);
     }
-    std::stable_sort(groups.begin(), groups.end(),
-                     [](const Group &a, const Group &b) { return a.minutes > b.minutes; });
-    return groups;
+    Summary summary;
+    summary.sessions = sessions.size();
+    for (const Session &session : sessions)
+        summary.minutes += session.minutes;
+    summary.groups = byRepositoryOf(sessions, tasks);
+    return summary;
 }

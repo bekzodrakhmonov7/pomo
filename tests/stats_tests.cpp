@@ -1,18 +1,57 @@
 #include "rig.h"
 
+// Sessions and their minutes as the tests here write them: "2 sessions, 50
+// min".
+static QString tally(int sessions, int minutes)
+{
+    return QString("%1 %2, %3 min").arg(sessions).arg(sessions == 1 ? "session" : "sessions").arg(minutes);
+}
+
+// A group with what it took, named the way `pomo stats --by-repository`
+// names it: "acme/app: 2 sessions, 50 min".
+static QString tally(const Stats::Group &group)
+{
+    const QString name = group.kind == Stats::Group::Repository ? group.name
+                         : group.kind == Stats::Group::LocalTasks ? "(local tasks)" : "(no task)";
+    return name + ": " + tally(group.sessions, group.minutes);
+}
+
 // The stats by repository of what a Pomo saved in that directory, a line
-// for each group in the order the stats give them, named the way
-// `pomo stats --by-repository` names them: "acme/app: 2 sessions, 50 min".
+// for each group in the order the stats give them.
 static QStringList byRepository(const QTemporaryDir &dir)
 {
     QStringList lines;
-    for (const Stats::Group &group : Stats::byRepository(dir.path())) {
-        const QString name = group.kind == Stats::Group::Repository ? group.name
-                             : group.kind == Stats::Group::LocalTasks ? "(local tasks)" : "(no task)";
-        lines << QString("%1: %2 %3, %4 min").arg(name).arg(group.sessions)
-                     .arg(group.sessions == 1 ? "session" : "sessions").arg(group.minutes);
-    }
+    for (const Stats::Group &group : Stats::byRepository(dir.path()))
+        lines << tally(group);
     return lines;
+}
+
+// The stats of the last seven days of what a Pomo saved in that directory,
+// asked at that moment: the total first, and then a line for each group in
+// the order the stats give them, which ends with the group's share of the
+// total.
+static QStringList lastSevenDays(const QTemporaryDir &dir, qint64 now)
+{
+    const Stats::Summary stats = Stats::summary(dir.path(), Stats::LastSevenDays, now);
+    QStringList lines{tally(stats.sessions, stats.minutes)};
+    for (const Stats::Group &group : stats.groups)
+        lines << QString("%1, %2%").arg(tally(group)).arg(stats.share(group.minutes));
+    return lines;
+}
+
+// A moment of March 2026, the month a rig's clock starts in, on its 10th.
+static qint64 march(int day, int hour, int minute = 0)
+{
+    return QDateTime(QDate(2026, 3, day), QTime(hour, minute)).toMSecsSinceEpoch();
+}
+
+// Days go by with Pomo left open and its timer, used before, standing still.
+// The first press of a new day only brings up the day's timer, so it is
+// pressed here, and the next one starts a focus session.
+static void daysLater(Rig &rig, int days)
+{
+    rig.sleep(days * 24 * 3600000LL);
+    rig.backend->toggle();
 }
 
 // The stats, asked of their module the way the commands and the window ask:
@@ -188,6 +227,152 @@ private slots:
         QTemporaryDir alone;
         QVERIFY(QFile::copy(w.rig.backend->historyFile(), alone.filePath("history.log")));
         QCOMPARE(byRepository(alone), counted);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theLastSevenDaysAreTodayAndTheSixDaysBefore()
+    {
+        Rig rig;
+        // A new Pomo has no history: nothing in the last seven days.
+        QCOMPARE(lastSevenDays(rig.dir, rig.now), QStringList{"0 sessions, 0 min"});
+
+        // Two focus sessions on the 10th of March, one on the 16th and one,
+        // of no task, on the 17th.
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 6);
+        finish(rig, "Problem set 1");
+        daysLater(rig, 1);
+        finish(rig, "");
+        QCOMPARE(readFile(rig.backend->historyFile()).count('\n'), 4);
+
+        // On the 10th the last seven days have that day's two.
+        QCOMPARE(lastSevenDays(rig.dir, march(10, 23)),
+                 (QStringList{"2 sessions, 50 min", "(local tasks): 2 sessions, 50 min, 100%"}));
+        // The 16th is the last day that still has them: it is today, and
+        // the 10th is the sixth day before it.
+        QCOMPARE(lastSevenDays(rig.dir, march(16, 23)),
+                 (QStringList{"3 sessions, 75 min", "(local tasks): 3 sessions, 75 min, 100%"}));
+        // On the 17th they are a day too old.
+        const QStringList without{"2 sessions, 50 min", "(local tasks): 1 session, 25 min, 50%",
+                                  "(no task): 1 session, 25 min, 50%"};
+        QCOMPARE(lastSevenDays(rig.dir, march(17, 23)), without);
+        QCOMPARE(lastSevenDays(rig.dir, march(22, 23)), without);
+        QCOMPARE(lastSevenDays(rig.dir, march(23, 23)),
+                 (QStringList{"1 session, 25 min", "(no task): 1 session, 25 min, 100%"}));
+        // After the 23rd nothing is left in them, though the history has
+        // all four.
+        QCOMPARE(lastSevenDays(rig.dir, march(24, 23)), QStringList{"0 sessions, 0 min"});
+        QCOMPARE(Stats::counts(rig.dir.path(), march(24, 23)).all, 4);
+
+        // The total is what `pomo stats` counts for the last seven days,
+        // whichever day it is asked on.
+        for (int day = 9; day <= 25; ++day) {
+            const Stats::Counts counts = Stats::counts(rig.dir.path(), march(day, 12));
+            QCOMPARE(lastSevenDays(rig.dir, march(day, 12)).first(), tally(counts.week, counts.weekMinutes));
+        }
+    }
+
+    void aDayOfTheLastSevenTurnsAtFourInTheMorning()
+    {
+        // Two focus sessions late in the night of the 10th of March: one
+        // ends five minutes before four, and still belongs to the 10th; the
+        // other runs through the turn of the day, and belongs to the 11th.
+        Rig rig;
+        rig.sleep(march(11, 3, 30) - rig.now);
+        finish(rig, "Lecture 3");
+        finish(rig, "Problem set 1");
+        const QStringList history = readFile(rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(history.size(), 2);
+        QVERIFY(history[0].startsWith("2026-03-11T03:55:00"));
+        QVERIFY(history[1].startsWith("2026-03-11T04:20:00"));
+        const QString both = "2 sessions, 50 min", later = "1 session, 25 min", neither = "0 sessions, 0 min";
+        QCOMPARE(lastSevenDays(rig.dir, rig.now).first(), both);
+
+        // Until four in the morning of the 17th it is the 16th, whose last
+        // seven days begin with the 10th.
+        QCOMPARE(lastSevenDays(rig.dir, march(17, 3, 59)).first(), both);
+        // At four the 17th begins, and the session of the 10th is too old.
+        QCOMPARE(lastSevenDays(rig.dir, march(17, 4)).first(), later);
+        // The one of the 11th is in them a day longer, to the minute.
+        QCOMPARE(lastSevenDays(rig.dir, march(18, 3, 59)).first(), later);
+        QCOMPARE(lastSevenDays(rig.dir, march(18, 4)).first(), neither);
+
+        // And a day begins at four as well: before it, the session that
+        // ended at twenty past four of the 11th is not of today yet.
+        QCOMPARE(lastSevenDays(rig.dir, march(11, 3, 59)).first(), QString("1 session, 25 min"));
+        QCOMPARE(lastSevenDays(rig.dir, march(11, 4)).first(), both);
+    }
+
+    void theLastSevenDaysShowWhatTheFocusWentToInThem()
+    {
+        // Two issues assigned to me, in two repositories.
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), (QStringList{"acme/app#12", "home/notes#3"}));
+
+        // On the 10th of March most of the focus goes to the one
+        // repository, and some to a local task.
+        finish(w.rig, "Fix the crash on resume", 4);
+        finish(w.rig, "Lecture 3");
+        // Eight days later it goes to the other repository, to two local
+        // tasks and, in one long session, to no task.
+        daysLater(w.rig, 8);
+        finish(w.rig, "Write up the meeting");
+        finish(w.rig, "Lecture 3");
+        finish(w.rig, "Problem set 1");
+        w.rig.backend->setTask("");
+        w.rig.backend->adjust(55);
+        w.rig.backend->toggle();
+        w.rig.pass(80 * 60000);
+
+        // All time has all of it.
+        QCOMPARE(byRepository(w.rig.dir),
+                 (QStringList{"acme/app: 4 sessions, 100 min", "(no task): 1 session, 80 min",
+                              "(local tasks): 3 sessions, 75 min", "home/notes: 1 session, 25 min"}));
+        // The last seven days have the groups with a session in those days,
+        // each with what it took in them, the most minutes first. A share
+        // is a group's minutes out of the total's, as a whole percent.
+        QCOMPARE(lastSevenDays(w.rig.dir, w.rig.now),
+                 (QStringList{"4 sessions, 155 min", "(no task): 1 session, 80 min, 52%",
+                              "(local tasks): 2 sessions, 50 min, 32%", "home/notes: 1 session, 25 min, 16%"}));
+        // Asked on the 10th, they were these.
+        QCOMPARE(lastSevenDays(w.rig.dir, march(10, 23)),
+                 (QStringList{"5 sessions, 125 min", "acme/app: 4 sessions, 100 min, 80%",
+                              "(local tasks): 1 session, 25 min, 20%"}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aShareIsAWholePercentAndTheSharesNeedNotAddUpToAHundred()
+    {
+        // Three groups of one session each: a third of the total is 33%.
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), QStringList{"acme/app#12"});
+        finish(w.rig, "Fix the crash on resume");
+        finish(w.rig, "Lecture 3");
+        finish(w.rig, "");
+        QCOMPARE(lastSevenDays(w.rig.dir, w.rig.now),
+                 (QStringList{"3 sessions, 75 min", "acme/app: 1 session, 25 min, 33%",
+                              "(local tasks): 1 session, 25 min, 33%", "(no task): 1 session, 25 min, 33%"}));
+
+        // A longer one for the local task: 55 of 105 minutes are 52%, and
+        // 25 are 24%.
+        w.rig.backend->setTask("Lecture 3");
+        w.rig.backend->adjust(5);
+        w.rig.backend->toggle();
+        w.rig.pass(30 * 60000);
+        QCOMPARE(lastSevenDays(w.rig.dir, w.rig.now),
+                 (QStringList{"4 sessions, 105 min", "(local tasks): 2 sessions, 55 min, 52%",
+                              "acme/app: 1 session, 25 min, 24%", "(no task): 1 session, 25 min, 24%"}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 };

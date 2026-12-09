@@ -73,4 +73,28 @@ struct Group {
 };
 QVector<Group> byRepository(const QString &stateDirectory);
 
+// A stretch of days the stats are shown for. The last seven days are today
+// and the six days before it, the days turning at four in the morning.
+enum Period { LastSevenDays };
+
+// The stats of a period, which is what the stats view shows: the sessions
+// whose day is in the period with the minutes they add up to, and what the
+// focus went to in those days. The groups are the ones the stats by
+// repository have, each with what it took in the period: a group is there
+// only when it has a session in it, and the most minutes come first.
+//
+// `now` is the present moment, as clock time, which says what today is. For
+// the last seven days the total is what `pomo stats` prints for them.
+struct Summary {
+    int sessions = 0, minutes = 0;
+    QVector<Group> groups;
+    // What those minutes are of the period's total, as a whole percent: the
+    // share of a group. Shares are rounded, each on its own, so those of a
+    // period need not add up to a hundred.
+    int share(int minutes) const;
+};
+Summary summary(const QString &stateDirectory, Period period, qint64 now);
+// The same for whoever has the task list of that state directory in hand.
+Summary summary(const QString &stateDirectory, const TaskList &tasks, Period period, qint64 now);
+
 }  // namespace Stats
