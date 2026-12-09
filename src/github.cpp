@@ -37,9 +37,15 @@ bool issuesIn(const QByteArray &printed, QVector<TaskList::Issue> *issues) {
 }  // namespace
 
 GitHub::GitHub(Backend *backend, const QString &gh, QObject *parent)
-    : QObject(parent), m_backend(backend), m_gh(gh) {
+    : QObject(parent), m_backend(backend), m_gh(gh), m_enabled(switchedOn(backend->settingsFile())) {
+    // Switched off, the source gives the task list nothing: the issues it
+    // gave when it was on are set aside for as long.
+    backend->switchGitHub(m_enabled);
+}
+
+bool GitHub::switchedOn(const QString &settingsFile) {
     // Left out, the source is off. Pomo never writes this key itself.
-    m_enabled = QSettings(backend->settingsFile(), QSettings::IniFormat).value("github/enabled", false).toBool();
+    return QSettings(settingsFile, QSettings::IniFormat).value("github/enabled", false).toBool();
 }
 
 GitHub::~GitHub() {

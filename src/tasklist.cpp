@@ -98,6 +98,9 @@ bool TaskList::takeIssues(const QVector<Issue> &answer) {
     // them. Nothing else gets into an id, which is a field of a line of the
     // history.
     static const QRegularExpression ownerAndName("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
+    // A source that is switched off has asked nothing, and has no answer.
+    if (!m_gitHub)
+        return false;
     bool changed = false;
     QSet<QString> given;
     for (const Issue &issue : answer) {
@@ -137,6 +140,20 @@ bool TaskList::takeIssues(const QVector<Issue> &answer) {
     }
     if (changed)
         save();
+    return changed;
+}
+
+bool TaskList::switchGitHub(bool on) {
+    m_gitHub = on;
+    // Nothing is saved: the file has these issues open either way, as the
+    // last answer left them.
+    bool changed = false;
+    for (Task &task : m_tasks) {
+        if (task.source == GitHub && task.state == (on ? Aside : Open)) {
+            task.state = on ? Open : Aside;
+            changed = true;
+        }
+    }
     return changed;
 }
 
@@ -231,6 +248,8 @@ void TaskList::save() const {
             {"id", task.id},
             {"name", task.name},
             {"source", task.source == GitHub ? "github" : "local"},
+            // An issue that is set aside is written as the open one it is
+            // once the source is on again.
             {"state", task.state == Done ? "done" : task.state == Removed ? "removed"
                           : task.state == Gone ? "gone" : "open"},
             {"addedAt", double(task.addedAt)},

@@ -32,7 +32,11 @@ public:
     ~GitHub() override;
 
     // Whether pomo.conf switches the source on, as it said when Pomo started.
+    // Off, the task list holds no issues, and is told so here.
     bool enabled() const { return m_enabled; }
+    // Whether a pomo.conf switches the source on, for whoever has no source
+    // to ask: `pomo tasks`, with Pomo closed.
+    static bool switchedOn(const QString &settingsFile);
 
     // Brings the issues in the task list up to date: one search for the open
     // issues assigned to whoever is signed in to gh, whose answer goes to

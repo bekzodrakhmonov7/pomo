@@ -185,10 +185,12 @@ static int task(const QStringList &words) {
 // The open tasks, a name a line, in the order the task list shows them. An
 // issue's line goes on, after a tab, with its repository and number; a name
 // has no tab in it, so a script can tell the two apart. They are read from
-// what Pomo saved, so no Pomo needs to be open.
+// what Pomo saved, so no Pomo needs to be open; the issues are among them
+// only while pomo.conf has the GitHub source switched on.
 static int printTasks() {
     QTextStream out(stdout);
-    for (const Backend::TaskRow &row : Backend::taskRows(stateDirectory())) {
+    const bool gitHub = GitHub::switchedOn(Backend::defaultSettingsFile());
+    for (const Backend::TaskRow &row : Backend::taskRows(stateDirectory(), gitHub)) {
         const QString mark = row.task.mark();
         out << row.task.name << (mark.isEmpty() ? QString() : "\t" + mark) << "\n";
     }

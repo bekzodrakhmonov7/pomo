@@ -90,10 +90,11 @@ static QString readFile(const QString &path) {
 
 // The names of the open tasks as `pomo tasks` prints them: in the task
 // list's order, read from what Pomo saved, whether or not a Pomo is open on
-// those files.
+// those files, and with the issues only when the pomo.conf there has the
+// GitHub source switched on.
 static QStringList openTasks(const QTemporaryDir &dir) {
     QStringList names;
-    for (const Backend::TaskRow &row : Backend::taskRows(dir.path()))
+    for (const Backend::TaskRow &row : Backend::taskRows(dir.path(), GitHub::switchedOn(dir.filePath("pomo.conf"))))
         names << row.task.name;
     return names;
 }
@@ -6204,6 +6205,157 @@ private slots:
         QVERIFY(w.answered());
         QCOMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Read chapter 4", "Write up the meeting"}));
         QCOMPARE(w.gh.said().size(), 3);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void withTheSourceSwitchedOffTheTaskListHoldsLocalTasksOnly()
+    {
+        // A Pomo with the source on: a local task and two issues. A focus
+        // session was spent on the first issue, which is the current task
+        // still, with the break after it waiting.
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        auto first = std::make_unique<Window>([&](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash, meeting});
+        });
+        QVERIFY(first->window);
+        QVERIFY(QTest::qWaitForWindowExposed(first->window));
+        QTRY_COMPARE(first->names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Write up the meeting"}));
+        QVERIFY(first->answered());
+        QTest::keyClick(first->window, Qt::Key_Down);
+        QTest::keyClick(first->window, Qt::Key_Return);
+        QTest::keyClick(first->window, Qt::Key_Space);
+        first->rig.pass(25 * 60000);
+        QCOMPARE(first->rig.backend->task(), QString("Fix the crash on resume"));
+        QCOMPARE(openTasks(first->rig.dir), (QStringList{"Fix the crash on resume", "Lecture 3", "Write up the meeting"}));
+
+        // The source is switched off in pomo.conf, and Pomo opened again.
+        // gh, were it asked, would answer with no issue at all.
+        auto second = std::make_unique<Window>([&](Rig &rig) {
+            writeFile(rig.dir.filePath("pomo.conf"), "[github]\nenabled=false\n");
+            Gh(rig.dir).assign({});
+        }, &first->rig);
+        first.reset();
+        {
+            Window &w = *second;
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+            // The task list holds the local task and no issue, in the window
+            // and for `pomo tasks`, and nothing is asked of gh: not when the
+            // list is shown, and not with F5.
+            QTest::keyClick(w.window, Qt::Key_T);
+            QCOMPARE(w.view(), QString("tasks"));
+            QCOMPARE(w.names(), QStringList{"Lecture 3"});
+            QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+            QTest::keyClick(w.window, Qt::Key_F5);
+            QVERIFY(!w.github->refreshing());
+            QCOMPARE(w.gh.said(), QStringList());
+            QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+
+            // An issue that was the current task is treated as a done one
+            // is: with no focus phase under way, there is no current task.
+            QCOMPARE(w.rig.backend->task(), QString());
+            // What the issue took is in the stats as before.
+            QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+
+            // An issue's title is a name like any other now: `pomo task`
+            // with it picks no issue, and adds a local task of that name.
+            QVERIFY(w.control.handle("task Write up the meeting"));
+            QTRY_COMPARE(w.names(), (QStringList{"Write up the meeting", "Lecture 3"}));
+            QCOMPARE(w.marks(), (QStringList{"", ""}));
+            QTest::keyClick(w.window, Qt::Key_Up);
+            QCOMPARE(w.names("cursor"), QStringList{"Write up the meeting"});
+            QTest::keyClick(w.window, Qt::Key_Delete);
+            QCOMPARE(w.status(), QString("Removed: Write up the meeting"));
+            QTRY_COMPARE(w.names(), QStringList{"Lecture 3"});
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+
+        // Switched on again, the issues are back as the last answer left
+        // them, at once and before GitHub has answered: they were set aside,
+        // not taken for closed. The one that was worked on has its session.
+        Window w([&](Rig &rig) {
+            writeFile(rig.dir.filePath("pomo.conf"), "[github]\nenabled=true\n");
+            const Gh gh(rig.dir);
+            gh.assign({crash, meeting});
+            writeFile(gh.held, "");
+        }, &second->rig);
+        second.reset();
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("tasks"));
+        const QStringList back{"Fix the crash on resume", "Lecture 3", "Write up the meeting"};
+        QCOMPARE(w.names(), back);
+        QCOMPARE(w.marks(), (QStringList{"acme/app#12", "", "beka/notes#3"}));
+        QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "", ""}));
+        QCOMPARE(openTasks(w.rig.dir), back);
+        QVERIFY(w.github->refreshing());
+        QVERIFY(QFile::remove(w.gh.held));
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), back);
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void anIssueKeptByItsFocusPhaseOutlastsTheSourceBeingSwitchedOff()
+    {
+        // An issue is the current task, and its focus phase is paused ten
+        // minutes in, when Pomo is quit.
+        auto first = std::make_unique<Window>([](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+        });
+        QVERIFY(first->window);
+        QVERIFY(QTest::qWaitForWindowExposed(first->window));
+        QTRY_COMPARE(first->names(), (QStringList{"Lecture 3", "Fix the crash on resume"}));
+        QVERIFY(first->answered());
+        QTest::keyClick(first->window, Qt::Key_Down);
+        QTest::keyClick(first->window, Qt::Key_Return);
+        QTest::keyClick(first->window, Qt::Key_Space);
+        first->rig.pass(10 * 60000);
+        QTest::keyClick(first->window, Qt::Key_Space);
+        QVERIFY(!first->rig.backend->running());
+
+        // Opened again with the source switched off, Pomo shows the timer
+        // where it was left, for the issue still: the session under way has
+        // its task. The task list has no issue in it.
+        Window w([](Rig &rig) { writeFile(rig.dir.filePath("pomo.conf"), "[github]\nenabled=false\n"); }, &first->rig);
+        first.reset();
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.view(), QString("timer"));
+        QCOMPARE(w.rig.backend->remaining(), 15 * 60);
+        QQuickItem *task = item(w.window->contentItem(), "task");
+        QVERIFY(task && task->isVisible());
+        QCOMPARE(task->property("text").toString(), QString("Fix the crash on resume"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.names(), QStringList{"Lecture 3"});
+        QCOMPARE(w.names("current"), QStringList());
+        QTest::keyClick(w.window, Qt::Key_T);
+
+        // X marks nothing done: the issue is no task of the list to mark.
+        QTest::keyClick(w.window, Qt::Key_X);
+        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QVERIFY(!w.rig.backend->canUndo());
+
+        // The phase runs out: the session is added to the issue, and after
+        // it there is no current task. gh was never run.
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(15 * 60000);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QVERIFY(readFile(w.rig.backend->historyFile()).endsWith("\t25\tFix the crash on resume\tacme/app#12\n"));
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+        QCOMPARE(w.rig.backend->task(), QString());
+        QVERIFY(!task->isVisible());
+        QCOMPARE(w.gh.said(), QStringList());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

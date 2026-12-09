@@ -25,10 +25,12 @@ log="$box/stubs.log"
 : > "$log"
 # The gh of whoever runs this may be signed in to GitHub, and is not to be
 # run from here. The stand-in for it comes before every other: it notes the
-# call like the rest, and answers a search for issues with one issue.
+# call like the rest, and answers a search for issues with what issues.json
+# holds, one issue to begin with. It fails for as long as gh-broken is there.
 cat > "$box/bin/gh" <<STUB
 #!/bin/bash
 echo "gh \$*" >> "$log"
+[ -e "$box/gh-broken" ] && exit 1
 [[ "\$1 \$2" == "search issues" ]] && cat "$box/issues.json"
 exit 0
 STUB
@@ -189,6 +191,47 @@ ok "it took one search through gh"        '[ "$(grep -c "^gh " "$log")" -eq 1 ] 
 ok "task picks an issue by its title"     '"$P" task Fix the crash on resume && [ "$("$P" tasks | head -n 1)" = "$issue" ] && [ "$("$P" tasks | wc -l)" -eq 4 ]'
 "$P" quit; until_true "[ ! -e \"$state\" ]"
 ok "and a closed Pomo lists it still"     '[ "$("$P" tasks | head -n 1)" = "$issue" ]'
+
+# The task list keeps up with GitHub, which each Pomo here asks once, as it
+# opens on its task list. A gh that fails leaves the issues of last time.
+touch "$box/gh-broken"
+asked="$(grep -c "^gh " "$log")"
+"$P" &
+until_true '[ "$(grep -c "^gh " "$log")" -gt "$asked" ]'
+"$P" quit; until_true "[ ! -e \"$state\" ]"
+ok "a gh that fails leaves the issues of last time" '[ "$("$P" tasks | head -n 1)" = "$issue" ]'
+rm "$box/gh-broken"
+# An issue given another title on GitHub shows it.
+sed -i 's/Fix the crash on resume/Fix the crash on wake/' "$box/issues.json"
+issue="$(printf 'Fix the crash on wake\tacme/app#12')"
+"$P" &
+ok "an issue given a new title shows it"  'until_true "\"$P\" tasks | grep -q \"^Fix the crash on wake\"" && [ "$("$P" tasks | head -n 1)" = "$issue" ]'
+"$P" quit; until_true "[ ! -e \"$state\" ]"
+# One that GitHub no longer gives leaves the task list, the current task or not.
+mv "$box/issues.json" "$box/issues.was"; echo '[]' > "$box/issues.json"
+"$P" &
+ok "an issue GitHub no longer gives leaves the task list" 'until_true "! \"$P\" tasks | grep -q \"acme/app#12\"" && [ "$("$P" tasks | wc -l)" -eq 3 ]'
+ok "and is the current task no longer"    'until_true "! \"$P\" task >/dev/null"'
+"$P" quit; until_true "[ ! -e \"$state\" ]"
+mv "$box/issues.was" "$box/issues.json"
+"$P" &
+ok "given again, it is a task again"      'until_true "\"$P\" tasks | grep -q \"acme/app#12\"" && [ "$("$P" tasks | tail -n 1)" = "$issue" ]'
+"$P" quit; until_true "[ ! -e \"$state\" ]"
+
+# Switched off again, the task list holds local tasks only and GitHub is asked
+# nothing. The issues are set aside: they are back with the source, before
+# any answer.
+sed -i '/^\[github\]/,/^\[/ s/^enabled=true$/enabled=false/' "$XDG_CONFIG_HOME/pomo/pomo.conf"
+asked="$(grep -c "^gh " "$log")"
+locals="$(printf 'Lecture 3\nLecture 3: inverses\nReading')"
+ok "switched off, tasks lists local tasks only" '[ "$("$P" tasks)" = "$locals" ]'
+"$P" &
+until_true '"$P" task --clear 2>/dev/null'
+ok "and so it does with Pomo open"        '[ "$("$P" tasks)" = "$locals" ]'
+"$P" quit; until_true "[ ! -e \"$state\" ]"
+ok "which asked GitHub nothing"           '[ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
+sed -i '/^\[github\]/,/^\[/ s/^enabled=false$/enabled=true/' "$XDG_CONFIG_HOME/pomo/pomo.conf"
+ok "switched on again, the issue is back unasked" '[ "$("$P" tasks | tail -n 1)" = "$issue" ] && [ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
 
 # A new Pomo opens on the task list; T shows the timer for Space to start.
 # A look asks GitHub for nothing, not even one whose pomo.conf has the source

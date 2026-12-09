@@ -369,6 +369,13 @@ One that is opened again, or assigned to you again, is back with the next
 answer as the task it was, with the sessions it had. An issue given another
 title on GitHub shows the new title and keeps its sessions as well.
 
+With the source switched off again, the task list holds local tasks only,
+and `pomo tasks` prints no issue. The issues of the last answer are set
+aside, not forgotten: they keep their sessions in `pomo stats --by-task`,
+one that was the current task is let go the way one that left GitHub is, and
+they are all back as the tasks they were when the source is switched on
+again.
+
 An issue is changed on GitHub, not in Pomo. `E`, `Delete` and `X` on an
 issue change nothing, and the bottom line says so; `pomo task --done` leaves
 an issue that is the current task open too. `A` and `pomo task <name>` only
