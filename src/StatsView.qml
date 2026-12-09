@@ -62,6 +62,18 @@ ColumnLayout {
         cursor = Math.max(0, Math.min(list.count - 1, cursor + rows))
     }
 
+    // Chooses a period, by its place among the three; a place past either
+    // end is none, and changes nothing. Another period has other rows. The
+    // cursor stays on its group where that has a row there too, as above,
+    // and goes to the first row where it has none: what stood in the
+    // cursor's row before says nothing about the row that is there now.
+    function choose(period) {
+        const group = stats.groupAt(cursor)
+        stats.period = period
+        if (stats.rowOf(group) < 0)
+            cursor = 0
+    }
+
     // The stats view's shortcuts. They are off while the shortcuts are over
     // the view: the arrows scroll those then, and Esc closes them.
     readonly property bool listening: up && !window.helpVisible
@@ -69,8 +81,8 @@ ColumnLayout {
     Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(1) }
     // The period after the chosen one, and the one before it. At either end
     // there is none, and the key does nothing.
-    Shortcut { sequences: ["Right", "L"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: stats.period += 1 }
-    Shortcut { sequences: ["Left", "H"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: stats.period -= 1 }
+    Shortcut { sequences: ["Right", "L"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.choose(stats.period + 1) }
+    Shortcut { sequences: ["Left", "H"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.choose(stats.period - 1) }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.window.leaveStats() }
 
     // The same keys with what each does, as the shortcuts list them.
@@ -125,7 +137,7 @@ ColumnLayout {
                     // A click chooses the period. Off under the shortcuts,
                     // so the click that closes them doesn't choose the
                     // period under it as well.
-                    TapHandler { enabled: !view.window.helpVisible; onTapped: stats.period = period.index }
+                    TapHandler { enabled: !view.window.helpVisible; onTapped: view.choose(period.index) }
                 }
             }
         }

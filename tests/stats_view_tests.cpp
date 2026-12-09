@@ -1309,6 +1309,137 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void whenThePeriodChangesTheCursorStaysOnItsRowOrGoesToTheFirst()
+    {
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), (QStringList{"acme/app#12", "home/notes#3"}));
+        fortyDaysWithIssues(w.rig);
+        QTest::keyClick(w.window, Qt::Key_G);
+        const QStringList thirty{"home/notes · 1 h 40 min · 57%", "No task · 50 min · 29%", "Local tasks · 25 min · 14%"},
+            all{"Local tasks · 2 h 30 min · 40%", "home/notes · 1 h 40 min · 27%", "acme/app · 1 h 15 min · 20%",
+                "No task · 50 min · 13%"};
+
+        // The cursor is on the one row of the last seven days, the local
+        // tasks'. In the last thirty that row is the third, and in all time
+        // the first: the cursor is on it there.
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"Local tasks · 25 min · 100%"});
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(rows(w), thirty);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{thirty.at(2)});
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(rows(w), all);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(0)});
+
+        // It is moved to the third row, a repository's that the last
+        // thirty days have no row for. There it goes to the first row, not
+        // to the one that is third there.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(2)});
+        QTest::keyClick(w.window, Qt::Key_H);
+        QTRY_COMPARE(rows(w), thirty);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{thirty.at(0)});
+
+        // From the second row there, of no task, it goes to the row of no
+        // task in all time, the fourth, and back with it.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{thirty.at(1)});
+        QTest::keyClick(w.window, Qt::Key_Right);
+        QTRY_COMPARE(rows(w), all);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(3)});
+        QTest::keyClick(w.window, Qt::Key_Left);
+        QTRY_COMPARE(rows(w), thirty);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{thirty.at(1)});
+        // The last seven days have no such row: the first, their only one.
+        QTest::keyClick(w.window, Qt::Key_Left);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"Local tasks · 25 min · 100%"});
+
+        // A period chosen with a click keeps the cursor the same way.
+        const auto click = [&](int place) {
+            QQuickItem *period = named(w).value(place);
+            QVERIFY(period && period->width() > 0);
+            QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
+                              period->mapToScene(QPointF(period->width() / 2, period->height() / 2)).toPoint());
+        };
+        click(1);
+        QTRY_COMPARE(rows(w), thirty);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{thirty.at(2)});
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{thirty.at(0)});
+        click(2);
+        QTRY_COMPARE(rows(w), all);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(1)});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(2)});
+        click(0);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"Local tasks · 25 min · 100%"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aLongListShowsTheCursorsRowWhenThePeriodChanges()
+    {
+        // Ten repositories, an issue in each. One focus session for the
+        // first one's issue, and ten days later two for the second's, three
+        // for the third's, and so on to ten for the tenth's: the last
+        // seven days have nine rows and the last thirty all ten, more than
+        // the window has room for either way.
+        Window w(assignTenIssues);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.tasks.rowCount(), 10);
+        finish(w.rig, "Issue 1");
+        daysLater(w.rig, 10);
+        for (int n = 2; n <= 10; ++n)
+            finish(w.rig, QString("Issue %1").arg(n), n);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QQuickItem *list = part(w, "groups");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 9);
+        QTRY_VERIFY(list->height() > 0);
+        QVERIFY(list->property("contentHeight").toReal() > list->height());
+
+        // In the last thirty days the cursor is moved to the last row, the
+        // first repository's, which scrolls the list.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(list->property("count").toInt(), 10);
+        for (int press = 0; press < 9; ++press)
+            QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app1 · 25 min · 2%"});
+        QTRY_VERIFY(inSight(underTheCursor(w), list));
+        QVERIFY(list->property("contentY").toReal() > 0);
+
+        // The last seven days have no row for it. The cursor goes to the
+        // first row, and the list to its top, where that row is.
+        QTest::keyClick(w.window, Qt::Key_H);
+        QTRY_COMPARE(list->property("count").toInt(), 9);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app10 · 4 h 10 min · 19%"});
+        QTRY_COMPARE(list->property("contentY").toReal(), 0.0);
+        QVERIFY(inSight(underTheCursor(w), list));
+
+        // From the last row of those, the second repository's, the cursor
+        // goes with its row into the last thirty days, where the row is
+        // the last but one, and is in sight there.
+        for (int press = 0; press < 8; ++press)
+            QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app2 · 50 min · 4%"});
+        QTRY_VERIFY(inSight(underTheCursor(w), list));
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(list->property("count").toInt(), 10);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app2 · 50 min · 4%"});
+        QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), list));
+        QVERIFY(list->property("contentY").toReal() > 0);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app1 · 25 min · 2%"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void aPeriodWithNoSessionSaysSoOfItself()
     {
         const QString seven = "No focus sessions finished in the last 7 days.",
@@ -1354,6 +1485,8 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_L);
         QTRY_COMPARE(rows(w), QStringList{"No task · 25 min · 100%"});
         QCOMPARE(says(w, "empty"), QString());
+        // The cursor, which had no row to be on, is on the first.
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"No task · 25 min · 100%"});
         QTest::keyClick(w.window, Qt::Key_L);
         QTRY_COMPARE(rows(w), (QStringList{"Local tasks · 50 min · 67%", "No task · 25 min · 33%"}));
         QCOMPARE(says(w, "empty"), QString());

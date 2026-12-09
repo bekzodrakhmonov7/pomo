@@ -501,8 +501,10 @@ time the rows are the lines of that command.
 
 `↑` and `↓`, or `K` and `J`, move a cursor over the rows. A list longer than
 the window scrolls with it, and every group keeps a row of its own, however
-little it took. With no session finished in the chosen period, as in a new
-Pomo, one line says so in place of the rows, and names the period.
+little it took. When the period changes, the cursor stays on the row it was
+on if the new period has that row, and goes to the first row if not. With no
+session finished in the chosen period, as in a new Pomo, one line says so in
+place of the rows, and names the period.
 
 `G` works from the task list and from the timer, and `G` again, or `Esc`,
 goes back to the view the stats were shown from. `T` leaves them as well, and
