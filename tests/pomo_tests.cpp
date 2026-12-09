@@ -308,6 +308,12 @@ struct Window {
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     }
 
+    // Waits until no refresh is under way: whatever was asked of GitHub so
+    // far has been answered, and the answer is in the task list.
+    bool answered() const {
+        return QTest::qWaitFor([this] { return !github->refreshing(); });
+    }
+
     // The line at the bottom of the window.
     QString status() const {
         const QObject *label = window->findChild<QObject *>("status");
@@ -5584,6 +5590,257 @@ private slots:
             QCOMPARE(w.names(), QStringList{"Lecture 3"});
             QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
         }
+    }
+
+    void anIssueThatGitHubNoLongerGivesLeavesTheTaskListAndKeepsItsSessions()
+    {
+        // A local task, and two open issues assigned to me.
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        Window w([&](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash, meeting});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Write up the meeting"}));
+
+        // A focus session is spent on the first issue. With no current task
+        // after it, the task list has that issue first, as the task worked
+        // on last.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names(), (QStringList{"Fix the crash on resume", "Lecture 3", "Write up the meeting"}));
+        QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "", ""}));
+        QVERIFY(w.answered());
+        QVERIFY(!w.rig.backend->canUndo());
+
+        // On GitHub that issue is closed, or assigned to someone else: what
+        // gh answers from here on has it no longer. At the next refresh, when
+        // the task list is shown again, it has left the list.
+        w.gh.assign({meeting});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QCOMPARE(w.gh.said().size(), 3);
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting"}));
+        QCOMPARE(w.marks(), (QStringList{"", "beka/notes#3"}));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Write up the meeting"}));
+        // Its session is in the stats as before, under its title.
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+        // Nobody marked it done here, so there is no mark for Ctrl+Z to
+        // take back.
+        QVERIFY(!w.rig.backend->canUndo());
+
+        // A Pomo opened on these files has the list without it as well.
+        {
+            Rig::Reopen again(w.rig);
+            QStringList rows;
+            for (const Backend::TaskRow &row : again->taskRows())
+                rows << row.task.name;
+            QCOMPARE(rows, (QStringList{"Lecture 3", "Write up the meeting"}));
+        }
+
+        // Opened again on GitHub, or assigned to me again, it is back with
+        // the next answer: the task it was, with the session it had.
+        w.gh.assign({crash, meeting});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), (QStringList{"Fix the crash on resume", "Lecture 3", "Write up the meeting"}));
+        QCOMPARE(w.marks(), (QStringList{"acme/app#12", "", "beka/notes#3"}));
+        QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "", ""}));
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+
+        // An answer of no issues at all takes every issue off the list, and
+        // leaves the local task where it was.
+        w.gh.assign({});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), QStringList{"Lecture 3"});
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void anIssueGivenAnotherTitleOnGitHubShowsItAndKeepsItsSessions()
+    {
+        // An issue that a focus session was spent on, and is the current
+        // task still, with the timer on the break after it.
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+        QVERIFY(w.answered());
+
+        // On GitHub the issue is given another title. The next refresh
+        // brings it: the row has the new title, and the session the issue
+        // had under the old one.
+        w.gh.assign({Gh::issue("acme/app", 12, "Fix the crash when the lid opens")});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), QStringList{"Fix the crash when the lid opens"});
+        QCOMPARE(w.marks(), QStringList{"acme/app#12"});
+        QCOMPARE(w.taken(), QStringList{"1 session · 25 min"});
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Fix the crash when the lid opens"});
+        // The stats have one line for it, under the new title.
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash when the lid opens: 1"});
+
+        // It is the current task as before, and the timer's view and the
+        // bar are told its new name.
+        QCOMPARE(w.names("current"), QStringList{"Fix the crash when the lid opens"});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QQuickItem *task = item(w.window->contentItem(), "task");
+        QVERIFY(task && task->isVisible());
+        QCOMPARE(task->property("text").toString(), QString("Fix the crash when the lid opens"));
+        QVERIFY(readFile(w.control.statePath()).contains("\"task\":\"Fix the crash when the lid opens\""));
+        // The timer itself is as it was: the break is still waiting.
+        QVERIFY(w.rig.backend->waiting());
+
+        // A session finished from here on is written down under the new
+        // title, for the same task.
+        QTest::keyClick(w.window, Qt::Key_S);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QVERIFY(readFile(w.rig.backend->historyFile()).endsWith("\t25\tFix the crash when the lid opens\tacme/app#12\n"));
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash when the lid opens: 2"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void anIssueThatLeavesAsTheCurrentTaskIsTreatedAsADoneOneIs()
+    {
+        // A local task and two issues. The first issue is the current task,
+        // and its focus phase has run for ten minutes.
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        Window w([&](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash, meeting});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Write up the meeting"}));
+        QVERIFY(w.answered());
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(10 * 60000);
+        QQuickItem *task = item(w.window->contentItem(), "task");
+        QVERIFY(task && task->isVisible());
+        const auto published = [&] {
+            return QJsonDocument::fromJson(readFile(w.control.statePath()).toUtf8()).object().value("task").toString();
+        };
+
+        // The issue is closed on GitHub while the phase runs. At the next
+        // refresh it is off the task list, and still what the session under
+        // way is for.
+        w.gh.assign({meeting});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting"}));
+        QCOMPARE(w.names("current"), QStringList());
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Write up the meeting"}));
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QCOMPARE(published(), QString("Fix the crash on resume"));
+        QVERIFY(w.rig.backend->running());
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_VERIFY(task->isVisible());
+        QCOMPARE(task->property("text").toString(), QString("Fix the crash on resume"));
+
+        // The phase runs out: the session is added to the issue, and after
+        // that there is no current task.
+        w.rig.pass(15 * 60000);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(published(), QString());
+        QVERIFY(!task->isVisible());
+
+        // With no focus phase under way, here a break that waits, an issue
+        // that leaves stops being the current task at once: the timer's
+        // view, the bar and a Pomo opened later all have none.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(w.names("cursor"), QStringList{"Write up the meeting"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.rig.backend->task(), QString("Write up the meeting"));
+        QCOMPARE(published(), QString("Write up the meeting"));
+        w.gh.assign({});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), QStringList{"Lecture 3"});
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(published(), QString());
+        {
+            Rig::Reopen again(w.rig);
+            QCOMPARE(again->task(), QString());
+        }
+        // The break is still waiting to be started: nobody touched the timer.
+        QVERIFY(w.rig.backend->waiting());
+
+        // A focus phase paused partway is under way as well, and a skip is
+        // the other way for it to be over. A skipped session is added
+        // nowhere.
+        w.gh.assign({crash, meeting});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), (QStringList{"Fix the crash on resume", "Lecture 3", "Write up the meeting"}));
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QCOMPARE(w.names("cursor"), QStringList{"Fix the crash on resume"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(5 * 60000);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(!w.rig.backend->running());
+        w.gh.assign({meeting});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting"}));
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+
+        // Given again by GitHub before the phase is over, it is in the task
+        // list again as the current task it never stopped being.
+        w.gh.assign({crash, meeting});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), (QStringList{"Fix the crash on resume", "Lecture 3", "Write up the meeting"}));
+        QCOMPARE(w.names("current"), QStringList{"Fix the crash on resume"});
+
+        // Gone once more, and the phase skipped: no current task, and no
+        // session more than the one it had.
+        w.gh.assign({meeting});
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
 private:

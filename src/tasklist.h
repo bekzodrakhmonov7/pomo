@@ -19,8 +19,11 @@ public:
     // the list because GitHub said so, and is changed on GitHub.
     enum Source { Local, GitHub };
     // A task is open until its user marks it done, or takes it off the task
-    // list without having done it: removed.
-    enum State { Open, Done, Removed };
+    // list without having done it: removed. An issue is open for as long as
+    // GitHub gives it. One that GitHub no longer gives, closed there or
+    // assigned to someone else, is gone: nobody marked it done here, and it
+    // is open again, the task it was, when GitHub gives it again.
+    enum State { Open, Done, Removed, Gone };
 
     struct Task {
         // Made up once and never changed, so a task stays itself whatever
@@ -78,11 +81,16 @@ public:
     // so the issue is the same task whenever GitHub names it again, and
     // whatever becomes of its title. No local task's id looks like one.
     static QString issueId(const QString &repository, int number);
-    // Takes in what GitHub answered: the open issues assigned to the user.
-    // Each one the task list has no task for becomes a task, whose source is
-    // GitHub and whose name is the issue's title, tidied; they are added in
-    // the order of the answer. An entry that names no issue is left out.
-    // True when the task list is another for it.
+    // Takes in what GitHub answered: the open issues assigned to the user,
+    // all of them. The answer replaces the issues the task list had. Each
+    // one it has no task for becomes a task, whose source is GitHub and
+    // whose name is the issue's title, tidied; they are added in the order
+    // of the answer. An open issue that is not in the answer is gone, and
+    // one that was gone and is in the answer is open again. A task stays the
+    // one it was through all of it, id and all, so what it took stays with
+    // it. An entry that names no issue is left out, and an issue that was
+    // marked done here stays done whatever the answer says of it. True when
+    // the task list is another for it.
     bool takeIssues(const QVector<Issue> &answer);
 
     // Something done to a task that can be taken back, and made again after

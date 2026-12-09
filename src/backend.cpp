@@ -239,10 +239,20 @@ bool Backend::leftToGitHub(const QString &id) {
 }
 
 void Backend::takeIssues(const QVector<TaskList::Issue> &answer) {
-    // New rows are all there is to tell of: the timer and the current task
-    // are as they were, so nobody is told the timer was touched.
-    if (m_tasks.takeIssues(answer))
-        emit tasksChanged();
+    const QString name = task();
+    if (!m_tasks.takeIssues(answer))
+        return;
+    // The current task may be an issue that just left the task list: it is
+    // kept or let go of by the rule for a task that is no longer open.
+    letGoOfATaskNoLongerOpen();
+    // Most answers change rows and nothing else, and then nobody is told the
+    // timer was touched. One that leaves no current task, or gives the
+    // current task another title, has changed what the timer says it is for.
+    if (task() != name) {
+        saveState();
+        emit stateChanged();
+    }
+    emit tasksChanged();
 }
 
 Backend::Step Backend::stepOf(const TaskList::Change &change) const {

@@ -36,6 +36,9 @@ public:
     // the task list when it comes. One that is under way is not started a
     // second time. With the source off, nothing is run.
     Q_INVOKABLE void refresh();
+    // Whether a refresh is under way: GitHub was asked, and has not answered
+    // yet.
+    bool refreshing() const { return m_refreshing; }
 
     // How long gh is given to answer before it is given up on. Tests shorten
     // it.

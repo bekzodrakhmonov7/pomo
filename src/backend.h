@@ -135,8 +135,13 @@ public:
 
     // Takes in what GitHub answered when asked for the open issues assigned
     // to the user: the one way an answer reaches the task list, whoever did
-    // the asking. An issue the list has no task for becomes one. The timer
-    // is not touched by it, and nothing is said.
+    // the asking. The answer replaces the issues the list had: an issue it
+    // has no task for becomes one, one that is no longer in the answer
+    // leaves the list and keeps what it took in the stats, and one whose
+    // title changed has the new title. An issue that leaves as the current
+    // task is treated as a task marked done is: kept until a focus phase
+    // under way is over, and the current task no longer at once when there
+    // is none. The timer is not touched by any of it, and nothing is said.
     void takeIssues(const QVector<TaskList::Issue> &answer);
 
     // The task list, for whoever shows it. It changes only through the

@@ -348,6 +348,16 @@ task: it is the current task, its finished sessions are added to it, and
 they show in its row and in `pomo stats --by-task`. In the history an
 issue's id is that same `acme/app#12`.
 
+The task list follows GitHub: each answer is the whole of your issues, and
+replaces the ones the list had. An issue that is no longer in it, closed on
+GitHub or assigned to someone else, leaves the task list and keeps its
+sessions in `pomo stats --by-task`. As the current task it is treated as a
+done one is: it stays the current task until a focus phase that is running
+or paused partway is over, and stops being it at once when there is none.
+One that is opened again, or assigned to you again, is back with the next
+answer as the task it was, with the sessions it had. An issue given another
+title on GitHub shows the new title and keeps its sessions as well.
+
 An issue is changed on GitHub, not in Pomo. `E`, `Delete` and `X` on an
 issue change nothing, and the bottom line says so; `pomo task --done` leaves
 an issue that is the current task open too. `A` and `pomo task <name>` only
