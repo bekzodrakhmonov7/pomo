@@ -349,10 +349,10 @@ they show in its row and in `pomo stats --by-task`. In the history an
 issue's id is that same `acme/app#12`.
 
 An issue is changed on GitHub, not in Pomo. `E`, `Delete` and `X` on an
-issue change nothing, and `pomo task --done` leaves an issue that is the
-current task open too. `A` and `pomo task <name>` only ever add local tasks.
-A name that is the title of an issue in the task list adds nothing: `A`
-takes the cursor to the issue, and `pomo task` picks it.
+issue change nothing, and the bottom line says so; `pomo task --done` leaves
+an issue that is the current task open too. `A` and `pomo task <name>` only
+ever add local tasks. A name that is the title of an issue in the task list
+adds nothing: `A` takes the cursor to the issue, and `pomo task` picks it.
 
 `pomo tasks` prints the open tasks, one a line, in the order the window has
 them: the current task first. An issue's line goes on after its name with a

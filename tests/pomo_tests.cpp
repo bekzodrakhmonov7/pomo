@@ -5267,6 +5267,70 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void anIssueIsChangedOnGitHubAndNotWithEDeleteOrX()
+    {
+        Window w([](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList both{"Lecture 3", "Fix the crash on resume"};
+        QTRY_COMPARE(w.names(), both);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(w.names("cursor"), QStringList{"Fix the crash on resume"});
+
+        // With the cursor on the issue, each of the three keys leaves the
+        // issue as it is and says why in the bottom line, which said
+        // something else the moment before.
+        for (const Qt::Key key : {Qt::Key_E, Qt::Key_Delete, Qt::Key_X}) {
+            QTest::keyClick(w.window, Qt::Key_M);
+            QVERIFY(w.status().startsWith("Alarm o"));
+            QTest::keyClick(w.window, key);
+            QCOMPARE(w.status(), QString("Issues are changed on GitHub"));
+            // E opened no line to type a name into.
+            QVERIFY(!w.line());
+            QCOMPARE(w.names(), both);
+            QCOMPARE(w.marks(), (QStringList{"", "acme/app#12"}));
+            QCOMPARE(openTasks(w.rig.dir), both);
+        }
+        // Nothing was done, so there is nothing for Ctrl+Z to take back.
+        QVERIFY(!w.rig.backend->canUndo());
+
+        // X in the timer's view, and `pomo task --done` from a terminal, find
+        // the issue the current task and leave it that, with the same words.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.view(), QString("timer"));
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QTest::keyClick(w.window, Qt::Key_X);
+        QCOMPARE(w.status(), QString("Issues are changed on GitHub"));
+        QTest::keyClick(w.window, Qt::Key_M);
+        QVERIFY(w.control.handle("task --done"));
+        QCOMPARE(w.status(), QString("Issues are changed on GitHub"));
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Fix the crash on resume", "Lecture 3"}));
+        QVERIFY(!w.rig.backend->canUndo());
+        // In all of it gh was asked for nothing but the issues.
+        QCOMPARE(w.gh.said().filter("search").size(), w.gh.said().size());
+
+        // In another language the line is in that language.
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(w.translator.language(), QString("de"));
+        QTest::keyClick(w.window, Qt::Key_X);
+        QCOMPARE(w.status(), QString("Issues werden auf GitHub geändert"));
+
+        // The local task beside it is Pomo's own to change, as ever.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Fix the crash on resume"});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.status(), QString("Entfernt: Lecture 3"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void aAndPomoTaskOnlyEverAddLocalTasks()
     {
         Window w([](Rig &rig) {
