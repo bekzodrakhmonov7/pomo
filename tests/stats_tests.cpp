@@ -39,12 +39,6 @@ static QStringList lastSevenDays(const QTemporaryDir &dir, qint64 now)
     return lines;
 }
 
-// A moment of March 2026, the month a rig's clock starts in, on its 10th.
-static qint64 march(int day, int hour, int minute = 0)
-{
-    return QDateTime(QDate(2026, 3, day), QTime(hour, minute)).toMSecsSinceEpoch();
-}
-
 // The stats, asked of their module the way the commands and the window ask:
 // given the files a Pomo saved, what its finished focus sessions add up to.
 class StatsTests : public PomoTest {

@@ -81,6 +81,12 @@ struct Rig {
     };
 };
 
+// A moment of March 2026, the month a rig's clock starts in, at noon on its
+// 10th: where to move the clock to, and when to ask the stats.
+inline qint64 march(int day, int hour, int minute = 0) {
+    return QDateTime(QDate(2026, 3, day), QTime(hour, minute)).toMSecsSinceEpoch();
+}
+
 inline bool writeFile(const QString &path, const QByteArray &contents) {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();

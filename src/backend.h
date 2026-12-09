@@ -219,7 +219,8 @@ public:
     // them: added up from the history beside the saved timer, with the task
     // list as the timer has it. A focus session that was just written down
     // is in them, and so is a change to the task list, both of which
-    // tasksChanged() says.
+    // tasksChanged() says. They are others again when a new day begins,
+    // which dayTurned() says.
     Stats::Summary stats(Stats::Period period) const;
 
     void setNotificationGate(Gate gate) { m_gate = std::move(gate); }
@@ -259,7 +260,8 @@ public:
     // Starts the count of sessions over, with a fresh focus phase.
     Q_INVOKABLE void newCycle();
 
-    // Checks the clock; the window's timer calls it a few times a second.
+    // Checks the clock: whether the running phase is over, and whether a new
+    // day has begun. A running timer calls it a few times a second.
     void tick();
 
 signals:
@@ -269,6 +271,9 @@ signals:
     // The task list is no longer what it was, or another of its tasks is the
     // current one, or none is, or a focus session was just written down.
     void tasksChanged();
+    // A new day has begun by the clock, as one does at four in the morning:
+    // what is counted up to today, as the stats are, is to be counted again.
+    void dayTurned();
     // What was just done to a task, in words for the user: added, renamed,
     // removed, marked done, or any of the last three taken back. The window
     // says it in its bottom line. Whoever tells GitHub says here what it is
@@ -359,6 +364,8 @@ private:
     void advance(bool notifyUser = true);
     bool ranOut();
     bool startOverIfANewDayBegan();
+    // Says so when the clock is in another day than at the last look.
+    void noteTheDay();
     void record(qint64 endedMs, qint64 lengthMs);
     void makeCurrent(const QString &id);
     // Whether a focus phase is under way: running, or paused partway.
@@ -415,4 +422,6 @@ private:
     bool m_notifyFailed = false, m_stateUnsaved = false, m_lengthsUnsaved = false;
     QVector<Step> m_undo, m_redo;
     qint64 m_idleMs = 0, m_idleSince = -1;
+    // The day it was at the last look at the clock.
+    QDate m_day;
 };

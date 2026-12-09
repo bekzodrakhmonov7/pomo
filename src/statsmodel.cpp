@@ -2,6 +2,7 @@
 
 StatsModel::StatsModel(Backend *backend, QObject *parent) : QAbstractListModel(parent), m_backend(backend) {
     connect(backend, &Backend::tasksChanged, this, &StatsModel::refresh);
+    connect(backend, &Backend::dayTurned, this, &StatsModel::refresh);
     refresh();
 }
 

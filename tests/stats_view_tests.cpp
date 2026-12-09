@@ -282,6 +282,35 @@ private slots:
         }
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void theStatsMoveOnByThemselvesWhenANewDayBegins()
+    {
+        // Two focus sessions at noon on the 10th of March, and the stats
+        // left up.
+        Window w([](Rig &rig) { finish(rig, "Lecture 3", 2); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        const QStringList both{"Local tasks · 50 min · 100%"};
+        QTRY_COMPARE(rows(w), both);
+        QCOMPARE(says(w, "total"), QString("50 min"));
+
+        // Nothing is pressed from here on. Ten minutes before four in the
+        // morning of the 17th it is still the 16th, the last day whose
+        // seven have the 10th.
+        w.rig.sleep(march(17, 3, 50) - w.rig.now);
+        QTest::qWait(50);
+        QCOMPARE(rows(w), both);
+        QCOMPARE(says(w, "total"), QString("50 min"));
+
+        // At four the day turns, and the view with it.
+        w.rig.sleep(march(17, 4, 1) - w.rig.now);
+        QTRY_COMPARE(rows(w), QStringList());
+        QCOMPARE(says(w, "total"), QString("0 min"));
+        QCOMPARE(says(w, "count"), QString("0 sessions"));
+        QCOMPARE(w.view(), QString("stats"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)

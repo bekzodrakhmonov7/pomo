@@ -97,10 +97,13 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
     loadState();
     noteIdle();
 
-    // A Pomo left open overnight starts its day over when the day turns.
+    // A Pomo left open overnight starts its day over when the day turns,
+    // and says that it has turned.
+    m_day = Stats::dayOf(m_clock());
     m_newDay.setSingleShot(true);
     connect(&m_newDay, &QTimer::timeout, this, [this] {
         startOverIfANewDayBegan();
+        noteTheDay();
         const QDateTime now = QDateTime::currentDateTime();
         QDateTime turn(now.date(), QTime(4, 0, 5));
         if (turn <= now)
@@ -135,6 +138,14 @@ bool Backend::startOverIfANewDayBegan() {
     m_completed = 0;
     startPhase(Focus);
     return true;
+}
+
+void Backend::noteTheDay() {
+    const QDate day = Stats::dayOf(m_clock());
+    if (day == m_day)
+        return;
+    m_day = day;
+    emit dayTurned();
 }
 
 void Backend::record(qint64 endedMs, qint64 lengthMs) {
@@ -588,6 +599,7 @@ void Backend::toggle() {
 }
 
 void Backend::tick() {
+    noteTheDay();
     if (!m_running)
         return;
     // How far the system time moved beyond the time the computer was awake.
