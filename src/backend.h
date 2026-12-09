@@ -245,9 +245,10 @@ public:
     // The done mark of an issue is GitHub's to take back first, and to make
     // again: the issue is opened again there, or closed once more, and the
     // task follows when GitHub has answered, as in markDone(). Where GitHub
-    // could not be told, the task and the step stay as they were. And while
-    // GitHub is being told of any done mark, nothing is taken back or made
-    // again: announced() says what is under way.
+    // could not be told, the task and the step stay as they were. Until
+    // GitHub has answered, that mark is the one step that waits: asked for
+    // again, GitHub is not told a second time, and announced() says what is
+    // under way. The timer's steps and a local task's never wait for GitHub.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     // Starts the count of sessions over, with a fresh focus phase.
@@ -351,11 +352,6 @@ private:
     int tellingOf(const QString &id) const;
     // What telling GitHub is called in the bottom line while it is under way.
     QString words(const Telling &telling) const;
-    // Whether GitHub is being told of a done mark at this moment, which the
-    // bottom line then says. Nothing is taken back or made again meanwhile:
-    // what was asked for last is not there to take back until GitHub has
-    // answered, and what was done before it is not taken back in its place.
-    bool waitsForGitHub();
     // Whether a step is GitHub's to take back and to make again before it is
     // Pomo's: the done mark of an issue.
     bool isGitHubs(const Step &step) const;

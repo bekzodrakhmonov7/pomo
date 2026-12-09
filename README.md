@@ -383,15 +383,17 @@ If the issue can't be closed or opened again, because `gh` isn't installed,
 isn't signed in or can't reach GitHub, the task stays as it was and the
 bottom line says so: an issue that couldn't be closed is still open in Pomo,
 and one that couldn't be opened again is still done, with the mark still
-there for `Ctrl+Z` to take back. While GitHub is being told, `Ctrl+Z` and
-`Ctrl+Shift+Z` take nothing back and put nothing back, and the bottom line
-says what is under way; pressed again once GitHub has answered, `Ctrl+Z`
-is for the issue. An issue marked done in Pomo stays done there whatever
-GitHub answers afterwards, since its search can go on naming an issue for
-a while after it was closed: only `Ctrl+Z` brings it back. And an answer
-that was on its way while GitHub was being told to close an issue or to open
-it again says nothing of that issue, which it may have seen as it was
-before.
+there for `Ctrl+Z` to take back. The timer never waits for GitHub: while
+GitHub is being told, `Ctrl+Z` and `Ctrl+Shift+Z` go on taking back and
+putting back what was done to the timer and to local tasks. Only the issue's
+own mark waits for the answer: pressed for it again meanwhile, `Ctrl+Z` tells
+GitHub nothing more, and the bottom line says what is under way.
+
+An issue marked done in Pomo stays done there whatever GitHub answers
+afterwards, since its search can go on naming an issue for a while after it
+was closed: only `Ctrl+Z` brings it back. And an answer that was on its way
+while GitHub was being told to close an issue or to open it again says
+nothing of that issue, which it may have seen as it was before.
 
 `pomo task --done` closes an issue that is the current task the same way.
 It waits for GitHub's answer, and exits 4 when the issue couldn't be

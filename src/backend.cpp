@@ -934,18 +934,14 @@ int Backend::placeOf(const QVector<Step> &steps, const TaskList::Change &change)
     return -1;
 }
 
-bool Backend::waitsForGitHub() {
-    if (m_telling.isEmpty())
-        return false;
-    emit announced(words(m_telling.last()));
-    return true;
-}
-
 void Backend::undo() {
-    if (ranOut() || waitsForGitHub() || m_undo.isEmpty())
+    if (ranOut() || m_undo.isEmpty())
         return;
     // An issue is open again when GitHub has opened it. Its step stays
-    // where it is until then, and for good when GitHub could not be told.
+    // where it is until then, and for good when GitHub could not be told:
+    // asked for again meanwhile, GitHub is not told a second time. Nothing
+    // else waits for GitHub: a step of the timer's, or of a local task,
+    // that was made since is taken back at once.
     if (isGitHubs(m_undo.last())) {
         const Step last = m_undo.last();
         tellGitHub(m_tasks.task(last.change.id), false, [this, last] {
@@ -976,7 +972,7 @@ void Backend::undo() {
 }
 
 void Backend::redo() {
-    if (ranOut() || waitsForGitHub() || m_redo.isEmpty())
+    if (ranOut() || m_redo.isEmpty())
         return;
     // And done again when GitHub has closed it once more.
     if (isGitHubs(m_redo.last())) {

@@ -6725,10 +6725,10 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
-    void ctrlZTakesNothingBackWhileGitHubIsBeingTold()
+    void onlyAnIssuesOwnMarkWaitsForGitHubToBeTakenBack()
     {
-        // A local task that was just marked done, which is what Ctrl+Z
-        // would take back, and an issue. From here on gh is slow.
+        // A local task that was just marked done, and an issue. From here on
+        // gh is slow.
         Window w([](Rig &rig) {
             rig.backend->setTask("Lecture 3");
             rig.backend->setTask("");
@@ -6739,25 +6739,41 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         const QString close = "issue close https://github.com/acme/app/issues/12";
         const QString reopen = "issue reopen https://github.com/acme/app/issues/12";
-        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume"}));
+        const QStringList both{"Lecture 3", "Fix the crash on resume"};
+        QTRY_COMPARE(w.names(), both);
         QTest::keyClick(w.window, Qt::Key_X);
         QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
         writeFile(w.gh.held, "");
 
-        // X on the issue, and Ctrl+Z before GitHub has answered. What was
-        // pressed last is not there to take back yet, and what was done
-        // before it is not taken back in its place: the bottom line says
-        // what is under way.
+        // X on the issue, and before GitHub has answered a phase is skipped.
+        // The timer is not held up by GitHub: Ctrl+Z takes the skip back
+        // there and then, and Ctrl+Shift+Z skips again.
         QTest::keyClick(w.window, Qt::Key_X);
         QTRY_COMPARE(w.gh.told(), QStringList{close});
-        QTest::keyClick(w.window, Qt::Key_M);
-        QCOMPARE(w.status(), QString("Alarm off"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
-        QCOMPARE(w.status(), QString("Closing on GitHub: Fix the crash on resume"));
-        QCOMPARE(openTasks(w.rig.dir), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
 
-        // Once the issue is closed, Ctrl+Z is for it, as the latest thing
-        // done.
+        // Nor is a local task: the next Ctrl+Z takes its mark back, and
+        // Ctrl+Shift+Z puts it back, while the issue is still being closed.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.status(), QString("Open again: Lecture 3"));
+        QTRY_COMPARE(w.names(), both);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.status(), QString("Done: Lecture 3"));
+        QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.gh.told(), QStringList{close});
+
+        // Once the issue is closed, its mark is the latest thing done, and
+        // Ctrl+Z is for it: GitHub is told to open it again.
         QVERIFY(QFile::remove(w.gh.held));
         QTRY_COMPARE(w.names(), QStringList());
         QCOMPARE(w.status(), QString("Done: Fix the crash on resume"));
@@ -6766,17 +6782,24 @@ private slots:
         QCOMPARE(w.status(), QString("Reopening on GitHub: Fix the crash on resume"));
         QTRY_COMPARE(w.gh.told(), (QStringList{close, reopen}));
 
-        // While it is being opened again, Ctrl+Z and Ctrl+Shift+Z go no
-        // further: GitHub is not told a second time, and the local task
-        // stays done.
+        // That mark is GitHub's to take back, and until GitHub has answered
+        // Ctrl+Z goes no further: GitHub is not told a second time, the
+        // bottom line says what is under way, and the local task, whose
+        // mark comes before the issue's, stays done.
         QTest::keyClick(w.window, Qt::Key_M);
-        QCOMPARE(w.status(), QString("Alarm on"));
+        QCOMPARE(w.status(), QString("Alarm off"));
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
         QCOMPARE(w.status(), QString("Reopening on GitHub: Fix the crash on resume"));
-        QTest::keyClick(w.window, Qt::Key_M);
-        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
-        QCOMPARE(w.status(), QString("Reopening on GitHub: Fix the crash on resume"));
         QCOMPARE(openTasks(w.rig.dir), QStringList());
+
+        // The timer goes on being its user's meanwhile.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.gh.told(), (QStringList{close, reopen}));
 
         // Opened again, the issue is back, and the next Ctrl+Z is for the
         // local task: nothing was lost, and the order is the one things
@@ -6786,7 +6809,7 @@ private slots:
         QCOMPARE(w.status(), QString("Open again: Fix the crash on resume"));
         QCOMPARE(w.gh.told(), (QStringList{close, reopen}));
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
-        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume"}));
+        QTRY_COMPARE(w.names(), both);
         QCOMPARE(w.status(), QString("Open again: Lecture 3"));
         QCOMPARE(w.gh.told(), (QStringList{close, reopen}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
