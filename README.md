@@ -283,8 +283,8 @@ done at any other time, it stops being the current task at once.
 
 `A` in the task list adds a task without leaving the window. It opens a line
 under the list; type a name and press Enter, and the task is in the task
-list with the cursor on it, for Enter to pick. `Esc` gives the name up, and
-an empty one adds nothing. While the line is open every key is the name's:
+list, in the last row, with the cursor on it for Enter to pick. `Esc` gives
+the name up, and an empty one adds nothing. While the line is open every key is the name's:
 `Q` doesn't close the window, `T` doesn't show the timer, and `Ctrl+Z` takes
 back what was typed. Only `Ctrl+Q` still quits. The name is tidied as
 `pomo task` tidies it, and a name that an open task already has takes the
@@ -314,9 +314,9 @@ picked since. It brings a removed task back the same way, and takes a rename
 back as well: the task has the name it had. It takes back one thing at a
 time, the most recent first, whether that was the timer's, a skip, a restart
 or a new length, or the task list's, a done mark, a removal or a rename;
-`Ctrl+Shift+Z` puts it back. A phase that ends by
-itself settles what was done to the timer before it, and leaves what was
-done to the task list to be taken back.
+`Ctrl+Shift+Z` puts it back. A phase that ends by itself settles what was
+done to the timer before it, and leaves what was done to the task list to be
+taken back.
 
 `pomo tasks` prints the open tasks, one a line, in the order the window has
 them: the current task first. It reads what Pomo saved, so it works with

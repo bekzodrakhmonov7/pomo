@@ -4192,6 +4192,58 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theTaskAddedOrFoundIsInSightInALongTaskList()
+    {
+        // Thirty tasks, more than the window has rows for, the first of
+        // them the current one, with the cursor on it at the top.
+        Window w([](Rig &rig) {
+            for (int task = 1; task <= 30; ++task)
+                rig.backend->setTask(QString("Task %1").arg(task));
+            rig.backend->setTask("Task 1");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QQuickItem *list = item(w.window->contentItem(), "tasks");
+        QVERIFY(list);
+        const auto sees = [&](const QString &task) {
+            for (QQuickItem *row : w.rows())
+                if (item(row, "name")->property("text").toString() == task)
+                    return inSight(row, list);
+            return false;
+        };
+        QTRY_VERIFY(sees("Task 1"));
+        QVERIFY(!sees("Task 30"));
+
+        // The line takes its room from the list, and the cursor's row stays
+        // in sight over it.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QVERIFY(sees("Task 1"));
+        QVERIFY(w.line()->mapToScene(QPointF(0, w.line()->height())).y() <= w.window->height());
+
+        // A task that is added is the last row, far out of sight. The list
+        // goes down to it, and the cursor is on it.
+        w.type("Task 31");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_VERIFY(sees("Task 31"));
+        QCOMPARE(w.names("cursor"), QStringList{"Task 31"});
+        QVERIFY(!sees("Task 1"));
+
+        // The line opened again leaves that last row in sight as well.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QTRY_VERIFY(sees("Task 31"));
+
+        // A name that a task out of sight has: the list goes to that task.
+        w.type("Task 2");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_VERIFY(sees("Task 2"));
+        QCOMPARE(w.names("cursor"), QStringList{"Task 2"});
+        QCOMPARE(w.status(), QString("Already in the task list: Task 2"));
+        QVERIFY(!sees("Task 31"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void aTypedNameIsTidiedAsPomoTaskTidiesIt()
     {
         Window w;
