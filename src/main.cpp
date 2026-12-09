@@ -124,20 +124,63 @@ static int printStatus(bool json) {
     } else {
         out << state.value("phase").toString() << (running ? " running " : " paused ")
             << clockText(state.value("remaining").toInt()) << " session "
-            << state.value("cyclePosition").toInt() << "/" << state.value("cycleLength").toInt() << "\n";
+            << state.value("cyclePosition").toInt() << "/" << state.value("cycleLength").toInt();
+        // The task, when there is one, is the rest of the line.
+        const QString name = Backend::tidyTask(state.value("task").toString());
+        out << (name.isEmpty() ? QString() : " " + name) << "\n";
     }
     return running ? 0 : 1;
 }
 
+// Where the saved timer and the history are kept.
+static QString stateDirectory() {
+    QString base = qEnvironmentVariable("XDG_STATE_HOME");
+    if (base.isEmpty())
+        base = QDir::homePath() + "/.local/state";
+    return base + "/pomo";
+}
+
+// Says what the sessions are for, or sets it: `pomo task`, `pomo task write
+// chapter 3`, `pomo task --clear`. Setting it needs a Pomo that is open.
+static int task(const QStringList &words) {
+    if (words.isEmpty()) {
+        // The open Pomo knows best; a closed one left it in the saved timer.
+        QJsonObject state = Control::liveState();
+        if (state.isEmpty()) {
+            QFile saved(stateDirectory() + "/timer.json");
+            if (saved.open(QIODevice::ReadOnly))
+                state = QJsonDocument::fromJson(saved.read(65536)).object();
+        }
+        const QString name = Backend::tidyTask(state.value("task").toString());
+        if (name.isEmpty())
+            return 1;
+        QTextStream(stdout) << name << "\n";
+        return 0;
+    }
+    if (words == QStringList{"--clear"})
+        return runCommand("task");
+    const QString name = Backend::tidyTask(words.join(' '));
+    if (name.isEmpty() || name.startsWith("--")) {
+        QTextStream(stderr) << "Usage: pomo task [<what the sessions are for> | --clear]\n";
+        return 1;
+    }
+    return runCommand("task " + name);
+}
+
+static int printTaskStats() {
+    const QVector<Backend::TaskTotal> totals = Backend::taskTotals(stateDirectory() + "/history.log");
+    QTextStream out(stdout);
+    for (const Backend::TaskTotal &total : totals) {
+        out << QString::number(total.sessions).rightJustified(4) << (total.sessions == 1 ? " session   " : " sessions  ")
+            << QString::number(total.minutes / 60).rightJustified(3) << " h " << QString::number(total.minutes % 60).rightJustified(2)
+            << " min  " << (total.task.isEmpty() ? QString("(no task)") : total.task) << "\n";
+    }
+    return 0;
+}
+
 static int printStats() {
     // The history sits beside the saved timer; no Pomo needs to be open.
-    Backend::Stats stats;
-    {
-        QString base = qEnvironmentVariable("XDG_STATE_HOME");
-        if (base.isEmpty())
-            base = QDir::homePath() + "/.local/state";
-        stats = Backend::stats(base + "/pomo/history.log", QDateTime::currentMSecsSinceEpoch());
-    }
+    const Backend::Stats stats = Backend::stats(stateDirectory() + "/history.log", QDateTime::currentMSecsSinceEpoch());
     auto line = [](const char *label, int sessions, int minutes) {
         QTextStream(stdout) << label << sessions << (sessions == 1 ? " session, " : " sessions, ")
                             << minutes / 60 << " h " << minutes % 60 << " min of focus\n";
@@ -244,8 +287,17 @@ int main(int argc, char *argv[]) {
     }
     if (command == "status")
         return printStatus(second == "--json");
-    if (command == "stats")
+    if (command == "stats") {
+        if (second == "--by-task")
+            return printTaskStats();
         return printStats();
+    }
+    if (command == "task") {
+        QStringList words;
+        for (int i = 2; i < argc; ++i)
+            words << QString::fromLocal8Bit(argv[i]);
+        return task(words);
+    }
     if (command == "--version" || command == "-v" || command == "version") {
         QTextStream(stdout) << "pomo " << POMO_VERSION << "\n";
         return 0;
@@ -273,6 +325,8 @@ int main(int argc, char *argv[]) {
                                "  quiet on|off    Silence notifications while focus runs, or leave them on\n"
                                "  status [--json] Say what the timer is doing; exits 0 running, 1 paused, 3 not open\n"
                                "  stats           Count the focus sessions finished today, this week, and ever\n"
+                               "  stats --by-task Count the sessions and the time each task took\n"
+                               "  task [<name>]   Say what the focus sessions are for, or name it; --clear names nothing\n"
                                "  resume          Open Pomo out of sight if a phase was running when it last quit\n"
                                "  quit            Quit Pomo, even while a phase runs\n"
                                "  widget install  Add the Pomo timer to the Omarchy bar\n"
@@ -289,10 +343,7 @@ int main(int argc, char *argv[]) {
         firstCommand = second;
         command.clear();
     } else if (command == "resume") {
-        QString base = qEnvironmentVariable("XDG_STATE_HOME");
-        if (base.isEmpty())
-            base = QDir::homePath() + "/.local/state";
-        QFile saved(base + "/pomo/timer.json");
+        QFile saved(stateDirectory() + "/timer.json");
         if (!saved.open(QIODevice::ReadOnly)
             || !QJsonDocument::fromJson(saved.read(65536)).object().value("running").toBool())
             return 0;

@@ -14,6 +14,7 @@ class Backend;
 //   start short_break ...         end long_break
 //
 // so a script can pause the music for focus or dim the lights for a break.
+// When the sessions have a task (`pomo task`), it follows as one more word.
 // `end` is a phase running out by itself, not one that was skipped.
 class Hooks : public QObject {
     Q_OBJECT

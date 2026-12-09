@@ -39,5 +39,9 @@ void Hooks::run(const QString &event, int phase) {
     if (!m_always && !QFileInfo::exists(hooks) && !QFileInfo::exists(hooks + ".d"))
         return;
     static const char *phases[] = {"focus", "short_break", "long_break"};
-    QProcess::startDetached(m_runner, {"pomo", event, phases[std::clamp(phase, 0, 2)]});
+    QStringList words{"pomo", event, phases[std::clamp(phase, 0, 2)]};
+    // The task comes last, and only when there is one.
+    if (!m_backend->task().isEmpty())
+        words << m_backend->task();
+    QProcess::startDetached(m_runner, words);
 }

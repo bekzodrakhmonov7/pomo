@@ -149,6 +149,8 @@ For scripts and keybindings:
 | `pomo alarm on\|off`, `pomo quiet on\|off` | The alarm and quiet focus |
 | `pomo status [--json]` | What the timer is doing |
 | `pomo stats` | Focus sessions finished today, this week, and ever |
+| `pomo stats --by-task` | The sessions and the time each task took |
+| `pomo task [<name>]` | What the focus sessions are for: says it, or names it; `--clear` names nothing |
 | `pomo resume` | Carry on in the background if a phase was running |
 | `pomo quit` | Quit Pomo, even while a phase runs |
 
@@ -168,7 +170,7 @@ o.launch_on_start("pomo resume")
 ```
 
 `pomo status` prints one line, such as `focus running 24:10 session 2/4`,
-and exits 0 when the timer runs, 1 when it is paused, and 3 when Pomo isn't
+with the task after it when there is one, and exits 0 when the timer runs, 1 when it is paused, and 3 when Pomo isn't
 open. `--json` prints the state below instead.
 
 While it's open, Pomo keeps its state in `$XDG_RUNTIME_DIR/pomo/state.json`
@@ -182,6 +184,7 @@ for anything that wants to show it:
 | `endsAt` | When a running phase ends, in milliseconds since 1970; 0 when paused |
 | `waitingSince` | When the phase before this one ran out, if nobody has touched the timer since; else 0 |
 | `completed` | Focus sessions finished today |
+| `task` | What the sessions are for, as `pomo task` named it; empty when nothing is |
 | `cyclePosition`, `cycleLength` | Session 2 of 4 |
 | `alarm`, `quiet` | Whether each is switched on |
 | `silenced` | Whether Pomo is holding Do Not Disturb right now |
@@ -197,7 +200,8 @@ to `endsAt` yourself.
 Pomo runs your Omarchy hook when a phase starts, pauses or ends. Put a
 script at `~/.config/omarchy/hooks/pomo`, or several in
 `~/.config/omarchy/hooks/pomo.d/`; it gets the event (`start`, `pause` or
-`end`) and the phase (`focus`, `short_break` or `long_break`):
+`end`) and the phase (`focus`, `short_break` or `long_break`), and after
+them the task, when the sessions have one:
 
 ```sh
 #!/bin/bash
@@ -212,7 +216,24 @@ esac
 
 Every finished focus session adds a line to
 `~/.local/state/pomo/history.log`: when it ended and how many minutes it
-was. `pomo stats` counts them.
+was, and the task it was for, when it had one. `pomo stats` counts them.
+
+## Tasks
+
+```sh
+pomo task Lecture 3: Multiplication and inverses
+```
+
+says what the focus sessions are for. The window shows it under the phase,
+and every session finished from then on is written down with it, until
+another task is named or `pomo task --clear` names none. Pomo has to be open
+to be told; `pomo task` alone prints the task, and exits 1 when there is
+none. `pomo stats --by-task` adds the sessions up:
+
+```
+   6 sessions    2 h 30 min  Lecture 3: Multiplication and inverses
+   2 sessions    0 h 50 min  (no task)
+```
 
 ## Shortcuts
 

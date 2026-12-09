@@ -11,6 +11,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 
@@ -137,8 +138,47 @@ void Backend::record(qint64 endedMs, qint64 lengthMs) {
     QFile file(historyFile());
     if (!file.open(QIODevice::Append))
         return;
-    file.write(QDateTime::fromMSecsSinceEpoch(endedMs).toString(Qt::ISODate).toUtf8() + '\t'
-               + QByteArray::number(lengthMs / 60000) + '\n');
+    QByteArray line = QDateTime::fromMSecsSinceEpoch(endedMs).toString(Qt::ISODate).toUtf8() + '\t'
+                      + QByteArray::number(lengthMs / 60000);
+    // A session of no task is written as it always was.
+    if (!m_task.isEmpty())
+        line += '\t' + m_task.toUtf8();
+    file.write(line + '\n');
+}
+
+QString Backend::tidyTask(const QString &task) {
+    // One line with no tabs, so it stays one field of the history.
+    return task.simplified().left(120).trimmed();
+}
+
+void Backend::setTask(const QString &task) {
+    const QString tidy = tidyTask(task);
+    if (tidy == m_task)
+        return;
+    m_task = tidy;
+    saveState();
+    emit stateChanged();
+}
+
+QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile) {
+    QVector<TaskTotal> totals;
+    QFile file(historyFile);
+    if (!file.open(QIODevice::ReadOnly))
+        return totals;
+    while (!file.atEnd()) {
+        const QList<QByteArray> fields = file.readLine(1024).trimmed().split('\t');
+        if (!QDateTime::fromString(QString::fromUtf8(fields.value(0)), Qt::ISODate).isValid())
+            continue;
+        const QString task = tidyTask(QString::fromUtf8(fields.value(2)));
+        auto it = std::find_if(totals.begin(), totals.end(), [&](const TaskTotal &t) { return t.task == task; });
+        if (it == totals.end())
+            it = totals.insert(totals.end(), TaskTotal{task, 0, 0});
+        ++it->sessions;
+        it->minutes += std::clamp(fields.value(1).toInt(), 0, 180);
+    }
+    std::stable_sort(totals.begin(), totals.end(),
+                     [](const TaskTotal &a, const TaskTotal &b) { return a.minutes > b.minutes; });
+    return totals;
 }
 
 Backend::Stats Backend::stats(const QString &historyFile, qint64 now) {
@@ -148,7 +188,7 @@ Backend::Stats Backend::stats(const QString &historyFile, qint64 now) {
         return stats;
     const QDate today = dayOf(now);
     while (!file.atEnd()) {
-        const QList<QByteArray> fields = file.readLine(256).trimmed().split('\t');
+        const QList<QByteArray> fields = file.readLine(1024).trimmed().split('\t');
         const QDateTime ended = QDateTime::fromString(QString::fromUtf8(fields.value(0)), Qt::ISODate);
         if (!ended.isValid())
             continue;
@@ -177,6 +217,8 @@ void Backend::loadState() {
     const QJsonObject state = QJsonDocument::fromJson(file.readAll()).object();
     if (state.isEmpty())
         return;
+    // The task outlives a timer that can't be read, and a new day.
+    m_task = tidyTask(state.value("task").toString());
 
     const int phase = state.value("phase").toInt(-1);
     const qint64 totalMs = qint64(state.value("totalMs").toDouble());
@@ -232,6 +274,7 @@ bool Backend::saveState() {
         {"totalMs", double(m_totalMs)},
         {"completed", m_completed},
         {"savedAt", double(m_savedAt)},
+        {"task", m_task},
     };
     QSaveFile file(m_stateFile);
     const QByteArray json = QJsonDocument(state).toJson(QJsonDocument::Compact);

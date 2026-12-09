@@ -137,6 +137,20 @@ ApplicationWindow {
                 color: theme.accent
             }
 
+            // What the sessions are for, when `pomo task` has said.
+            Label {
+                objectName: "task"
+                visible: text !== ""
+                Layout.fillWidth: true
+                Layout.topMargin: -12
+                horizontalAlignment: Text.AlignHCenter
+                textFormat: Text.PlainText
+                text: backend.task
+                elide: Text.ElideRight
+                font.pixelSize: 14
+                color: win.ink(0.7)
+            }
+
             Item {
                 id: ringBox
                 objectName: "ring"

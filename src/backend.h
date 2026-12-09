@@ -29,6 +29,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY stateChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool waiting READ waiting NOTIFY stateChanged)
+    Q_PROPERTY(QString task READ task WRITE setTask NOTIFY stateChanged)
 
 public:
     enum Phase { Focus, ShortBreak, LongBreak };
@@ -65,6 +66,14 @@ public:
     bool waiting() const { return m_waitingSince > 0; }
     qint64 waitingSince() const { return m_waitingSince; }
 
+    // What the focus sessions are for, in the user's words, or empty. It is
+    // kept until it is changed, and written beside every session finished
+    // under it. Naming a task doesn't count as touching the timer.
+    QString task() const { return m_task; }
+    void setTask(const QString &task);
+    // A task as Pomo keeps it: one line, and not a long one.
+    static QString tidyTask(const QString &task);
+
     // Clock time the phase ends while running, or 0 while paused.
     qint64 endsAt() const { return m_running ? m_endMs : 0; }
 
@@ -73,6 +82,11 @@ public:
     QString stateFile() const { return m_stateFile; }
     // One line for every focus session that ran to its end.
     QString historyFile() const;
+
+    // Sessions and minutes of focus under each task in the history, the
+    // most minutes first; the sessions of no task come under an empty name.
+    struct TaskTotal { QString task; int sessions = 0, minutes = 0; };
+    static QVector<TaskTotal> taskTotals(const QString &historyFile);
 
     // Sessions finished today, in the last seven days, and ever.
     struct Stats { int today = 0, week = 0, all = 0; int todayMinutes = 0, weekMinutes = 0, allMinutes = 0; };
@@ -161,6 +175,7 @@ private:
     qint64 m_remainingMs = 0;  // Time left, while paused.
     qint64 m_totalMs = 0;
     int m_completed = 0;
+    QString m_task;
     int m_cycleLength = 4;
     qint64 m_savedAt = 0;      // Clock time of the last change.
     int m_lengths[3] = {25 * 60000, 5 * 60000, 15 * 60000};

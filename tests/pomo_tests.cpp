@@ -563,6 +563,53 @@ private slots:
         QCOMPARE(Backend::stats(rig.backend->historyFile(), rig.now).all, 0);
     }
 
+    void aSessionIsWrittenDownWithItsTask()
+    {
+        Rig rig;
+        QCOMPARE(rig.backend->task(), QString());
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        rig.backend->skip();
+
+        // One line, however it was typed, and never a long one.
+        rig.backend->setTask("  Lecture 3:\tinverses\nand more ");
+        QCOMPARE(rig.backend->task(), QString("Lecture 3: inverses and more"));
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        rig.backend->skip();
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QCOMPARE(readFile(rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts).last().section('\t', 1),
+                 QString("25\tLecture 3: inverses and more"));
+        rig.backend->setTask(QString(500, QChar('x')));
+        QCOMPARE(rig.backend->task().size(), 120);
+
+        // The sessions of a task still count as sessions.
+        QCOMPARE(Backend::stats(rig.backend->historyFile(), rig.now).today, 3);
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.backend->historyFile());
+        QCOMPARE(totals.size(), 2);
+        QCOMPARE(totals[0].task, QString("Lecture 3: inverses and more"));
+        QCOMPARE(totals[0].sessions, 2);
+        QCOMPARE(totals[0].minutes, 50);
+        QCOMPARE(totals[1].task, QString());
+        QCOMPARE(totals[1].sessions, 1);
+    }
+
+    void theTaskSurvivesARestartAndLeavesTheTimerAlone()
+    {
+        Rig rig;
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QVERIFY(rig.backend->waiting());
+        // Naming a task is not an answer to a phase that waits.
+        rig.backend->setTask("Problem set 1");
+        QVERIFY(rig.backend->waiting());
+        Rig::Reopen again(rig);
+        QCOMPARE(again->task(), QString("Problem set 1"));
+        again->setTask("");
+        QCOMPARE(Rig::Reopen(rig)->task(), QString());
+    }
+
     void holdingMinusEndsThePhaseWithoutShrinkingTheNextOne()
     {
         Rig rig;
@@ -1305,6 +1352,11 @@ private slots:
         rig.backend->skip();
         QTest::qWait(200);
         QCOMPARE(said().size(), 5);
+
+        // A task is one more word, the last.
+        rig.backend->setTask("Lecture 3");
+        rig.backend->toggle();
+        QTRY_COMPARE(said().last(), QString("pomo start focus Lecture 3"));
     }
 
     void controlPublishesStateForTheBar()
@@ -1331,6 +1383,14 @@ private slots:
             QVERIFY(control.handle("skip"));
             QCOMPARE(read().value("phase").toString(), QString("short_break"));
             QVERIFY(!control.handle("rm -rf"));
+
+            // The task, as `pomo task` sends it, and taken away again.
+            QCOMPARE(read().value("task").toString(), QString());
+            QVERIFY(control.handle("task Lecture 3: inverses"));
+            QCOMPARE(read().value("task").toString(), QString("Lecture 3: inverses"));
+            QVERIFY(control.handle("task"));
+            QCOMPARE(read().value("task").toString(), QString());
+            QVERIFY(!control.handle("tasks"));
         }
         QVERIFY(!QFile::exists(path));
     }

@@ -77,6 +77,13 @@ ok "status says focus runs"               '"$P" status | grep -q "^focus running
 ok "status --json counts the time left"   '"$P" status --json | grep -q "\"remaining\":1[45][0-9][0-9]"'
 ok "focus turned Do Not Disturb on"       'until_true "grep -q \"setDnd on\" \"$log\""'
 ok "start leaves a running timer running" '"$P" start && "$P" status >/dev/null'
+ok "no task says nothing and exits 1"     '[ -z "$("$P" task)" ]'
+ok "task names what the sessions are for" '"$P" task Lecture 3:  inverses && [ "$("$P" task)" = "Lecture 3: inverses" ]'
+ok "status ends with the task"            '"$P" status | grep -q "session 1/4 Lecture 3: inverses$"'
+ok "status --json carries the task"       '"$P" status --json | grep -q "\"task\":\"Lecture 3: inverses\""'
+ok "task --clear names nothing"           '"$P" task --clear && ! "$P" task'
+ok "task with an unknown switch exits 1"  '! "$P" task --bogus 2>/dev/null'
+"$P" task Lecture 3
 "$P" pause; "$P" pause; "$P" status >/dev/null; rc=$?
 ok "pause pauses, once"                   '[ $rc -eq 1 ]'
 ok "the other commands answer"            '"$P" reset && "$P" skip && "$P" undo && "$P" redo && "$P" longer && "$P" shorter && "$P" new && "$P" alarm off && "$P" quiet off && "$P" quiet on'
@@ -85,6 +92,8 @@ ok "quit ends a Pomo with a phase running" '"$P" quit && until_true "! alive $pi
 ok "quitting lifts Do Not Disturb"        '[ "$(cat "$box/dnd")" = off ]'
 ok "quitting removes state.json"          '[ ! -e "$state" ]'
 ok "the running timer was saved"          'grep -q "\"running\":true" "$XDG_STATE_HOME/pomo/timer.json"'
+ok "a closed Pomo still knows its task"   '[ "$("$P" task)" = "Lecture 3" ]'
+ok "stats --by-task lists nothing yet"    '[ -z "$("$P" stats --by-task)" ]'
 
 # A login after a phase was cut short.
 ok "resume brings a running timer back"   '"$P" resume & until_true "grep -qs \"\\\"running\\\":true\" \"$state\""'
