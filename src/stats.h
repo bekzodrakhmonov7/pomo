@@ -73,10 +73,13 @@ struct Group {
 };
 QVector<Group> byRepository(const QString &stateDirectory);
 
-// A stretch of days the stats are shown for. The last seven days are today
+// A stretch of time the stats are shown for. The last seven days are today
 // and the six days before it, and the last thirty days today and the
-// twenty-nine before it, the days turning at four in the morning.
-enum Period { LastSevenDays, LastThirtyDays };
+// twenty-nine before it, the days turning at four in the morning. All time
+// is every session in the history, whatever day the clock says it is.
+enum Period { LastSevenDays, LastThirtyDays, AllTime };
+// How many days a period is. All time is not a number of days, and has 0.
+int daysOf(Period period);
 
 // The stats of a period, which is what the stats view shows: the sessions
 // whose day is in the period with the minutes they add up to, and what the
@@ -85,7 +88,8 @@ enum Period { LastSevenDays, LastThirtyDays };
 // only when it has a session in it, and the most minutes come first.
 //
 // `now` is the present moment, as clock time, which says what today is. For
-// the last seven days the total is what `pomo stats` prints for them.
+// the last seven days and for all time the total is what `pomo stats` prints
+// for them, and the groups of all time are those of the stats by repository.
 struct Summary {
     int sessions = 0, minutes = 0;
     QVector<Group> groups;

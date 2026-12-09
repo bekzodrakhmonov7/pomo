@@ -18,7 +18,7 @@ state it needs already is, and leaves what the next step expects.
 | --- | --- | --- |
 | `timer_tests` | Phases, sessions, the day's count, history, undo of the timer, restarts, sleep, the saved timer | `Rig` |
 | `tasklist_tests` | The task list without the window: `pomo task`, saving, stats by task, done and removed | `Rig` |
-| `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, the last seven days and their turn at four | `Rig`; for issues, `Window` and its `gh` |
+| `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, and what each period takes in: the last seven days, the last thirty and all time, with the turn of the day at four | `Rig`; for issues, `Window` and its `gh` |
 | `alarm_tests` | The alarm and the notification at the end of a phase | `Bell` |
 | `quiet_tests` | Quiet focus (Do Not Disturb) | `Hush` |
 | `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, a `Control` made by hand |
@@ -71,9 +71,10 @@ bring up the day's timer and the second to start it
 
 For the days of the stats, `march(17, 4, 1)` is a moment of the month a
 rig starts in: `rig.sleep(march(17, 4, 1) - rig.now)` moves the clock
-there, a minute past the turn of the day. `daysLater(rig, 6)` lets six
-days go by with Pomo open and makes that first press, so `finish()` works
-after it as it did on the first day.
+there, a minute past the turn of the day. `april(9, 4)` is the same of the
+month after, for the thirty days. `daysLater(rig, 6)` lets six days go by
+with Pomo open and makes that first press, so `finish()` works after it as
+it did on the first day.
 
 In a `Window` the `Backend`, `Alarm` and `Quiet` have read `pomo.conf`
 before `before` runs; only the GitHub source reads what it writes there.

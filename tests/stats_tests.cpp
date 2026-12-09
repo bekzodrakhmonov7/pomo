@@ -48,6 +48,11 @@ static QStringList lastThirtyDays(const QTemporaryDir &dir, qint64 now)
     return statsOf(Stats::LastThirtyDays, dir, now);
 }
 
+static QStringList allTime(const QTemporaryDir &dir, qint64 now)
+{
+    return statsOf(Stats::AllTime, dir, now);
+}
+
 // The stats, asked of their module the way the commands and the window ask:
 // given the files a Pomo saved, what its finished focus sessions add up to.
 class StatsTests : public PomoTest {
@@ -365,6 +370,55 @@ private slots:
         // The one of the 11th is in them a day longer, to the minute.
         QCOMPARE(lastThirtyDays(rig.dir, april(10, 3, 59)).first(), later);
         QCOMPARE(lastThirtyDays(rig.dir, april(10, 4)).first(), neither);
+    }
+
+    void allTimeIsEveryLineOfTheHistory()
+    {
+        Rig rig;
+        // A new Pomo has no history: nothing in all time either.
+        QCOMPARE(allTime(rig.dir, rig.now), QStringList{"0 sessions, 0 min"});
+
+        // Two focus sessions on the 10th of March, one of no task forty
+        // days later, and three more than a year after that.
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 40);
+        finish(rig, "");
+        daysLater(rig, 400);
+        finish(rig, "Problem set 1", 3);
+        const QStringList history = readFile(rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(history.size(), 6);
+        QVERIFY(history[2].startsWith("2026-04-19T"));
+        QVERIFY(history[3].startsWith("2027-05-24T"));
+
+        // All time has every one of them, however long ago it was, where
+        // the last thirty days have the three of today.
+        const QStringList all{"6 sessions, 150 min", "(local tasks): 5 sessions, 125 min, 83%",
+                              "(no task): 1 session, 25 min, 17%"};
+        QCOMPARE(allTime(rig.dir, rig.now), all);
+        QCOMPARE(lastThirtyDays(rig.dir, rig.now),
+                 (QStringList{"3 sessions, 75 min", "(local tasks): 3 sessions, 75 min, 100%"}));
+        // The total is what `pomo stats` counts for all time, and the
+        // groups are those of `pomo stats --by-repository`.
+        const Stats::Counts counts = Stats::counts(rig.dir.path(), rig.now);
+        QCOMPARE(all.first(), tally(counts.all, counts.allMinutes));
+        QStringList groups;
+        for (const QString &line : all.mid(1))
+            groups << line.section(", ", 0, 1);
+        QCOMPARE(groups, byRepository(rig.dir));
+
+        // No day is too late for it either: the days go by, and one turns
+        // at four, with nothing leaving all time.
+        const QDateTime today = QDateTime::fromMSecsSinceEpoch(rig.now);
+        const QDate tomorrow = today.date().addDays(1);
+        QCOMPARE(allTime(rig.dir, QDateTime(tomorrow, QTime(3, 59)).toMSecsSinceEpoch()), all);
+        QCOMPARE(allTime(rig.dir, QDateTime(tomorrow, QTime(4, 0)).toMSecsSinceEpoch()), all);
+        QCOMPARE(allTime(rig.dir, today.addYears(10).toMSecsSinceEpoch()), all);
+        // And where the clock was set back since, to a day before most of
+        // the history was written, all time has all of it still. The days
+        // that end with that day have only what is of them.
+        QCOMPARE(allTime(rig.dir, march(10, 23)), all);
+        QCOMPARE(lastThirtyDays(rig.dir, march(10, 23)),
+                 (QStringList{"2 sessions, 50 min", "(local tasks): 2 sessions, 50 min, 100%"}));
     }
 
     void theLastSevenDaysShowWhatTheFocusWentToInThem()

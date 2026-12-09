@@ -51,13 +51,10 @@ bool inTheLast(int days, const Session &session, const QDate &today) {
     return ago >= 0 && ago < days;
 }
 
-// How many days a period is.
-int daysOf(Stats::Period period) {
-    switch (period) {
-    case Stats::LastSevenDays: return 7;
-    case Stats::LastThirtyDays: return 30;
-    }
-    return 7;
+// Whether a session is in a period that ends with today. All time has
+// every session, also one from a day after today.
+bool inPeriod(Stats::Period period, const Session &session, const QDate &today) {
+    return period == Stats::AllTime || inTheLast(Stats::daysOf(period), session, today);
 }
 
 // Those sessions added up by task, as Stats::byTask() describes it. `latest`
@@ -132,6 +129,15 @@ QDate Stats::dayOf(qint64 ms) {
     return QDateTime::fromMSecsSinceEpoch(ms).addSecs(-4 * 3600).date();
 }
 
+int Stats::daysOf(Period period) {
+    switch (period) {
+    case LastSevenDays: return 7;
+    case LastThirtyDays: return 30;
+    case AllTime: break;
+    }
+    return 0;
+}
+
 Stats::Counts Stats::counts(const QString &stateDirectory, qint64 now) {
     Counts counts;
     const QDate today = dayOf(now);
@@ -176,7 +182,7 @@ Stats::Summary Stats::summary(const QString &stateDirectory, const TaskList &tas
     const QDate today = dayOf(now);
     QVector<Session> sessions;
     for (const Session &session : sessionsIn(stateDirectory)) {
-        if (inTheLast(daysOf(period), session, today))
+        if (inPeriod(period, session, today))
             sessions.append(session);
     }
     Summary summary;
