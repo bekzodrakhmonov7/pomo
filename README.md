@@ -463,8 +463,10 @@ together and one for the sessions of no task, the most time first:
 ```
 
 It counts all time, and its lines add up to the "All time" of `pomo stats`.
-An issue is counted for its repository whatever has become of it: done, no
-longer given by GitHub, or set aside with the source switched off. Sessions
+A task is counted where it belongs whatever has become of it. A local task
+that is done or removed is still among the local tasks, and an issue stays
+with its repository when it is done, when it has left the task list because
+GitHub no longer gives it, and while the source is switched off. Sessions
 written down before Pomo kept a task list, with a name and no id, are
 counted among the local tasks. Like the other stats it reads what Pomo
 saved, so it works with Pomo closed, and it runs no `gh`.
