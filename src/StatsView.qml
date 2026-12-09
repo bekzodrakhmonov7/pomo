@@ -121,6 +121,11 @@ ColumnLayout {
                         radius: Math.min(height / 2, theme.radius)
                         color: view.window.ink(0.1)
                     }
+
+                    // A click chooses the period. Off under the shortcuts,
+                    // so the click that closes them doesn't choose the
+                    // period under it as well.
+                    TapHandler { enabled: !view.window.helpVisible; onTapped: stats.period = period.index }
                 }
             }
         }

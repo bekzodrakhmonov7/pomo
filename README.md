@@ -477,8 +477,9 @@ saved, so it works with Pomo closed, and it runs no `gh`.
 `G` shows the stats, a third view of the window: what the focus sessions you
 finished add up to, for one period at a time. The three periods are named at
 the top, with the chosen one marked: 7 days, 30 days and all time. `L` or
-`→` chooses the next one and `H` or `←` the one before. The stats are of the
-last 7 days each time they are shown: the choice is not kept.
+`→` chooses the next one and `H` or `←` the one before, and a click on a
+period chooses that one. The stats are of the last 7 days each time they are
+shown: the choice is not kept.
 
 The last 7 days are today and the six days before it, and the last 30 days
 today and the twenty-nine before it. A day turns at 4 in the morning, as it

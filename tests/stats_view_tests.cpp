@@ -1182,6 +1182,56 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void aClickOnAPeriodChoosesIt()
+    {
+        Window w(fortyDays);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        const auto shown = [&] { return periods(w, "chosen") << says(w, "total") << says(w, "count"); };
+        const QStringList seven{"7 days", "25 min", "1 session"}, thirty{"30 days", "1 h 15 min", "3 sessions"},
+            all{"All time", "2 h 30 min", "6 sessions"};
+        QCOMPARE(shown(), seven);
+        // A click on the middle of a period, by its place among the three.
+        const auto click = [&](int place) {
+            QQuickItem *period = named(w).value(place);
+            QVERIFY(period && period->width() > 0);
+            QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
+                              period->mapToScene(QPointF(period->width() / 2, period->height() / 2)).toPoint());
+        };
+        QTRY_VERIFY(named(w).size() == 3 && named(w).last()->width() > 0);
+
+        // A click on a period chooses it, whichever one was chosen: the
+        // last from the first, the first from the last, and the middle one.
+        click(2);
+        QTRY_COMPARE(shown(), all);
+        click(0);
+        QTRY_COMPARE(shown(), seven);
+        click(1);
+        QTRY_COMPARE(shown(), thirty);
+        // On the chosen one it changes nothing.
+        click(1);
+        QTest::qWait(50);
+        QCOMPARE(shown(), thirty);
+        QTRY_COMPARE(rows(w), (QStringList{"No task · 50 min · 67%", "Local tasks · 25 min · 33%"}));
+        // The keys go on from the period that was clicked.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(shown(), all);
+
+        // The click that closes the shortcuts is not a click on the period
+        // under them.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        click(0);
+        QTRY_VERIFY(!w.window->property("helpVisible").toBool());
+        QTest::qWait(50);
+        QCOMPARE(shown(), all);
+        click(0);
+        QTRY_COMPARE(shown(), seven);
+        QCOMPARE(w.view(), QString("stats"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theTotalAndTheRowsAreThoseOfTheChosenPeriod()
     {
         Window w([](Rig &rig) {
