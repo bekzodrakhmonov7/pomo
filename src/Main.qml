@@ -20,14 +20,26 @@ ApplicationWindow {
 
     property bool helpVisible: false
 
-    // Which view is up, "tasks" or "timer": the one the window shows, and the
-    // one whose own shortcuts act. Opened with nothing under way, a focus
-    // phase that hasn't begun, Pomo shows what there is to do; anything else
-    // is a timer to carry on with. Opening is every time the window comes up,
-    // also after it was closed over a running timer.
+    // Which view is up, "tasks", "timer" or "stats": the one the window
+    // shows, and the one whose own shortcuts act. Opened with nothing under
+    // way, a focus phase that hasn't begun, Pomo shows what there is to do;
+    // anything else is a timer to carry on with. Opening is every time the
+    // window comes up, also after it was closed over a running timer, and it
+    // is never on the stats.
     property string view: "timer"
     onVisibleChanged: if (visible)
         view = backend.phase === 0 && !backend.running && backend.progress === 0 ? "tasks" : "timer"
+
+    // The stats are shown from one of the other two views, and left for the
+    // one they were shown from.
+    property string underStats: "timer"
+    function showStats() {
+        underStats = view
+        view = "stats"
+    }
+    function leaveStats() {
+        view = underStats
+    }
 
     // The room the window leaves around what is in it.
     readonly property int margin: 28
@@ -110,9 +122,16 @@ ApplicationWindow {
     // background; Ctrl+Q quits Pomo whatever the timer is doing.
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !win.typing; autoRepeat: false; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: Qt.quit() }
+    // T goes between the task list and the timer. Over the stats it leaves
+    // them and does what it would have done in the view they were shown from.
     Shortcut {
         sequence: "T"; context: Qt.ApplicationShortcut; enabled: !win.typing; autoRepeat: false
-        onActivated: win.view = win.view === "timer" ? "tasks" : "timer"
+        onActivated: win.view = (win.view === "stats" ? win.underStats : win.view) === "timer" ? "tasks" : "timer"
+    }
+    // G shows the stats, and from the stats goes back.
+    Shortcut {
+        sequence: "G"; context: Qt.ApplicationShortcut; enabled: !win.typing; autoRepeat: false
+        onActivated: win.view === "stats" ? win.leaveStats() : win.showStats()
     }
     // The task stays in the task list; the focus sessions from here on are
     // added to no task.
@@ -194,6 +213,14 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 window: win
                 up: win.view === "timer"
+            }
+
+            StatsView {
+                id: statsView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                window: win
+                up: win.view === "stats"
             }
 
             Rectangle {

@@ -31,6 +31,7 @@
   "Keyboard shortcuts": "Tastaturgenveje",
   "Timer": "Timer",
   "Tasks": "Opgaver",
+  "Stats": "Statistik",
   "Everywhere": "Overalt",
   "No tasks yet. Press A to add one.": "Ingen opgaver endnu. Tryk A for at tilføje en.",
   "%Ln sessions": { "one": "%Ln periode", "other": "%Ln perioder" },

@@ -31,6 +31,7 @@
   "Keyboard shortcuts": "Сочетания клавиш",
   "Timer": "Таймер",
   "Tasks": "Задачи",
+  "Stats": "Статистика",
   "Everywhere": "Везде",
   "No tasks yet. Press A to add one.": "Задач пока нет. Нажмите A, чтобы добавить.",
   "%Ln sessions": { "one": "%Ln сессия", "few": "%Ln сессии", "many": "%Ln сессий", "other": "%Ln сессии" },

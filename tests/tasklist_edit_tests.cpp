@@ -290,7 +290,7 @@ private slots:
         // the line: each is a letter of the name and nothing else.
         QTest::keyClick(w.window, Qt::Key_A);
         QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
-        const QString keys("q s r R x t n m d j k a e ? + = -");
+        const QString keys("q s r R x t g n m d j k a e ? + = -");
         w.type(keys);
         QCOMPARE(w.typed(), keys);
         QVERIFY(w.window->isVisible());

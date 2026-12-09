@@ -388,12 +388,16 @@ struct Window {
     // What that line holds; empty when it is not open as well.
     QString typed() const { return line() ? line()->property("text").toString() : QString(); }
 
-    // The view that is up, by what is in sight: the task list or the timer's
-    // ring. Empty when it is neither or both.
+    // The view that is up, by what is in sight: the task list, the timer's
+    // ring or the stats. Empty when it is none of them, or more than one.
     QString view() const {
-        const QQuickItem *list = item(window->contentItem(), "tasks"), *ring = item(window->contentItem(), "ring");
-        const bool tasks = list && list->isVisible(), timer = ring && ring->isVisible();
-        return tasks == timer ? QString() : tasks ? "tasks" : "timer";
+        QStringList up;
+        for (const auto &[view, part] : {std::pair{"tasks", "tasks"}, {"timer", "ring"}, {"stats", "stats"}}) {
+            const QQuickItem *shown = item(window->contentItem(), part);
+            if (shown && shown->isVisible())
+                up << view;
+        }
+        return up.size() == 1 ? up.first() : QString();
     }
 
     // The task list's rows, from the top down: those the list has made,
