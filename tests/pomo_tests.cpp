@@ -4987,6 +4987,105 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void ctrlZLeavesNoTwoOpenTasksOfOneName()
+    {
+        // Four tasks, none of them the current one.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Essay", "Lecture 3", "Problem set 2", "Read chapter 4"})
+                rig.backend->setTask(name);
+            rig.backend->setTask("");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Essay", "Lecture 3", "Problem set 2", "Read chapter 4"}));
+        const auto undo = [&] { QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier); };
+        const auto redo = [&] { QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier); };
+        const auto add = [&](const QString &name) {
+            QTest::keyClick(w.window, Qt::Key_A);
+            if (!QTest::qWaitFor([&] { return w.line() && w.line()->hasActiveFocus(); }))
+                return;
+            w.type(name);
+            QTest::keyClick(w.window, Qt::Key_Return);
+        };
+
+        // The first two are marked done, the third is removed, and the
+        // fourth renamed: four steps for Ctrl+Z, and the names of the last
+        // three are given to new tasks after that.
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QTest::keyClick(w.window, Qt::Key_Backspace);
+        w.type("5");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), QStringList{"Read chapter 5"});
+        add("Read chapter 4");
+        add("Problem set 2");
+        add("Lecture 3");
+        const QStringList four{"Read chapter 5", "Read chapter 4", "Problem set 2", "Lecture 3"};
+        QTRY_COMPARE(w.names(), four);
+        QCOMPARE(w.status(), QString("Added: Lecture 3"));
+
+        // Ctrl+Z would give the renamed task the name it had, which another
+        // open task has by now. It does not: the bottom line says why, and
+        // the task list is as it was.
+        undo();
+        QCOMPARE(w.status(), QString("Already in the task list: Read chapter 4"));
+        QCOMPARE(w.names(), four);
+        // That step is forgotten, so the next Ctrl+Z is for the one before
+        // it, the removal, and the one after that for the second done mark.
+        // Neither brings back a task whose name another open task has.
+        undo();
+        QCOMPARE(w.status(), QString("Already in the task list: Problem set 2"));
+        undo();
+        QCOMPARE(w.status(), QString("Already in the task list: Lecture 3"));
+        QCOMPARE(w.names(), four);
+        QCOMPARE(openTasks(w.rig.dir), four);
+        // The first done mark is of a name nobody else has, and is taken
+        // back as ever. Nothing that was refused is there to put back.
+        undo();
+        QCOMPARE(w.status(), QString("Open again: Essay"));
+        const QStringList five{"Essay", "Read chapter 5", "Read chapter 4", "Problem set 2", "Lecture 3"};
+        QTRY_COMPARE(w.names(), five);
+        redo();
+        QCOMPARE(w.status(), QString("Done: Essay"));
+        QTRY_COMPARE(w.names(), four);
+        redo();
+        QCOMPARE(w.status(), QString("Done: Essay"));
+        undo();
+        QTRY_COMPARE(w.names(), five);
+
+        // Ctrl+Shift+Z is held to the same: a rename that was taken back is
+        // not made again once another open task has the name.
+        for (int row = 0; row < 4; ++row)
+            QTest::keyClick(w.window, Qt::Key_Up);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Essay"});
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type(" 1");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.status(), QString("Renamed: Essay 1"));
+        undo();
+        QCOMPARE(w.status(), QString("Renamed back: Essay"));
+        add("Essay 1");
+        const QStringList six = five + QStringList{"Essay 1"};
+        QTRY_COMPARE(w.names(), six);
+        redo();
+        QCOMPARE(w.status(), QString("Already in the task list: Essay 1"));
+        QCOMPARE(w.names(), six);
+        QCOMPARE(openTasks(w.rig.dir), six);
+        // And that step is forgotten as well.
+        QTest::keyClick(w.window, Qt::Key_M);
+        QCOMPARE(w.status(), QString("Alarm off"));
+        redo();
+        QCOMPARE(w.status(), QString("Alarm off"));
+        QCOMPARE(w.names(), six);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theTaskListFollowsTheThemeTheLayoutAndTheLanguage()
     {
         Window w([](Rig &rig) { rig.backend->setTask("Lecture 3"); });

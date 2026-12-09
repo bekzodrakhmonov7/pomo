@@ -195,10 +195,38 @@ TaskList::Change TaskList::remove(const QString &id) {
     return {Change::Removed, id, {}, {}};
 }
 
+TaskList::Task TaskList::twinOf(const QString &id, const QString &name) const {
+    if (task(id).source != Local)
+        return {};
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) {
+        return known.id != id && known.state == Open && known.source == Local && known.name == name;
+    });
+    return it == m_tasks.end() ? Task() : *it;
+}
+
+TaskList::Task TaskList::inTheWayOfTakingBack(const Change &change) const {
+    const Task changed = task(change.id);
+    // A task that comes back is open under the name it has. A rename taken
+    // back gives a task the name it had, which matters for an open one.
+    switch (change.kind) {
+    case Change::MarkedDone:
+    case Change::Removed: return twinOf(change.id, changed.name);
+    case Change::Renamed: return changed.state == Open ? twinOf(change.id, change.from) : Task();
+    case Change::Nothing: break;
+    }
+    return {};
+}
+
+TaskList::Task TaskList::inTheWayOfMakingAgain(const Change &change) const {
+    // Marking done and removing take a task off the list, whatever it is
+    // called. Only a rename made again gives an open task a name.
+    return change.kind == Change::Renamed && task(change.id).state == Open ? twinOf(change.id, change.to) : Task();
+}
+
 void TaskList::takeBack(const Change &change) {
     const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
                                  [&](const Task &known) { return known.id == change.id; });
-    if (it == m_tasks.end())
+    if (it == m_tasks.end() || !inTheWayOfTakingBack(change).id.isEmpty())
         return;
     switch (change.kind) {
     case Change::MarkedDone:
@@ -229,7 +257,7 @@ void TaskList::makeAgain(const Change &change) {
         markDone(change.id);
         break;
     case Change::Renamed:
-        if (it == m_tasks.end())
+        if (it == m_tasks.end() || !inTheWayOfMakingAgain(change).id.isEmpty())
             return;
         it->name = change.to;
         save();

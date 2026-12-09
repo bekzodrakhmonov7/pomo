@@ -934,6 +934,15 @@ int Backend::placeOf(const QVector<Step> &steps, const TaskList::Change &change)
     return -1;
 }
 
+bool Backend::keptAsItIsBy(const TaskList::Task &twin) {
+    if (twin.id.isEmpty())
+        return false;
+    // A step was just forgotten, which may have been the last there was.
+    emit stateChanged();
+    emit announced(tr("Already in the task list: %1").arg(twin.name));
+    return true;
+}
+
 void Backend::undo() {
     if (ranOut() || m_undo.isEmpty())
         return;
@@ -960,8 +969,12 @@ void Backend::undo() {
     }
     const Step back = m_undo.takeLast();
     if (!back.ofTheTimer) {
-        m_redo.append(back);
-        takeBack(back);
+        // A step that a task's name is in the way of is forgotten there and
+        // then: the one before it is next.
+        if (!keptAsItIsBy(m_tasks.inTheWayOfTakingBack(back.change))) {
+            m_redo.append(back);
+            takeBack(back);
+        }
         return;
     }
     Step now;
@@ -987,7 +1000,8 @@ void Backend::redo() {
     }
     const Step forth = m_redo.takeLast();
     if (!forth.ofTheTimer) {
-        makeAgain(forth);
+        if (!keptAsItIsBy(m_tasks.inTheWayOfMakingAgain(forth.change)))
+            makeAgain(forth);
         return;
     }
     Step now;

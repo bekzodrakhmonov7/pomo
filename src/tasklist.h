@@ -151,13 +151,24 @@ public:
 
     // Takes a change back: a task marked done or removed is open again, as
     // if it never had been, and a renamed one has the name it had. And makes
-    // a change again that was taken back. Neither asks whether another open
-    // task has the name by now: what was done once can be undone and redone.
+    // a change again that was taken back. Neither is done where something
+    // is in its way.
     void takeBack(const Change &change);
     void makeAgain(const Change &change);
+    // What is in the way of taking a change back, or of making it again: an
+    // open local task that has, by now, the name the change's own task would
+    // then be open under. The task list is to have no two open local tasks
+    // of one name, so such a change stays as it is. A task with no id when
+    // nothing is in the way, as nothing ever is for an issue: its row has
+    // its repository and number to tell it from a task of the same name.
+    Task inTheWayOfTakingBack(const Change &change) const;
+    Task inTheWayOfMakingAgain(const Change &change) const;
 
 private:
     void save() const;
+    // The open local task of that name that is not the task of that id,
+    // where that one is a local task as well.
+    Task twinOf(const QString &id, const QString &name) const;
 
     QString m_file;
     Clock m_clock;

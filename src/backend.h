@@ -241,6 +241,10 @@ public:
     // A task whose mark or removal is taken back is open again, and the
     // current task again if that cost it the place and no other has been
     // picked since. One whose rename is taken back has the name it had.
+    // Where that would leave two open local tasks of one name, because the
+    // name was given to another task meanwhile, nothing is taken back or
+    // made again: announced() names the task that has the name, and the
+    // step is forgotten, so that the one before it is next.
     //
     // The done mark of an issue is GitHub's to take back first, and to make
     // again: the issue is opened again there, or closed once more, and the
@@ -315,6 +319,11 @@ private:
     // Takes a step of the task list back, and makes one again.
     void takeBack(const Step &step);
     void makeAgain(const Step &step);
+    // Whether a step of the task list stays as it is because of that task:
+    // one the task list has found in the way of taking the step back, or of
+    // making it again. True when there is such a task, which the bottom
+    // line then names, the way it does for a name that is added twice.
+    bool keptAsItIsBy(const TaskList::Task &twin);
     // What a change to the task list is called in the bottom line, made or
     // taken back.
     QString words(const TaskList::Change &change, bool takenBack) const;

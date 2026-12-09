@@ -322,7 +322,10 @@ time, the most recent first, whether that was the timer's, a skip, a restart
 or a new length, or the task list's, a done mark, a removal or a rename;
 `Ctrl+Shift+Z` puts it back. A phase that ends by itself settles what was
 done to the timer before it, and leaves what was done to the task list to be
-taken back.
+taken back. Neither key makes a second open task of a name: if you have
+added a task under the name meanwhile, the one that would come back, or be
+renamed, stays as it is, the bottom line says which task has the name, and
+the next `Ctrl+Z` is for whatever was done before.
 
 The task list can hold the issues assigned to you on GitHub as well. That
 is the GitHub source, and it is off until `pomo.conf` switches it on:
