@@ -162,7 +162,7 @@ For scripts and keybindings:
 | `pomo stats` | Focus sessions finished today, this week, and ever |
 | `pomo stats --by-task` | The sessions and the time each task took |
 | `pomo task [<name>]` | The current task: prints it, or picks the task of that name, adding it when it's new; `--clear` clears it |
-| `pomo task --done` | Mark the current task done, which closes an issue on GitHub; exits 1 when there is none |
+| `pomo task --done` | Mark the current task done, which closes an issue on GitHub; exits 1 when there is none, 4 when the issue couldn't be closed |
 | `pomo tasks` | The open tasks, one a line; an issue's ends with its repository and number |
 | `pomo resume` | Carry on in the background if a phase was running |
 | `pomo quit` | Quit Pomo, even while a phase runs |
@@ -369,8 +369,9 @@ is for the issue. An issue marked done in Pomo stays done there whatever
 GitHub answers afterwards, since its search can go on naming an issue for
 a while after it was closed.
 
-`pomo task --done` closes an issue that is the current task the same way,
-and `pomo undo` opens it again.
+`pomo task --done` closes an issue that is the current task the same way.
+It waits for GitHub's answer, and exits 4 when the issue couldn't be
+closed. `pomo undo` opens it again, and doesn't wait.
 
 Nothing else about an issue is changed from Pomo. `E` and `Delete` on an
 issue change nothing, and the bottom line says that issues are changed on

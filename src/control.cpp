@@ -51,10 +51,20 @@ Control::Control(Backend *backend, const QString &directory, QObject *parent)
         while (QLocalSocket *client = m_server.nextPendingConnection()) {
             connect(client, &QLocalSocket::readyRead, client, [this, client] {
                 while (client->canReadLine()) {
-                    const bool ok = handle(QString::fromUtf8(client->readLine()).trimmed());
-                    client->write(ok ? "ok\n" : "unknown\n");
+                    // A command is answered when it is done, which for all
+                    // but one is at once; whoever sent it may have left by
+                    // then.
+                    const auto answer = [client = QPointer<QLocalSocket>(client)](const char *word) {
+                        if (!client)
+                            return;
+                        client->write(word);
+                        client->flush();
+                    };
+                    const bool known = handle(QString::fromUtf8(client->readLine()).trimmed(),
+                                              [answer](bool done) { answer(done ? "ok\n" : "failed\n"); });
+                    if (!known)
+                        answer("unknown\n");
                 }
-                client->flush();
             });
             connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
         }
@@ -96,7 +106,15 @@ Control::~Control() {
     m_server.close();
 }
 
-bool Control::handle(const QString &command) {
+bool Control::handle(const QString &command, const std::function<void(bool done)> &then) {
+    // The current task is marked done; with none there is nothing to mark.
+    // `pomo task` takes no name that begins like a switch, so this is never
+    // a task's name. An issue is done once GitHub has closed it, and that
+    // is when the mark has its answer.
+    if (command == "task --done") {
+        m_backend->markDone(m_backend->taskId(), then);
+        return true;
+    }
     if (command == "toggle") m_backend->toggle();
     // Start and pause say where the timer should end up, so one sent twice,
     // or pressed on a notification that is no longer news, lands once.
@@ -118,10 +136,6 @@ bool Control::handle(const QString &command) {
     else if (command == "longer") m_backend->adjust(1);
     else if (command == "shorter") m_backend->adjust(-1);
     else if (command == "show") emit showRequested();
-    // The current task is marked done; with none there is nothing to mark.
-    // `pomo task` takes no name that begins like a switch, so this is never
-    // a task's name.
-    else if (command == "task --done") m_backend->markDone(m_backend->taskId());
     // The current task, by its name; with nothing after it, there is none.
     else if (command == "task" || command.startsWith("task ")) m_backend->setTask(command.mid(5));
     // Asks only whether a Pomo is there.
@@ -130,6 +144,8 @@ bool Control::handle(const QString &command) {
     else if (m_alarm && (command == "alarm on" || command == "alarm off")) m_alarm->setEnabled(command.endsWith("on"));
     else if (m_quiet && (command == "quiet on" || command == "quiet off")) m_quiet->setEnabled(command.endsWith("on"));
     else return false;
+    if (then)
+        then(true);
     return true;
 }
 
@@ -186,16 +202,17 @@ void Control::publish() {
         m_tell.start();
 }
 
-Control::Answer Control::ask(const QString &command, const QString &directory) {
+Control::Answer Control::ask(const QString &command, const QString &directory, int patience) {
     QLocalSocket socket;
     socket.connectToServer((directory.isEmpty() ? defaultDirectory() : directory) + "/control");
     if (!socket.waitForConnected(500))
         return Nobody;
     socket.write(command.toUtf8() + "\n");
     socket.flush();
-    if (!socket.waitForReadyRead(2000))
+    if (!socket.waitForReadyRead(patience))
         return Late;
-    return socket.readLine().trimmed() == "ok" ? Done : Unknown;
+    const QByteArray word = socket.readLine().trimmed();
+    return word == "ok" ? Done : word == "failed" ? Failed : Unknown;
 }
 
 QJsonObject Control::liveState(const QString &directory) {

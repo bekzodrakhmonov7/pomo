@@ -177,6 +177,10 @@ void Backend::makeCurrent(const QString &id) {
 }
 
 void Backend::markDone(const QString &id) {
+    markDone(id, {});
+}
+
+void Backend::markDone(const QString &id, std::function<void(bool done)> then) {
     const auto mark = [this, id] {
         const TaskList::Change change = m_tasks.markDone(id);
         if (change.kind == TaskList::Change::Nothing)
@@ -188,12 +192,15 @@ void Backend::markDone(const QString &id) {
     // when GitHub has been told, and not before.
     const TaskList::Task task = m_tasks.task(id);
     if (m_closer && task.state == TaskList::Open && task.source == TaskList::GitHub) {
-        tellGitHub(task, true, mark);
+        tellGitHub(task, true, mark, std::move(then));
         return;
     }
     // With nobody to tell GitHub, an issue is not Pomo's to mark.
-    if (!leftToGitHub(id))
+    const bool refused = leftToGitHub(id);
+    if (!refused)
         mark();
+    if (then)
+        then(!refused);
 }
 
 QString Backend::addTask(const QString &name) {
@@ -252,20 +259,25 @@ void Backend::setCloser(Closer closer) {
     m_telling.clear();
 }
 
-void Backend::tellGitHub(const TaskList::Task &issue, bool close, std::function<void()> told) {
+void Backend::tellGitHub(const TaskList::Task &issue, bool close, std::function<void()> told,
+                         std::function<void(bool worked)> then) {
     // One call for an issue at a time: asked for again while GitHub is
-    // still being told, nothing more is started.
+    // still being told, nothing more is started, and whoever asked hears
+    // how the call that is under way went.
     const bool underWay = tellingOf(issue.id) >= 0;
     if (!underWay)
-        m_telling.append({issue.id, close});
-    emit announced(words(m_telling[tellingOf(issue.id)]));
+        m_telling.append({issue.id, close, {}});
+    Telling &telling = m_telling[tellingOf(issue.id)];
+    if (then)
+        telling.then.append(std::move(then));
+    emit announced(words(telling));
     if (underWay)
         return;
     m_closer(issue, close, [this, id = issue.id, close, told = std::move(told)](bool worked) {
         const int at = tellingOf(id);
         if (at < 0)
             return;
-        m_telling.removeAt(at);
+        const Telling answered = m_telling.takeAt(at);
         // GitHub is what says whether an issue is closed. Where it could
         // not be told, the task stays as it was.
         if (worked)
@@ -273,6 +285,8 @@ void Backend::tellGitHub(const TaskList::Task &issue, bool close, std::function<
         else
             emit announced((close ? tr("Couldn't close on GitHub: %1") : tr("Couldn't reopen on GitHub: %1"))
                                .arg(m_tasks.task(id).name));
+        for (const auto &hear : answered.then)
+            hear(worked);
     });
 }
 

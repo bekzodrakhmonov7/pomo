@@ -6006,11 +6006,14 @@ private slots:
         QCOMPARE(w.view(), QString("timer"));
 
         // X leaves it open, and the bottom line says where issues are
-        // changed. So does `pomo task --done`.
+        // changed. So does `pomo task --done`, which is told that the task
+        // was not marked.
         QTest::keyClick(w.window, Qt::Key_X);
         QCOMPARE(w.status(), QString("Issues are changed on GitHub"));
         QTest::keyClick(w.window, Qt::Key_M);
-        QVERIFY(w.control.handle("task --done"));
+        QStringList answers;
+        QVERIFY(w.control.handle("task --done", [&](bool done) { answers << (done ? "done" : "not done"); }));
+        QCOMPARE(answers, QStringList{"not done"});
         QCOMPARE(w.status(), QString("Issues are changed on GitHub"));
         QCOMPARE(openTasks(w.rig.dir), QStringList{"Fix the crash on resume"});
         QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
@@ -6059,6 +6062,77 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
         QTRY_COMPARE(w.status(), QString("Wieder offen: Fix the crash on resume"));
         QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void pomoTaskDoneClosesTheCurrentIssueAndAnswersWhenGitHubHas()
+    {
+        // A local task, and an issue that is the current task. From here on
+        // gh is slow.
+        Window w([](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList both{"Fix the crash on resume", "Lecture 3"};
+        const QString close = "issue close https://github.com/acme/app/issues/12";
+        const QString reopen = "issue reopen https://github.com/acme/app/issues/12";
+        QTRY_COMPARE(w.names().size(), 2);
+        QVERIFY(w.control.handle("task Fix the crash on resume"));
+        QTRY_COMPARE(w.names(), both);
+        writeFile(w.gh.held, "");
+        // A command from a terminal waits for its answer, so the Pomo it is
+        // sent to needs the event loop running meanwhile.
+        const QString run = w.rig.dir.filePath("run");
+        const auto sent = [&](const QString &command) {
+            return QtConcurrent::run([=] { return Control::ask(command, run); });
+        };
+
+        // `pomo task --done`: GitHub is told to close the issue, and the
+        // command is not answered before GitHub has answered.
+        QFuture<Control::Answer> asked = sent("task --done");
+        QTRY_COMPARE(w.gh.told(), QStringList{close});
+        QVERIFY(!asked.isFinished());
+        QCOMPARE(openTasks(w.rig.dir), both);
+        QVERIFY(QFile::remove(w.gh.held));
+        QTRY_VERIFY(asked.isFinished());
+        QCOMPARE(asked.result(), Control::Done);
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(w.status(), QString("Done: Fix the crash on resume"));
+
+        // `pomo undo` is answered at once, like any command to the timer,
+        // and the issue is opened again behind it.
+        asked = sent("undo");
+        QTRY_VERIFY(asked.isFinished());
+        QCOMPARE(asked.result(), Control::Done);
+        QTRY_COMPARE(w.names(), both);
+        QCOMPARE(w.gh.told(), (QStringList{close, reopen}));
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+
+        // With a gh that fails, the answer is that it failed, and the issue
+        // is still the open task and the current task it was.
+        writeFile(w.gh.broken, "1");
+        asked = sent("task --done");
+        QTRY_VERIFY(asked.isFinished());
+        QCOMPARE(asked.result(), Control::Failed);
+        QCOMPARE(w.gh.told(), (QStringList{close, reopen, close}));
+        QCOMPARE(openTasks(w.rig.dir), both);
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QCOMPARE(w.status(), QString("Couldn't close on GitHub: Fix the crash on resume"));
+        QVERIFY(QFile::remove(w.gh.broken));
+
+        // A local task is marked done there and then, as ever, and GitHub
+        // is told nothing of it.
+        QVERIFY(w.control.handle("task Lecture 3"));
+        asked = sent("task --done");
+        QTRY_VERIFY(asked.isFinished());
+        QCOMPARE(asked.result(), Control::Done);
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.gh.told().size(), 3);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

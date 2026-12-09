@@ -104,6 +104,11 @@ public:
     // is switched off, an issue stays as it is, and announced() says that
     // issues are changed on GitHub.
     Q_INVOKABLE void markDone(const QString &id);
+    // The same, for whoever needs to hear how it went, as `pomo task --done`
+    // does: `then` is called once, when the mark is made or given up, with
+    // false where an issue stays open because GitHub was not told. A task
+    // with nothing left to mark is no failure.
+    void markDone(const QString &id, std::function<void(bool done)> then);
 
     // Tells GitHub of a done mark on an issue: closes the issue there, or
     // opens it again, and says afterwards whether that worked, at once or
@@ -302,17 +307,20 @@ private:
     bool leftToGitHub(const QString &id);
     // A done mark that GitHub is being told of and has not answered yet: on
     // which issue, and whether the issue is being closed or opened again.
+    // And who is to hear how it went.
     struct Telling {
         QString id;
         bool closing = true;
+        QVector<std::function<void(bool worked)>> then;
     };
     // Tells GitHub of a done mark on an issue, or of one taken back, and
     // says so in the bottom line. Nothing waits for the answer: `told` is
     // what happens to the task once GitHub has done it, and the task stays
     // as it is until then, and for good when GitHub could not be told,
     // which the bottom line says too. One call is under way for an issue at
-    // a time.
-    void tellGitHub(const TaskList::Task &issue, bool close, std::function<void()> told);
+    // a time. `then` hears how it went.
+    void tellGitHub(const TaskList::Task &issue, bool close, std::function<void()> told,
+                    std::function<void(bool worked)> then = {});
     // Where among what GitHub is being told the issue of that id is, or -1.
     int tellingOf(const QString &id) const;
     // What telling GitHub is called in the bottom line while it is under way.
