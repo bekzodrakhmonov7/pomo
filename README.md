@@ -263,6 +263,14 @@ from the history, and they change the moment a session finishes. In a narrow
 window the count stands without its word, `6 · 2 h 30 min`, which leaves the
 name more of the row.
 
+The task list orders itself, so that what you are working on is at the top.
+The current task comes first; then the tasks with a finished session, the
+one you worked on last first; then the tasks you haven't started, in the
+order they were added, the newest last. The order is worked out from the
+history each time and kept nowhere, and there is no moving a row by hand.
+When it changes while you look at the list, as it does when `N` clears the
+current task, the cursor stays on the task it was on.
+
 `pomo tasks` prints the open tasks, one a line, in the order they were
 added. It reads the task list as it was saved, so it works with Pomo closed.
 The list is kept in `~/.local/state/pomo/tasks.json`, beside the history; it

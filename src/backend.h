@@ -102,15 +102,22 @@ public:
     // minutes first. They are counted by the task's id and come under the
     // name the task has now in the task list; sessions written before there
     // was a list have no id and are counted under their name, and the
-    // sessions of no task come with neither.
-    struct TaskTotal { QString id, task; int sessions = 0, minutes = 0; };
+    // sessions of no task come with neither. `latest` says where a task's
+    // latest session is in the history: the number of its line. The history
+    // is written in the order the sessions finish, so the larger number is
+    // the later session, whatever the clock said at the time.
+    struct TaskTotal { QString id, task; int sessions = 0, minutes = 0, latest = 0; };
     static QVector<TaskTotal> taskTotals(const QString &historyFile, const TaskList &tasks);
 
     // A row of the task list: an open task, the finished focus sessions the
     // history has for it with the minutes they add up to, and whether it is
     // the current task.
     struct TaskRow { TaskList::Task task; int sessions = 0, minutes = 0; bool current = false; };
-    // The task list as it is shown, a row for each open task.
+    // The task list as it is shown, a row for each open task: the current
+    // task; then the tasks that were worked on, the one with the latest
+    // finished session first; then the ones not started, in the order they
+    // were added. The order is worked out from the history each time it is
+    // asked for, and kept nowhere.
     QVector<TaskRow> taskRows() const;
 
     // Sessions finished today, in the last seven days, and ever.

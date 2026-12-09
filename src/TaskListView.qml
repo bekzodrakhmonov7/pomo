@@ -29,6 +29,20 @@ ColumnLayout {
     }
     onCursorChanged: list.reveal()
 
+    // The task list orders its rows itself, and may do so under the cursor:
+    // the cursor is on a task, and goes where the task's row goes. The task
+    // is noted before the rows change and found again right after.
+    property string cursorTask: ""
+    Connections {
+        target: tasks
+        function onModelAboutToBeReset() { view.cursorTask = tasks.idAt(view.cursor) }
+        function onModelReset() {
+            const row = tasks.rowOf(view.cursorTask)
+            if (row >= 0)
+                view.cursor = row
+        }
+    }
+
     function move(rows) {
         cursor = Math.max(0, Math.min(tasks.count - 1, cursor + rows))
     }

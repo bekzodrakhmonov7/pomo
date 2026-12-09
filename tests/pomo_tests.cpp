@@ -2686,25 +2686,27 @@ private slots:
 
     void theTaskListShowsTheOpenTasksAndMarksTheCurrentOne()
     {
-        // Three tasks named with `pomo task`, and the second picked again.
+        // Three tasks named with `pomo task`, and the second picked again:
+        // it is the current task, which is marked and comes first.
         Window w([](Rig &rig) {
             for (const char *name : {"Lecture 3: Multiplication and inverses", "Problem set 2", "Read chapter 4", "Problem set 2"})
                 rig.backend->setTask(name);
         });
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
-        const QStringList three{"Lecture 3: Multiplication and inverses", "Problem set 2", "Read chapter 4"};
-        QTRY_COMPARE(w.names(), three);
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3: Multiplication and inverses", "Read chapter 4"}));
         QCOMPARE(w.names("current"), QStringList{"Problem set 2"});
         QVERIFY(!item(w.window->contentItem(), "empty")->isVisible());
 
         // A task named from a terminal while the task list is up is in it at
         // once, and is the current task from then on.
+        const QStringList three{"Lecture 3: Multiplication and inverses", "Problem set 2", "Read chapter 4"};
         QVERIFY(w.control.handle("task Write the report"));
-        QTRY_COMPARE(w.names(), three + QStringList{"Write the report"});
+        QTRY_COMPARE(w.names(), QStringList{"Write the report"} + three);
         QCOMPARE(w.names("current"), QStringList{"Write the report"});
 
-        // With no current task, no row is marked.
+        // With no current task, no row is marked, and the tasks are in the
+        // order they were added.
         QVERIFY(w.control.handle("task"));
         QTRY_COMPARE(w.names("current"), QStringList());
         QCOMPARE(w.names(), three + QStringList{"Write the report"});
@@ -2744,25 +2746,29 @@ private slots:
         });
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
-        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        // The current task is the first row, and the others follow in the
+        // order they were added.
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
 
         // Down and up with the arrows, and no further than the last row and
         // the first.
         QTest::keyClick(w.window, Qt::Key_Down);
-        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QTest::keyClick(w.window, Qt::Key_Down);
         QTest::keyClick(w.window, Qt::Key_Down);
         QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
         QTest::keyClick(w.window, Qt::Key_Up);
         QTest::keyClick(w.window, Qt::Key_Up);
-        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
         QTest::keyClick(w.window, Qt::Key_Up);
-        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
         // And with J and K.
         QTest::keyClick(w.window, Qt::Key_J);
         QTest::keyClick(w.window, Qt::Key_J);
         QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
         QTest::keyClick(w.window, Qt::Key_K);
-        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
 
         // Under the shortcuts the cursor stays where it is.
         QTest::keyClick(w.window, Qt::Key_Question);
@@ -2770,10 +2776,11 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_K);
         QTest::keyClick(w.window, Qt::Key_K);
         QTest::keyClick(w.window, Qt::Key_Question);
-        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
 
         // Moving the cursor picks nothing and starts nothing.
         QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
         QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
         QCOMPARE(w.names("current"), QStringList{"Problem set 2"});
         QCOMPARE(w.rig.backend->total(), 25 * 60);
@@ -2812,35 +2819,43 @@ private slots:
             return false;
         };
 
-        // The cursor's row is among the first, so the list is shown from
-        // the top.
+        // The current task's row is the first and the cursor is on it, so
+        // the list is shown from the top.
         QTRY_COMPARE(w.names("cursor"), QStringList{"Task 3"});
         QTRY_VERIFY(sees("Task 3"));
         QVERIFY(sees("Task 1"));
         QVERIFY(!sees("Task 30"));
 
-        // Shown with the cursor further down, it is as far down as that
-        // takes.
-        QTest::keyClick(w.window, Qt::Key_T);
-        QVERIFY(w.control.handle("task Task 25"));
-        QTest::keyClick(w.window, Qt::Key_T);
+        // Left further down, where the keys took the cursor, and shown
+        // again, it is back at the top with the cursor.
+        for (int press = 0; press < 24; ++press)
+            QTest::keyClick(w.window, Qt::Key_Down);
         QTRY_COMPARE(w.names("cursor"), QStringList{"Task 25"});
         QTRY_VERIFY(sees("Task 25"));
-        QVERIFY(!sees("Task 1"));
+        QVERIFY(!sees("Task 3"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_VERIFY(sees("Task 3"));
+        QCOMPARE(w.names("cursor"), QStringList{"Task 3"});
 
         // So it is after the list was rolled away from the cursor, as the
         // wheel does, and left like that.
-        list->setProperty("contentY", 0.0);
-        QTRY_VERIFY(sees("Task 1"));
-        QVERIFY(!sees("Task 25"));
+        list->setProperty("contentY", list->property("contentHeight").toReal() - list->height());
+        QTRY_VERIFY(sees("Task 30"));
+        QVERIFY(!sees("Task 3"));
         QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_T);
-        QTRY_VERIFY(sees("Task 25"));
+        QTRY_VERIFY(sees("Task 3"));
 
         // And a window made smaller has fewer rows, the cursor's among them.
+        for (int press = 0; press < 10; ++press)
+            QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Task 11"});
+        QTRY_VERIFY(sees("Task 11"));
         w.window->resize(360, 480);
         QTRY_COMPARE(list->mapToScene(QPointF(list->width(), 0)).x(), 360.0 - 28);
-        QTRY_VERIFY(sees("Task 25"));
+        QTRY_VERIFY(sees("Task 11"));
+        QVERIFY(!sees("Task 3"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -2869,11 +2884,13 @@ private slots:
         w.rig.pass(25 * 60000);
         QCOMPARE(sessionsByTask(w.rig), QStringList{"Problem set 2: 1"});
 
-        // Back in the task list it is the marked row, with the cursor on it,
-        // and the Enter of the number pad picks as well.
+        // Back in the task list it is the marked row, the first, with the
+        // cursor on it, and the Enter of the number pad picks as well.
         QTest::keyClick(w.window, Qt::Key_T);
         QTRY_COMPARE(w.names("current"), QStringList{"Problem set 2"});
         QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QCOMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3", "Read chapter 4"}));
+        QTest::keyClick(w.window, Qt::Key_Down);
         QTest::keyClick(w.window, Qt::Key_Down);
         QTest::keyClick(w.window, Qt::Key_Enter);
         QCOMPARE(w.view(), QString("timer"));
@@ -2960,6 +2977,172 @@ private slots:
         QCOMPARE(sessionsByTask(w.rig), (QStringList{"(no task): 1", "Lecture 3: 2"}));
         QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2"}));
         QCOMPARE(w.taken(), (QStringList{"2 sessions · 1 h 5 min", ""}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theTaskListPutsWorkInProgressFirst()
+    {
+        // Five tasks, added in this order; then sessions finished for the
+        // third, twice for the first, for the fourth and for the third
+        // again; and the second, not started yet, is the current task.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", "Write the report", "Buy a notebook"})
+                rig.backend->setTask(name);
+            finish(rig, "Read chapter 4");
+            finish(rig, "Lecture 3", 2);
+            finish(rig, "Write the report");
+            finish(rig, "Read chapter 4");
+            rig.backend->setTask("Problem set 2");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+        // The current task comes first; then the tasks that were worked on,
+        // the one whose latest session is the latest first; then the one
+        // that wasn't.
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Read chapter 4", "Write the report", "Lecture 3", "Buy a notebook"}));
+        QCOMPARE(w.taken(), (QStringList{"", "2 sessions · 50 min", "1 session · 25 min", "2 sessions · 50 min", ""}));
+        QCOMPARE(w.names("current"), QStringList{"Problem set 2"});
+
+        // A task named from a terminal is the current task, so it is first.
+        // The one that was goes back among those not started, which are in
+        // the order they were added.
+        QVERIFY(w.control.handle("task Email the registrar"));
+        QTRY_COMPARE(w.names(), (QStringList{"Email the registrar", "Read chapter 4", "Write the report", "Lecture 3",
+                                             "Problem set 2", "Buy a notebook"}));
+        // With no current task the newest of them is the last.
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTRY_COMPARE(w.names(), (QStringList{"Read chapter 4", "Write the report", "Lecture 3", "Problem set 2",
+                                             "Buy a notebook", "Email the registrar"}));
+        QCOMPARE(w.names("current"), QStringList());
+
+        // A task picked from further down is first when the task list is
+        // shown again, and a session that finishes for it is in its row.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names().first(), QString("Lecture 3"));
+        w.rig.pass(25 * 60000);
+        QTRY_COMPARE(w.taken().first(), QString("3 sessions · 1 h 15 min"));
+
+        // No longer the current task, it stays first: its session is the
+        // latest there is.
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTRY_COMPARE(w.names("current"), QStringList());
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4", "Write the report", "Problem set 2",
+                                         "Buy a notebook", "Email the registrar"}));
+        QCOMPARE(w.taken(), (QStringList{"3 sessions · 1 h 15 min", "2 sessions · 50 min", "1 session · 25 min", "", "", ""}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theTaskWorkedOnLastComesFirstWhateverTheClockSaid()
+    {
+        // A session for one task, and then one for another after the clock
+        // was set back two hours, as a traveller's is: the history has the
+        // later session at the earlier time.
+        Window w([](Rig &rig) {
+            finish(rig, "Lecture 3");
+            rig.now -= 2 * 3600000;
+            finish(rig, "Problem set 2");
+            rig.backend->setTask("");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList history = readFile(w.rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(history.size(), 2);
+        QVERIFY(history[1].section('\t', 0, 0) < history[0].section('\t', 0, 0));
+
+        // The latest session is the one that finished last.
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3"}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theCursorStaysOnItsTaskWhenTheOrderChanges()
+    {
+        // Three tasks: the first two were worked on, in that order, and the
+        // third is the current task.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4"})
+                rig.backend->setTask(name);
+            finish(rig, "Lecture 3");
+            finish(rig, "Problem set 2");
+            rig.backend->setTask("Read chapter 4");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Read chapter 4", "Problem set 2", "Lecture 3"}));
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+
+        // Cleared, the current task goes from the first row to the last,
+        // and the cursor goes with it.
+        QTest::keyClick(w.window, Qt::Key_N);
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+
+        // The cursor on the row above, and a task picked from a terminal:
+        // the rows change places under the cursor, which is still on its
+        // task, and the keys go on from there.
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QVERIFY(w.control.handle("task Read chapter 4"));
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTRY_COMPARE(w.names(), (QStringList{"Read chapter 4", "Problem set 2", "Lecture 3"}));
+        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        // So it is when a task that wasn't there is named, and takes the
+        // first row.
+        QVERIFY(w.control.handle("task Write the report"));
+        QTRY_COMPARE(w.names(), (QStringList{"Write the report", "Problem set 2", "Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        // Enter picks the task the cursor is on, not the one that has its
+        // old row.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theCursorIsKeptInSightWhenItsTaskGoesFarDownTheList()
+    {
+        // Thirty tasks, more than the window has rows for, none started, and
+        // the newest is the current task: the first row.
+        Window w([](Rig &rig) {
+            for (int task = 1; task <= 30; ++task)
+                rig.backend->setTask(QString("Task %1").arg(task));
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QQuickItem *list = item(w.window->contentItem(), "tasks");
+        QVERIFY(list);
+        const auto sees = [&](const QString &task) {
+            for (QQuickItem *row : w.rows())
+                if (item(row, "name")->property("text").toString() == task)
+                    return inSight(row, list);
+            return false;
+        };
+        QTRY_COMPARE(w.names().mid(0, 3), (QStringList{"Task 30", "Task 1", "Task 2"}));
+        QCOMPARE(w.names("cursor"), QStringList{"Task 30"});
+        QTRY_VERIFY(sees("Task 30"));
+
+        // Cleared, it is the last row, out of sight from the top of the
+        // list. The list goes down to it.
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTRY_VERIFY(sees("Task 30"));
+        QCOMPARE(w.names("cursor"), QStringList{"Task 30"});
+        QVERIFY(sees("Task 29"));
+        QVERIFY(!sees("Task 1"));
+
+        // Picked again from a terminal, it is back at the top, and so is
+        // the list.
+        QVERIFY(w.control.handle("task Task 30"));
+        QTRY_VERIFY(sees("Task 30") && sees("Task 1"));
+        QCOMPARE(w.names("cursor"), QStringList{"Task 30"});
+        QCOMPARE(w.names().mid(0, 3), (QStringList{"Task 30", "Task 1", "Task 2"}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -3198,20 +3381,33 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_Up);
         QCOMPARE(w.names("cursor"), QStringList{"Task 28"});
 
-        // The list stays as it is when its rows change under the cursor:
-        // here a task is picked from a terminal, and then one more is named.
+        // The list stays where it is when its rows change places under the
+        // cursor. Here the task in the row above the cursor's is picked from
+        // a terminal, which takes it to the top of the list, out of sight:
+        // the cursor's row is where it was.
+        const auto sees = [&](const QString &task) {
+            for (QQuickItem *row : w.rows())
+                if (item(row, "name")->property("text").toString() == task)
+                    return inSight(row, list);
+            return false;
+        };
         const qreal place = cursorAt();
         QVERIFY(place > 0);
+        QVERIFY(sees("Task 27"));
         QVERIFY(w.control.handle("task Task 27"));
-        QTRY_COMPARE(w.names("current"), QStringList{"Task 27"});
+        QTRY_VERIFY(!sees("Task 27") && cursorAt() == place);
         QCOMPARE(w.names("cursor"), QStringList{"Task 28"});
-        QCOMPARE(cursorAt(), place);
+        // Then one more is named, which is first as the current task, and
+        // the one before is back above the cursor: every row is one further
+        // down, the cursor's among them.
+        const QList<QQuickItem *> rows = w.rows();
+        const qreal aRow = rows.last()->mapToScene(QPointF()).y() - rows.at(rows.size() - 2)->mapToScene(QPointF()).y();
         QVERIFY(w.control.handle("task One more"));
-        QTRY_COMPARE(w.names("cursor"), QStringList{"Task 28"});
-        QTRY_COMPARE(cursorAt(), place);
+        QTRY_VERIFY(sees("Task 27") && cursorAt() == place + aRow);
+        QCOMPARE(w.names("cursor"), QStringList{"Task 28"});
         for (int press = 0; press < 3; ++press)
             QTest::keyClick(w.window, Qt::Key_Down);
-        QTRY_COMPARE(w.names("cursor"), QStringList{"One more"});
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Task 30"});
         QVERIFY(cursorAt() > 0);
 
         // Nor is the cursor lost when a language read from the right turns
@@ -3219,7 +3415,7 @@ private slots:
         write(w.rig.dir.filePath("language"), "fa\n");
         QTRY_COMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
         QTRY_VERIFY(cursorAt() > 0);
-        QCOMPARE(w.names("cursor"), QStringList{"One more"});
+        QCOMPARE(w.names("cursor"), QStringList{"Task 30"});
         write(w.rig.dir.filePath("language"), "en\n");
         QTRY_COMPARE(QGuiApplication::layoutDirection(), Qt::LeftToRight);
         QTRY_VERIFY(cursorAt() > 0);

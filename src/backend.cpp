@@ -179,6 +179,7 @@ QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, cons
     QFile file(historyFile);
     if (!file.open(QIODevice::ReadOnly))
         return totals;
+    int line = 0;
     while (!file.atEnd()) {
         const QList<QByteArray> fields = file.readLine(1024).trimmed().split('\t');
         if (!QDateTime::fromString(QString::fromUtf8(fields.value(0)), Qt::ISODate).isValid())
@@ -195,6 +196,7 @@ QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, cons
         it->task = name;
         ++it->sessions;
         it->minutes += std::clamp(fields.value(1).toInt(), 0, 180);
+        it->latest = ++line;
     }
     // A task goes by the name it has now. One the list doesn't know keeps
     // the name its last session was written with.
@@ -209,20 +211,27 @@ QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, cons
 }
 
 // The rows of a task list, given the history its sessions are in and the id
-// of the current task.
+// of the current task. Their order is worked out here each time and kept
+// nowhere: the current task; then the tasks with a finished focus session,
+// the one whose latest session is the latest of all first; then the tasks
+// with none, as the list gives them, which is in the order they were added.
 static QVector<Backend::TaskRow> rowsOf(const QString &historyFile, const TaskList &tasks, const QString &currentId) {
     const QVector<Backend::TaskTotal> totals = Backend::taskTotals(historyFile, tasks);
-    QVector<Backend::TaskRow> rows;
+    struct Ranked { Backend::TaskRow row; int latest; };
+    QVector<Ranked> ranked;
     for (const TaskList::Task &task : tasks.open()) {
-        Backend::TaskRow row{task, 0, 0, task.id == currentId};
         const auto total = std::find_if(totals.begin(), totals.end(),
                                         [&](const Backend::TaskTotal &total) { return total.id == task.id; });
-        if (total != totals.end()) {
-            row.sessions = total->sessions;
-            row.minutes = total->minutes;
-        }
-        rows.append(row);
+        const Backend::TaskTotal taken = total == totals.end() ? Backend::TaskTotal() : *total;
+        ranked.append({{task, taken.sessions, taken.minutes, task.id == currentId}, taken.latest});
     }
+    // A task with no session has no latest one, and sorts as it stood.
+    std::stable_sort(ranked.begin(), ranked.end(), [](const Ranked &a, const Ranked &b) {
+        return a.row.current != b.row.current ? a.row.current : a.latest > b.latest;
+    });
+    QVector<Backend::TaskRow> rows;
+    for (const Ranked &one : ranked)
+        rows.append(one.row);
     return rows;
 }
 
