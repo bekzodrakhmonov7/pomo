@@ -63,7 +63,8 @@ private:
     void refreshed(Answer answer);
     // Closes an issue on GitHub, or opens it again, and says whether that
     // worked once gh has answered. The issue is named to gh by its address,
-    // which says where it is whatever folder Pomo was started in.
+    // which says where it is whatever folder Pomo was started in. An issue
+    // that has none is named to no gh, and that has not worked.
     void tell(const TaskList::Task &issue, bool close, std::function<void(bool worked)> then);
 
     QPointer<Backend> m_backend;

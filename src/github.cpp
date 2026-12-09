@@ -7,6 +7,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QUrl>
 #include <memory>
 
 namespace {
@@ -83,6 +84,15 @@ void GitHub::refreshed(Answer answer) {
 }
 
 void GitHub::tell(const TaskList::Task &issue, bool close, std::function<void(bool worked)> then) {
+    // gh closes the issue at the address it is given. Anything that is no
+    // address it takes for a number in the repository of the folder it runs
+    // in, which is some other issue: one that came without its address is
+    // named to no gh.
+    const QUrl address(issue.url, QUrl::StrictMode);
+    if (!address.isValid() || (address.scheme() != "https" && address.scheme() != "http") || address.host().isEmpty()) {
+        then(false);
+        return;
+    }
     // gh says that it closed or reopened the issue by ending well, and that
     // is all that is asked of it: what it prints is for a person to read.
     run({"issue", close ? "close" : "reopen", issue.url}, [this, then = std::move(then)](const Answer &answer) {

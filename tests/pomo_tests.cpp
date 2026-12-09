@@ -6184,6 +6184,33 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void anIssueWithoutAnAddressIsNamedToNoGh()
+    {
+        // gh closes the issue at the address it is given, and takes anything
+        // that is no address for a number in the repository of the folder it
+        // runs in. An issue that came without its address is so not closed:
+        // gh is told nothing, and the task stays as it was.
+        for (const QString &url : {QString(), QString("12"), QString("#12"), QString("acme/app#12"),
+                                   QString("--repo=acme/app"), QString("github.com/acme/app/issues/12")}) {
+            QJsonObject issue = Gh::issue("acme/app", 12, "Fix the crash on resume");
+            issue.insert("url", url);
+            Window w([&](Rig &rig) {
+                switchGitHubOn(rig);
+                Gh(rig.dir).assign({issue});
+            });
+            QVERIFY2(w.window, qPrintable(url));
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            QTRY_VERIFY2(w.names() == QStringList{"Fix the crash on resume"}, qPrintable(url));
+
+            QTest::keyClick(w.window, Qt::Key_X);
+            QTRY_VERIFY2(w.status() == "Couldn't close on GitHub: Fix the crash on resume", qPrintable(url));
+            QVERIFY2(w.gh.told().isEmpty(), qPrintable(url + ": " + w.gh.told().join(", ")));
+            QVERIFY2(openTasks(w.rig.dir) == QStringList{"Fix the crash on resume"}, qPrintable(url));
+            QVERIFY2(!w.rig.backend->canUndo(), qPrintable(url));
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+    }
+
 private:
     // Where a gh that Pomo finds by itself is found, in place of the real one.
     QTemporaryDir m_guard;
