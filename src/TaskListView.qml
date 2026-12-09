@@ -31,7 +31,9 @@ ColumnLayout {
 
     // The task list orders its rows itself, and may do so under the cursor:
     // the cursor is on a task, and goes where the task's row goes. The task
-    // is noted before the rows change and found again right after.
+    // is noted before the rows change and found again right after. One that
+    // has left the task list leaves the cursor in its row, for the task that
+    // comes up into it.
     property string cursorTask: ""
     Connections {
         target: tasks
@@ -83,12 +85,19 @@ ColumnLayout {
         onActivated: view.pick(view.cursor)
     }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.window.view = "timer" }
+    // Marks the task under the cursor done. A held key would go on to the
+    // tasks after it, so it acts once.
+    Shortcut {
+        sequence: "X"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
+        onActivated: backend.markDone(tasks.idAt(view.cursor))
+    }
 
     // The same keys with what each does, as the shortcuts list them.
     readonly property var keys: [
         ["↑ ↓ / K J", qsTr("Move the cursor")],
         ["Enter", qsTr("Pick the task and show the timer")],
         ["Esc", qsTr("Show the timer")],
+        ["X", qsTr("Mark the task done")],
     ]
 
     Label {
@@ -111,10 +120,18 @@ ColumnLayout {
             boundsBehavior: Flickable.StopAtBounds
             spacing: 2
             model: tasks
+            // Rows are made as they come into sight, none ahead of it. One
+            // still being made ahead when the list loses a row has Qt
+            // complain about a row that is no longer there, and a list that
+            // is not up takes its time making them.
+            cacheBuffer: 0
 
-            // A task that joins the task list has the rows made anew, and a
-            // list shows new rows from the top. It is put back where it was,
-            // with the cursor's row in sight.
+            // A task that joins the task list, or leaves it, or a new order
+            // has the rows made anew, and a list shows new rows from the top.
+            // It is put back where it was, with the cursor's row in sight:
+            // the row its task is in now or, when that task has left the
+            // list, the row the cursor was on, or the last one where the list
+            // has become shorter than that.
             property real place: 0
 
             // Brings the cursor's row in sight, moving the list no further
@@ -130,6 +147,7 @@ ColumnLayout {
             }
             onHeightChanged: reveal()
             function settle() {
+                view.cursor = Math.max(0, Math.min(view.cursor, tasks.count - 1))
                 contentY = Math.max(0, Math.min(place, contentHeight - height))
                 reveal()
             }

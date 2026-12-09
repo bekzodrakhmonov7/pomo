@@ -118,6 +118,10 @@ bool Control::handle(const QString &command) {
     else if (command == "longer") m_backend->adjust(1);
     else if (command == "shorter") m_backend->adjust(-1);
     else if (command == "show") emit showRequested();
+    // The current task is marked done; with none there is nothing to mark.
+    // `pomo task` takes no name that begins like a switch, so this is never
+    // a task's name.
+    else if (command == "task --done") m_backend->markDone(m_backend->taskId());
     // The current task, by its name; with nothing after it, there is none.
     else if (command == "task" || command.startsWith("task ")) m_backend->setTask(command.mid(5));
     // Asks only whether a Pomo is there.

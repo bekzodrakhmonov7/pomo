@@ -150,12 +150,13 @@ For scripts and keybindings:
 | `pomo skip`, `pomo reset` | Skip to the next phase, restart this one |
 | `pomo new` | Start the session count over |
 | `pomo longer`, `pomo shorter` | A minute more or less |
-| `pomo undo`, `pomo redo` | Take back a skip, a restart or a new length |
+| `pomo undo`, `pomo redo` | Take back a skip, a restart, a new length or a done mark, or put it back |
 | `pomo alarm on\|off`, `pomo quiet on\|off` | The alarm and quiet focus |
 | `pomo status [--json]` | What the timer is doing |
 | `pomo stats` | Focus sessions finished today, this week, and ever |
 | `pomo stats --by-task` | The sessions and the time each task took |
 | `pomo task [<name>]` | The current task: prints it, or picks the task of that name, adding it when it's new; `--clear` clears it |
+| `pomo task --done` | Mark the current task done; exits 1 when there is none |
 | `pomo tasks` | The open tasks, one a line |
 | `pomo resume` | Carry on in the background if a phase was running |
 | `pomo quit` | Quit Pomo, even while a phase runs |
@@ -271,6 +272,26 @@ history each time and kept nowhere, and there is no moving a row by hand.
 When it changes while you look at the list, as it does when `N` clears the
 current task, the cursor stays on the task it was on.
 
+`X` marks a task done: the task under the cursor in the task list, the
+current task in the timer's view. A done task leaves the task list at once
+and keeps its sessions in `pomo stats --by-task`. Only you mark a task done;
+no number of finished sessions does. A task marked done while a focus phase
+is running or paused partway stays the current task until that phase is
+over, whether it runs out or is skipped or restarted, so a session that
+finishes is still added to it; after that there is no current task. Marked
+done at any other time, it stops being the current task at once.
+
+`pomo task --done` marks the current task done from a terminal, as `X` does
+in the timer's view, and `pomo undo` takes the mark back. It needs Pomo
+open, and exits 1 when there is no current task.
+
+`Ctrl+Z`, in either view, takes the mark back: the task is open again, back
+in the task list, and the current task again if it was and no other has been
+picked since. It takes back one thing at a time, the most recent first,
+whether that was the timer's, a skip, a restart or a new length, or a done
+mark; `Ctrl+Shift+Z` puts it back. A phase that ends by itself settles what
+was done to the timer before it, and leaves a done mark to be taken back.
+
 `pomo tasks` prints the open tasks, one a line, in the order the window has
 them: the current task first. It reads what Pomo saved, so it works with
 Pomo closed. The list is kept in `~/.local/state/pomo/tasks.json`, beside
@@ -301,6 +322,7 @@ In the task list:
 | ↑ ↓ / K J | Move the cursor |
 | Enter | Pick the task and show the timer |
 | Esc | Show the timer |
+| X | Mark the task done |
 
 In the timer's view:
 
@@ -312,8 +334,7 @@ In the timer's view:
 | Shift+R | Start the session count over |
 | + / ↑ | One minute longer |
 | - / ↓ | One minute shorter |
-| Ctrl+Z | Undo a skip, restart, or length change |
-| Ctrl+Shift+Z | Redo |
+| X | Mark the current task done |
 
 In either:
 
@@ -321,6 +342,8 @@ In either:
 | --- | --- |
 | T | Show the tasks or the timer |
 | N | Clear the current task |
+| Ctrl+Z | Undo a skip, restart, length change, or done mark |
+| Ctrl+Shift+Z | Redo |
 | M | Mute or unmute the alarm |
 | D | Silence or allow notifications in focus |
 | ? / F1 | Show or hide shortcuts |

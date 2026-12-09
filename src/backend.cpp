@@ -127,8 +127,10 @@ QDate Backend::dayOf(qint64 ms) {
 bool Backend::startOverIfANewDayBegan() {
     if (m_running || m_savedAt <= 0 || dayOf(m_savedAt) == dayOf(m_clock()))
         return false;
-    m_undo.clear();
-    m_redo.clear();
+    // The task list does not start over with the day, and neither does what
+    // can be taken back of it.
+    forgetTheTimers(m_undo);
+    forgetTheTimers(m_redo);
     m_completed = 0;
     startPhase(Focus);
     return true;
@@ -172,6 +174,65 @@ void Backend::makeCurrent(const QString &id) {
     saveState();
     emit stateChanged();
     emit tasksChanged();
+}
+
+void Backend::markDone(const QString &id) {
+    const TaskList::Change change = m_tasks.markDone(id);
+    if (change.kind == TaskList::Change::Nothing)
+        return;
+    remember(stepOf(change));
+    tasksDiffer(words(change, false));
+}
+
+Backend::Step Backend::stepOf(const TaskList::Change &change) const {
+    Step step;
+    step.ofTheTimer = false;
+    step.change = change;
+    step.wasCurrent = change.id == m_taskId && m_tasks.task(change.id).state != TaskList::Open;
+    return step;
+}
+
+void Backend::takeBack(const Step &step) {
+    m_tasks.takeBack(step.change);
+    // Its place as the current task comes back with it, unless another task
+    // has that place by now.
+    if (step.wasCurrent && m_taskId.isEmpty())
+        m_taskId = step.change.id;
+    tasksDiffer(words(step.change, true));
+}
+
+void Backend::makeAgain(const Step &step) {
+    m_tasks.makeAgain(step.change);
+    m_undo.append(stepOf(step.change));
+    tasksDiffer(words(step.change, false));
+}
+
+QString Backend::words(const TaskList::Change &change, bool takenBack) const {
+    const QString name = m_tasks.task(change.id).name;
+    switch (change.kind) {
+    case TaskList::Change::MarkedDone: return (takenBack ? tr("Open again: %1") : tr("Done: %1")).arg(name);
+    case TaskList::Change::Nothing: break;
+    }
+    return {};
+}
+
+void Backend::tasksDiffer(const QString &said) {
+    letGoOfATaskNoLongerOpen();
+    saveState();
+    emit stateChanged();
+    emit tasksChanged();
+    emit announced(said);
+}
+
+bool Backend::focusUnderWay() const {
+    return m_phase == Focus && (m_running || remainingMs() < m_totalMs);
+}
+
+bool Backend::letGoOfATaskNoLongerOpen() {
+    if (m_taskId.isEmpty() || m_tasks.task(m_taskId).state == TaskList::Open || focusUnderWay())
+        return false;
+    m_taskId.clear();
+    return true;
 }
 
 QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, const TaskList &tasks) {
@@ -292,7 +353,10 @@ void Backend::loadState() {
     if (named)
         m_taskId = m_tasks.findOrAdd(state.value("task").toString()).id;
     loadTimer(state);
-    if (named && !m_taskId.isEmpty())
+    // A task marked done in a focus phase that this start finds over, or
+    // gone with yesterday, is the current task no longer.
+    const bool letGo = letGoOfATaskNoLongerOpen();
+    if ((named && !m_taskId.isEmpty()) || letGo)
         saveState();
 }
 
@@ -440,10 +504,14 @@ void Backend::changed() {
     }
     m_savedAt = m_clock();
     noteIdle();
+    // The focus phase a done task was kept for may be the one just ended.
+    const bool letGo = letGoOfATaskNoLongerOpen();
     saveState();
     m_lastSecond = remaining();
     emit stateChanged();
     emit remainingChanged();
+    if (letGo)
+        emit tasksChanged();
 }
 
 void Backend::toggle() {
@@ -453,8 +521,8 @@ void Backend::toggle() {
     // with the next press.
     if (startOverIfANewDayBegan())
         return;
-    // What was undone belonged to the timer as it stood before this.
-    m_redo.clear();
+    // What was undone of the timer belonged to it as it stood before this.
+    forgetTheTimers(m_redo);
     if (m_running) {
         m_remainingMs = remainingMs();
         m_running = false;
@@ -515,9 +583,10 @@ void Backend::advance(bool notifyUser) {
         next = m_completed % m_cycleLength == 0 ? LongBreak : ShortBreak;
     }
     // A phase that ended by itself is settled: undo doesn't reach behind it
-    // to take a counted session back.
-    m_undo.clear();
-    m_redo.clear();
+    // to take a counted session back. What was done to the task list is not
+    // the phase's, and can be taken back after it as before.
+    forgetTheTimers(m_undo);
+    forgetTheTimers(m_redo);
     // The phase changes before the notification goes out, so whatever kept
     // the desktop quiet for focus has heard that focus is over by then.
     m_waitingSince = notifyUser ? std::min(m_endMs, m_clock()) : 0;
@@ -639,8 +708,10 @@ void Backend::noteIdle() {
 }
 
 Backend::Snapshot Backend::snapshot() const {
-    Snapshot s{m_phase, m_endMs, remainingMs(), m_totalMs, m_completed, m_running, {}, idle(), true};
+    Snapshot s{m_phase, m_endMs, remainingMs(), m_totalMs, m_completed, m_running, {}, idle(), true, {}};
     std::copy(std::begin(m_lengths), std::end(m_lengths), s.lengths);
+    if (m_tasks.task(m_taskId).state != TaskList::Open)
+        s.keptTask = m_taskId;
     return s;
 }
 
@@ -666,34 +737,63 @@ void Backend::restore(const Snapshot &s) {
     }
     if (lengthsChanged)
         saveLengths();
+    // The task the phase had kept is let go of again by changed() where the
+    // timer that comes back is not that phase under way.
+    const bool regained = !s.keptTask.isEmpty() && m_taskId.isEmpty()
+                          && m_tasks.task(s.keptTask).state != TaskList::Open;
+    if (regained)
+        m_taskId = s.keptTask;
     changed();
+    if (regained)
+        emit tasksChanged();
 }
 
 void Backend::remember(bool stops) {
-    Snapshot s = snapshot();
-    s.stops = stops;
-    m_undo.append(s);
+    Step step;
+    step.timer = snapshot();
+    step.timer.stops = stops;
+    remember(step);
+}
+
+void Backend::remember(const Step &step) {
+    m_undo.append(step);
     if (m_undo.size() > 100)
         m_undo.removeFirst();
     m_redo.clear();
 }
 
+void Backend::forgetTheTimers(QVector<Step> &steps) {
+    steps.erase(std::remove_if(steps.begin(), steps.end(), [](const Step &step) { return step.ofTheTimer; }),
+                steps.end());
+}
+
 void Backend::undo() {
     if (ranOut() || m_undo.isEmpty())
         return;
-    const Snapshot back = m_undo.takeLast();
-    Snapshot now = snapshot();
-    now.stops = back.stops;
+    const Step back = m_undo.takeLast();
+    if (!back.ofTheTimer) {
+        m_redo.append(back);
+        takeBack(back);
+        return;
+    }
+    Step now;
+    now.timer = snapshot();
+    now.timer.stops = back.timer.stops;
     m_redo.append(now);
-    restore(back);
+    restore(back.timer);
 }
 
 void Backend::redo() {
     if (ranOut() || m_redo.isEmpty())
         return;
-    const Snapshot forth = m_redo.takeLast();
-    Snapshot now = snapshot();
-    now.stops = forth.stops;
+    const Step forth = m_redo.takeLast();
+    if (!forth.ofTheTimer) {
+        makeAgain(forth);
+        return;
+    }
+    Step now;
+    now.timer = snapshot();
+    now.timer.stops = forth.timer.stops;
     m_undo.append(now);
-    restore(forth);
+    restore(forth.timer);
 }
