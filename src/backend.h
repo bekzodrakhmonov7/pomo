@@ -105,6 +105,20 @@ public:
     // was. What came of it is said with announced().
     Q_INVOKABLE QString addTask(const QString &name);
 
+    // The name of the task of an id, for whoever is about to rename it to
+    // start from. A task that is not Pomo's own to change has none to give:
+    // nothing is typed over a name that would not be taken.
+    Q_INVOKABLE QString nameToRename(const QString &id) const;
+    // Gives the open task of an id another name. It stays the task it was:
+    // its sessions stay with it, and the stats show them under the new
+    // name; it stays the current task if it was. A name another open task
+    // has is not given a second time. The id that comes back is that of the
+    // open task that has the name now, the renamed one or the one that had
+    // it already, for whoever asked to point at it; none when nothing came
+    // of it. What came of it is said with announced(), and undo() gives a
+    // renamed task the name it had.
+    Q_INVOKABLE QString renameTask(const QString &id, const QString &name);
+
     // The task list, for whoever shows it. It changes only through the
     // timer, which says so with tasksChanged().
     const TaskList &tasks() const { return m_tasks; }
@@ -144,13 +158,13 @@ public:
     Q_INVOKABLE void adjust(int minutes);
     // Takes back the most recent thing that can still be taken back, and
     // puts back what was taken back last. The timer's skips, restarts and
-    // changes of length and the task list's done marks are in one order,
-    // the order they happened in. A phase that ends by itself, and a new
-    // day, make the timer's forgotten and leave the task list's.
+    // changes of length and the task list's done marks and renames are in
+    // one order, the order they happened in. A phase that ends by itself,
+    // and a new day, make the timer's forgotten and leave the task list's.
     //
     // A task whose mark is taken back is open again, and the current task
     // again if marking it cost it that place and no other has been picked
-    // since.
+    // since. One whose rename is taken back has the name it had.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     // Starts the count of sessions over, with a fresh focus phase.
@@ -166,8 +180,9 @@ signals:
     // The task list is no longer what it was, or another of its tasks is the
     // current one, or none is.
     void tasksChanged();
-    // What was just done to a task, in words for the user: marked done, or
-    // the mark taken back. The window says it in its bottom line.
+    // What was just done to a task, in words for the user: added, renamed,
+    // marked done, or any of the last two taken back. The window says it in
+    // its bottom line.
     void announced(const QString &what);
     // A phase just ran out: the moment to ring. Not sent for one that ended
     // while Pomo was closed or the computer was asleep.

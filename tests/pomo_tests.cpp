@@ -2631,6 +2631,11 @@ private slots:
         hold(Qt::Key_Escape, "");
         QVERIFY(!w.line());
         QCOMPARE(w.view(), QString("tasks"));
+        // E held opens the line with the task's name, and adds nothing to it.
+        hold(Qt::Key_E, "e");
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QCOMPARE(w.typed(), QString("Problem set 2"));
+        QTest::keyClick(w.window, Qt::Key_Escape);
         // T held shows the timer once, and not the task list again.
         hold(Qt::Key_T, "t");
         QCOMPARE(w.view(), QString("timer"));
@@ -3914,6 +3919,209 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void eRenamesTheTaskUnderTheCursorAndItsSessionsStayWithIt()
+    {
+        // Two tasks. The second has a typo in its name, a finished focus
+        // session, and is the current task.
+        Window w([](Rig &rig) {
+            rig.backend->setTask("Problem set 2");
+            rig.backend->setTask("Lectur 3");
+            rig.backend->toggle();
+            rig.pass(25 * 60000);
+            rig.backend->skip();
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lectur 3"});
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Lectur 3: 1"});
+
+        // E opens the line with the name in it, to be put right there.
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QCOMPARE(w.typed(), QString("Lectur 3"));
+        QTest::keyClick(w.window, Qt::Key_Backspace);
+        QTest::keyClick(w.window, Qt::Key_Backspace);
+        w.type("e 3");
+        QCOMPARE(w.typed(), QString("Lecture 3"));
+        // Nothing has changed before Enter.
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Problem set 2", "Lectur 3"}));
+
+        // Enter renames the task: the row has the new name, with the cursor
+        // still on it, and the bottom line says so.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QVERIFY(!w.line());
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3"}));
+        QCOMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QCOMPARE(w.status(), QString("Renamed: Lecture 3"));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Problem set 2", "Lecture 3"}));
+        QCOMPARE(w.view(), QString("tasks"));
+
+        // It is the task it was: its session is one line of the stats, under
+        // the new name, and it is the current task still, by that name
+        // wherever the name is given out.
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Lecture 3: 1"});
+        QCOMPARE(w.names("current"), QStringList{"Lecture 3"});
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+        QCOMPARE(QJsonDocument::fromJson(readFile(w.control.statePath()).toUtf8()).object().value("task").toString(),
+                 QString("Lecture 3"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QQuickItem *task = item(w.window->contentItem(), "task");
+        QTRY_VERIFY(task->isVisible());
+        QCOMPARE(task->property("text").toString(), QString("Lecture 3"));
+
+        // The session after it goes on the same line.
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Lecture 3: 2"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aTaskIsRenamedOnlyToANameOfItsOwn()
+    {
+        // Three tasks and no current one, the cursor on the first.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", ""})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList three{"Lecture 3", "Problem set 2", "Read chapter 4"};
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        const QString quiet("Press ? for shortcuts");
+        // E, then the whole name typed over with another.
+        const auto rename = [&](const QString &name) {
+            QTest::keyClick(w.window, Qt::Key_E);
+            QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+            QTest::keyClick(w.window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(w.window, Qt::Key_Backspace);
+            QCOMPARE(w.typed(), QString());
+            w.type(name);
+        };
+
+        // Esc gives the new name up, and the task keeps the one it has.
+        rename("Lecture 4");
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QVERIFY(!w.line());
+        QCOMPARE(w.view(), QString("tasks"));
+        QCOMPARE(w.names(), three);
+        // So it does with nothing typed in its place, and with only spaces.
+        rename("");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QVERIFY(!w.line());
+        rename("   ");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.names(), three);
+        QCOMPARE(openTasks(w.rig.dir), three);
+        // And Enter on the name as it was renames nothing either: there is
+        // nothing said, and nothing for Ctrl+Z to take back.
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.status(), quiet);
+        QVERIFY(!w.rig.backend->canUndo());
+
+        // A name another open task has stays that task's alone: the cursor
+        // goes there, and the bottom line says why.
+        rename("Read  chapter 4 ");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QVERIFY(!w.line());
+        QCOMPARE(w.names(), three);
+        QCOMPARE(openTasks(w.rig.dir), three);
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QCOMPARE(w.status(), QString("Already in the task list: Read chapter 4"));
+        QVERIFY(!w.rig.backend->canUndo());
+
+        // A new name is tidied like any name.
+        rename("  Read   chapter 5 ");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2", "Read chapter 5"}));
+        QCOMPARE(w.status(), QString("Renamed: Read chapter 5"));
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 5"});
+
+        // With no task under the cursor there is nothing for E to rename.
+        for (int task = 0; task < 3; ++task)
+            QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), QStringList());
+        QTest::keyClick(w.window, Qt::Key_E);
+        QVERIFY(!w.line());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void ctrlZTakesARenameBack()
+    {
+        // Two tasks, the second the current one, with a finished session
+        // and the break after it behind it.
+        Window w([](Rig &rig) {
+            rig.backend->setTask("Problem set 2");
+            rig.backend->setTask("Lectur 3");
+            rig.backend->toggle();
+            rig.pass(25 * 60000);
+            rig.backend->toggle();
+            rig.pass(5 * 60000);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lectur 3"});
+        const auto undo = [&] { QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier); };
+        const auto redo = [&] { QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier); };
+
+        // Three actions: the task renamed, a minute more on the timer, and
+        // the other task marked done.
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QTest::keyClick(w.window, Qt::Key_Backspace);
+        QTest::keyClick(w.window, Qt::Key_Backspace);
+        w.type("e 3");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3"}));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), QStringList{"Lecture 3"});
+
+        // Ctrl+Z takes them back in their order, the rename last: the task
+        // has the name it had, in the task list, as the current task and in
+        // the stats, and the bottom line says so.
+        undo();
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3"}));
+        undo();
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+        QCOMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3"}));
+        undo();
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Lectur 3"}));
+        QCOMPARE(w.status(), QString("Renamed back: Lectur 3"));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Problem set 2", "Lectur 3"}));
+        QCOMPARE(w.rig.backend->task(), QString("Lectur 3"));
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Lectur 3: 1"});
+        undo();
+        QCOMPARE(w.names(), (QStringList{"Problem set 2", "Lectur 3"}));
+
+        // Ctrl+Shift+Z renames it again, and the rest after it.
+        redo();
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3"}));
+        QCOMPARE(w.status(), QString("Renamed: Lecture 3"));
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Lecture 3: 1"});
+        redo();
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        redo();
+        QTRY_COMPARE(w.names(), QStringList{"Lecture 3"});
+
+        // A phase that ends by itself leaves a rename to be taken back.
+        undo();
+        undo();
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Lecture 3: 2"});
+        undo();
+        QCOMPARE(w.status(), QString("Renamed back: Lectur 3"));
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Lectur 3: 2"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theTaskListFollowsTheThemeTheLayoutAndTheLanguage()
     {
         Window w([](Rig &rig) { rig.backend->setTask("Lecture 3"); });
@@ -3971,7 +4179,7 @@ private slots:
 
         // Over the task list, the task list's keys come first.
         QTest::keyClick(w.window, Qt::Key_Question);
-        QTRY_COMPARE(keys().mid(0, 5), (QStringList{"↑ ↓ / K J", "Enter", "Esc", "X", "A"}));
+        QTRY_COMPARE(keys().mid(0, 6), (QStringList{"↑ ↓ / K J", "Enter", "Esc", "X", "A", "E"}));
         for (const char *key : {"Space", "S", "T", "N", "M", "?", "Q", "Ctrl+Q"})
             QVERIFY2(keys().contains(key), key);
         // X is a key of each view: of the task under the cursor in the one,

@@ -54,20 +54,39 @@ ColumnLayout {
         function onUpChanged() { if (!view.up) view.typing = false }
     }
 
-    // Opens the line for the name of a task to add.
-    function ask() {
-        line.text = ""
+    // The task whose new name is being typed, by its id, so that it is still
+    // that task when the rows change meanwhile; empty while the name is that
+    // of a task to add.
+    property string renaming: ""
+
+    // Opens the line: empty for the name of a task to add, or holding the
+    // name of the task to rename, to be changed there.
+    function ask(id, name) {
+        renaming = id
+        line.text = name
         line.justOpened = true
         typing = true
     }
 
-    // Adds what the line holds as a task and puts the cursor on it,
-    // wherever the task list has its row.
+    // The task under the cursor is the one to rename, where it is Pomo's
+    // own to change; one that isn't has no name to start from.
+    function rename() {
+        const id = tasks.idAt(cursor)
+        const name = backend.nameToRename(id)
+        if (name !== "")
+            ask(id, name)
+    }
+
+    // Takes what the line holds: as a task to add, or as the new name. The
+    // cursor goes to the task that has the name after that, wherever the
+    // task list has its row; for a name an open task had already, that is
+    // the task.
     function enter() {
         typing = false
-        const id = backend.addTask(line.text)
-        if (id !== "")
-            cursor = tasks.rowOf(id)
+        const id = renaming === "" ? backend.addTask(line.text) : backend.renameTask(renaming, line.text)
+        const row = tasks.rowOf(id)
+        if (row >= 0)
+            cursor = row
     }
 
     // The task list's shortcuts. They are off while the shortcuts are over
@@ -88,7 +107,8 @@ ColumnLayout {
         sequence: "X"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
         onActivated: backend.markDone(tasks.idAt(view.cursor))
     }
-    Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.ask() }
+    Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.ask("", "") }
+    Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.rename() }
 
     // The same keys with what each does, as the shortcuts list them.
     readonly property var keys: [
@@ -97,6 +117,7 @@ ColumnLayout {
         ["Esc", qsTr("Show the timer")],
         ["X", qsTr("Mark the task done")],
         ["A", qsTr("Add a task")],
+        ["E", qsTr("Rename the task")],
     ]
 
     Label {
@@ -240,7 +261,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: view.typing
         focus: view.typing
-        placeholderText: qsTr("Add a task")
+        placeholderText: view.renaming === "" ? qsTr("Add a task") : qsTr("Rename the task")
         font.pixelSize: 15
         onAccepted: view.enter()
         Keys.onEscapePressed: view.typing = false

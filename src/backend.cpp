@@ -192,6 +192,26 @@ QString Backend::addTask(const QString &name) {
     return task.id;
 }
 
+QString Backend::nameToRename(const QString &id) const {
+    return m_tasks.changeable(id) ? m_tasks.task(id).name : QString();
+}
+
+QString Backend::renameTask(const QString &id, const QString &name) {
+    const TaskList::Change change = m_tasks.rename(id, name);
+    if (change.kind != TaskList::Change::Nothing) {
+        remember(stepOf(change));
+        tasksDiffer(words(change, false));
+        return id;
+    }
+    // Where the name was refused because another open task has it, that is
+    // the task to look at.
+    const TaskList::Task twin = m_tasks.named(name);
+    if (!m_tasks.changeable(id) || twin.id.isEmpty() || twin.id == id)
+        return {};
+    emit announced(tr("Already in the task list: %1").arg(twin.name));
+    return twin.id;
+}
+
 Backend::Step Backend::stepOf(const TaskList::Change &change) const {
     Step step;
     step.ofTheTimer = false;
@@ -219,6 +239,7 @@ QString Backend::words(const TaskList::Change &change, bool takenBack) const {
     const QString name = m_tasks.task(change.id).name;
     switch (change.kind) {
     case TaskList::Change::MarkedDone: return (takenBack ? tr("Open again: %1") : tr("Done: %1")).arg(name);
+    case TaskList::Change::Renamed: return (takenBack ? tr("Renamed back: %1") : tr("Renamed: %1")).arg(name);
     case TaskList::Change::Nothing: break;
     }
     return {};

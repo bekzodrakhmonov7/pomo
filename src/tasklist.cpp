@@ -84,7 +84,23 @@ TaskList::Change TaskList::markDone(const QString &id) {
     it->state = Done;
     it->doneAt = m_clock();
     save();
-    return {Change::MarkedDone, id};
+    return {Change::MarkedDone, id, {}, {}};
+}
+
+bool TaskList::changeable(const QString &id) const {
+    const Task known = task(id);
+    return !known.id.isEmpty() && known.state == Open && known.source == Local;
+}
+
+TaskList::Change TaskList::rename(const QString &id, const QString &untidy) {
+    const QString name = tidy(untidy);
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) { return known.id == id; });
+    if (!changeable(id) || name.isEmpty() || name == it->name || !named(name).id.isEmpty())
+        return {};
+    const Change change{Change::Renamed, id, it->name, name};
+    it->name = name;
+    save();
+    return change;
 }
 
 void TaskList::takeBack(const Change &change) {
@@ -99,6 +115,9 @@ void TaskList::takeBack(const Change &change) {
         it->state = Open;
         it->doneAt = 0;
         break;
+    case Change::Renamed:
+        it->name = change.from;
+        break;
     case Change::Nothing:
         return;
     }
@@ -106,9 +125,17 @@ void TaskList::takeBack(const Change &change) {
 }
 
 void TaskList::makeAgain(const Change &change) {
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
+                                 [&](const Task &known) { return known.id == change.id; });
     switch (change.kind) {
     case Change::MarkedDone:
         markDone(change.id);
+        break;
+    case Change::Renamed:
+        if (it == m_tasks.end())
+            return;
+        it->name = change.to;
+        save();
         break;
     case Change::Nothing:
         break;
