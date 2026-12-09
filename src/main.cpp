@@ -178,8 +178,8 @@ static int task(const QStringList &words) {
             return 1;
         // An issue is done once GitHub has closed it, and Pomo answers when
         // GitHub has. That is waited for a little longer than Pomo itself
-        // waits for gh, which is half a minute.
-        return runCommand("task --done", 35000);
+        // waits for gh.
+        return runCommand("task --done", GitHub::Patience + 5000);
     }
     const QString name = TaskList::tidy(words.join(' '));
     if (name.isEmpty() || name.startsWith("--")) {
@@ -207,10 +207,8 @@ static int printTasks() {
 static int printTaskStats() {
     // The history has what was done and the task list what each task is
     // called now; both are files, so no Pomo needs to be open.
-    const QVector<Backend::TaskTotal> totals = Backend::taskTotals(stateDirectory() + "/history.log",
-                                                                   TaskList(stateDirectory()));
     QTextStream out(stdout);
-    for (const Backend::TaskTotal &total : totals) {
+    for (const Backend::TaskTotal &total : Backend::taskTotals(stateDirectory())) {
         out << QString::number(total.sessions).rightJustified(4) << (total.sessions == 1 ? " session   " : " sessions  ")
             << QString::number(total.minutes / 60).rightJustified(3) << " h " << QString::number(total.minutes % 60).rightJustified(2)
             << " min  " << (total.task.isEmpty() ? QString("(no task)") : total.task) << "\n";
@@ -369,7 +367,7 @@ int main(int argc, char *argv[]) {
                                "  stats           Count the focus sessions finished today, this week, and ever\n"
                                "  stats --by-task Count the sessions and the time each task took\n"
                                "  task [<name>]   Print the current task, or pick one by name, adding it when it's new; --clear picks none\n"
-                               "  task --done     Mark the current task done, which closes an issue on GitHub; exits 1 when there is none, 4 when the issue couldn't be closed\n"
+                               "  task --done     Mark the current task done, which closes an issue on GitHub; exits 1 no current task, 2 no answer in time, 3 not open, 4 issue not closed\n"
                                "  tasks           Print the open tasks, one a line; an issue's ends with its repository and number\n"
                                "  resume          Open Pomo out of sight if a phase was running when it last quit\n"
                                "  quit            Quit Pomo, even while a phase runs\n"
@@ -468,11 +466,10 @@ int main(int argc, char *argv[]) {
         hooks = std::make_unique<Hooks>(&backend);
     // The task list, a row for each task, for the window to show.
     TaskModel tasks(&backend);
-    // A look goes nowhere near GitHub, whatever its pomo.conf says: it shows
-    // the issues its files hold and asks for no others, and `true` stands in
-    // for gh, so that an issue marked done in a look is closed nowhere but
-    // in the look's own files.
-    GitHub github(&backend, looking ? "true" : QString());
+    // A look goes nowhere near GitHub, whatever its pomo.conf says: it runs
+    // no gh. It shows the issues its files hold and asks for no others, and
+    // with nobody to close an issue, none is marked done in it.
+    GitHub github(&backend);
     if (looking)
         github.stayOffline();
     quitGracefully(&app);
@@ -484,6 +481,7 @@ int main(int argc, char *argv[]) {
     QObject::connect(&translator, &Translator::changed, &backend, &Backend::errorChanged);
     QObject::connect(&translator, &Translator::changed, &alarm, &Alarm::changed);
     QObject::connect(&translator, &Translator::changed, &quiet, &Quiet::changed);
+    QObject::connect(&translator, &Translator::changed, &github, &GitHub::errorChanged);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);

@@ -166,7 +166,7 @@ void Backend::setTask(const QString &name) {
 
 void Backend::pickTask(const QString &id) {
     const TaskList::Task task = m_tasks.task(id);
-    if (!task.id.isEmpty() && task.state == TaskList::Open)
+    if (!task.id.isEmpty() && task.isOpen())
         makeCurrent(task.id);
 }
 
@@ -184,18 +184,12 @@ void Backend::markDone(const QString &id) {
 }
 
 void Backend::markDone(const QString &id, std::function<void(bool done)> then) {
-    const auto mark = [this, id] {
-        const TaskList::Change change = m_tasks.markDone(id);
-        if (change.kind == TaskList::Change::Nothing)
-            return;
-        remember(stepOf(change));
-        tasksDiffer(words(change, false));
-    };
+    const auto mark = [this, id] { made(m_tasks.markDone(id)); };
     // An issue marked done is an issue closed on GitHub: the mark is made
     // when GitHub has been told, and not before.
     const TaskList::Task task = m_tasks.task(id);
-    if (m_closer && task.state == TaskList::Open && task.source == TaskList::GitHub) {
-        tellGitHub(task, true, mark, std::move(then));
+    if (m_teller && task.isOpen() && task.isIssue()) {
+        m_teller(task, Telling::Close, mark, std::move(then));
         return;
     }
     // With nobody to tell GitHub, an issue is not Pomo's to mark.
@@ -225,8 +219,7 @@ QString Backend::nameToRename(const QString &id) {
 QString Backend::renameTask(const QString &id, const QString &name) {
     const TaskList::Change change = m_tasks.rename(id, name);
     if (change.kind != TaskList::Change::Nothing) {
-        remember(stepOf(change));
-        tasksDiffer(words(change, false));
+        made(change);
         return id;
     }
     // Where the name was refused because another open task has it, that is
@@ -239,9 +232,12 @@ QString Backend::renameTask(const QString &id, const QString &name) {
 }
 
 void Backend::removeTask(const QString &id) {
-    if (leftToGitHub(id))
-        return;
-    const TaskList::Change change = m_tasks.remove(id);
+    if (!leftToGitHub(id))
+        made(m_tasks.remove(id));
+}
+
+void Backend::made(const TaskList::Change &change) {
+    // Asked for what could not be done, the task list has changed nothing.
     if (change.kind == TaskList::Change::Nothing)
         return;
     remember(stepOf(change));
@@ -249,69 +245,31 @@ void Backend::removeTask(const QString &id) {
 }
 
 bool Backend::leftToGitHub(const QString &id) {
-    const TaskList::Task task = m_tasks.task(id);
     // An issue set aside with its source is as open on GitHub as it was.
-    const bool open = task.state == TaskList::Open || task.state == TaskList::Aside;
-    if (task.id.isEmpty() || !open || task.source != TaskList::GitHub)
+    if (!m_tasks.task(id).isOpenOnGitHub())
         return false;
     emit announced(tr("Issues are changed on GitHub"));
     return true;
 }
 
-void Backend::setCloser(Closer closer) {
-    m_closer = std::move(closer);
-    // What the one before was still to answer has nobody left to answer it.
-    m_telling.clear();
-}
-
-void Backend::tellGitHub(const TaskList::Task &issue, bool close, std::function<void()> told,
-                         std::function<void(bool worked)> then) {
-    // One call for an issue at a time: asked for again while GitHub is
-    // still being told, nothing more is started, and whoever asked hears
-    // how the call that is under way went.
-    const bool underWay = tellingOf(issue.id) >= 0;
-    if (!underWay)
-        m_telling.append({issue.id, close, {}});
-    Telling &telling = m_telling[tellingOf(issue.id)];
-    if (then)
-        telling.then.append(std::move(then));
-    emit announced(words(telling));
-    if (underWay)
-        return;
-    m_closer(issue, close, [this, id = issue.id, close, told = std::move(told)](bool worked) {
-        const int at = tellingOf(id);
-        if (at < 0)
-            return;
-        const Telling answered = m_telling.takeAt(at);
-        // GitHub is what says whether an issue is closed. Where it could
-        // not be told, the task stays as it was.
-        if (worked)
-            told();
-        else
-            emit announced((close ? tr("Couldn't close on GitHub: %1") : tr("Couldn't reopen on GitHub: %1"))
-                               .arg(m_tasks.task(id).name));
-        for (const auto &hear : answered.then)
-            hear(worked);
-    });
-}
-
-int Backend::tellingOf(const QString &id) const {
-    for (int at = 0; at < m_telling.size(); ++at) {
-        if (m_telling[at].id == id)
-            return at;
-    }
-    return -1;
-}
-
-QString Backend::words(const Telling &telling) const {
-    return (telling.closing ? tr("Closing on GitHub: %1") : tr("Reopening on GitHub: %1"))
-        .arg(m_tasks.task(telling.id).name);
-}
-
 void Backend::takeIssues(const QVector<TaskList::Issue> &answer, const QSet<QString> &unsure) {
     const QString name = task();
-    if (m_tasks.takeIssues(answer, unsure))
-        issuesDiffer(name);
+    if (!m_tasks.takeIssues(answer, unsure))
+        return;
+    // The answer may have overtaken a done mark: one that is there to take
+    // back, of an issue that was opened again on GitHub and is open here
+    // now, or one that is there to make again, of an issue that has left
+    // the task list since. Neither is Ctrl+Z's any more: taken back or made
+    // again, it would have GitHub told what GitHub told Pomo.
+    const auto forgetMarks = [this](QVector<Step> &steps, bool (*overtaken)(const TaskList::Task &)) {
+        steps.erase(std::remove_if(steps.begin(), steps.end(), [&](const Step &step) {
+            return !step.ofTheTimer && step.change.kind == TaskList::Change::MarkedDone
+                   && overtaken(m_tasks.task(step.change.id));
+        }), steps.end());
+    };
+    forgetMarks(m_undo, [](const TaskList::Task &marked) { return !marked.isDone(); });
+    forgetMarks(m_redo, [](const TaskList::Task &unmarked) { return !unmarked.isOpen(); });
+    issuesDiffer(name);
 }
 
 void Backend::switchGitHub(bool on) {
@@ -338,7 +296,7 @@ Backend::Step Backend::stepOf(const TaskList::Change &change) const {
     Step step;
     step.ofTheTimer = false;
     step.change = change;
-    step.wasCurrent = change.id == m_taskId && m_tasks.task(change.id).state != TaskList::Open;
+    step.wasCurrent = change.id == m_taskId && !m_tasks.task(change.id).isOpen();
     return step;
 }
 
@@ -381,13 +339,16 @@ bool Backend::focusUnderWay() const {
 }
 
 bool Backend::letGoOfATaskNoLongerOpen() {
-    if (m_taskId.isEmpty() || m_tasks.task(m_taskId).state == TaskList::Open || focusUnderWay())
+    if (m_taskId.isEmpty() || m_tasks.task(m_taskId).isOpen() || focusUnderWay())
         return false;
     m_taskId.clear();
     return true;
 }
 
-QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, const TaskList &tasks) {
+// What each task took, given the history its sessions are in and the task
+// list that says which task a session is of and what the task is called now.
+static QVector<Backend::TaskTotal> totalsOf(const QString &historyFile, const TaskList &tasks) {
+    using TaskTotal = Backend::TaskTotal;
     QVector<TaskTotal> totals;
     QFile file(historyFile);
     if (!file.open(QIODevice::ReadOnly))
@@ -398,9 +359,13 @@ QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, cons
         if (!QDateTime::fromString(QString::fromUtf8(fields.value(0)), Qt::ISODate).isValid())
             continue;
         const QString name = TaskList::tidy(QString::fromUtf8(fields.value(2)));
-        const QString id = QString::fromUtf8(fields.value(3)).trimmed();
+        QString id = QString::fromUtf8(fields.value(3)).trimmed();
         // A session counts for the task of its id. One written before Pomo
-        // kept a task list has a name and no id, and counts under the name.
+        // kept a task list has a name and no id: it counts for the task that
+        // name became, the local task that was added under it, and under
+        // the name alone where there never was one.
+        if (id.isEmpty() && !name.isEmpty())
+            id = tasks.addedUnder(name).id;
         auto it = std::find_if(totals.begin(), totals.end(), [&](const TaskTotal &t) {
             return t.id == id && (!id.isEmpty() || t.task == name);
         });
@@ -423,13 +388,17 @@ QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, cons
     return totals;
 }
 
+QVector<Backend::TaskTotal> Backend::taskTotals(const QString &stateDirectory) {
+    return totalsOf(stateDirectory + "/history.log", TaskList(stateDirectory));
+}
+
 // The rows of a task list, given the history its sessions are in and the id
 // of the current task. Their order is worked out here each time and kept
 // nowhere: the current task; then the tasks with a finished focus session,
 // the one whose latest session is the latest of all first; then the tasks
 // with none, as the list gives them, which is in the order they were added.
 static QVector<Backend::TaskRow> rowsOf(const QString &historyFile, const TaskList &tasks, const QString &currentId) {
-    const QVector<Backend::TaskTotal> totals = Backend::taskTotals(historyFile, tasks);
+    const QVector<Backend::TaskTotal> totals = totalsOf(historyFile, tasks);
     struct Ranked { Backend::TaskRow row; int latest; };
     QVector<Ranked> ranked;
     for (const TaskList::Task &task : tasks.open()) {
@@ -864,7 +833,7 @@ void Backend::noteIdle() {
 Backend::Snapshot Backend::snapshot() const {
     Snapshot s{m_phase, m_endMs, remainingMs(), m_totalMs, m_completed, m_running, {}, idle(), true, {}};
     std::copy(std::begin(m_lengths), std::end(m_lengths), s.lengths);
-    if (m_tasks.task(m_taskId).state != TaskList::Open)
+    if (!m_tasks.task(m_taskId).isOpen())
         s.keptTask = m_taskId;
     return s;
 }
@@ -894,7 +863,7 @@ void Backend::restore(const Snapshot &s) {
     // The task the phase had kept is let go of again by changed() where the
     // timer that comes back is not that phase under way.
     const bool regained = !s.keptTask.isEmpty() && m_taskId.isEmpty()
-                          && m_tasks.task(s.keptTask).state != TaskList::Open;
+                          && !m_tasks.task(s.keptTask).isOpen();
     if (regained)
         m_taskId = s.keptTask;
     changed();
@@ -922,8 +891,8 @@ void Backend::forgetTheTimers(QVector<Step> &steps) {
 }
 
 bool Backend::isGitHubs(const Step &step) const {
-    return m_closer && !step.ofTheTimer && step.change.kind == TaskList::Change::MarkedDone
-           && m_tasks.task(step.change.id).source == TaskList::GitHub;
+    return m_teller && !step.ofTheTimer && step.change.kind == TaskList::Change::MarkedDone
+           && m_tasks.task(step.change.id).isIssue();
 }
 
 int Backend::placeOf(const QVector<Step> &steps, const TaskList::Change &change) {
@@ -934,21 +903,26 @@ int Backend::placeOf(const QVector<Step> &steps, const TaskList::Change &change)
     return -1;
 }
 
-bool Backend::waitsForGitHub() {
-    if (m_telling.isEmpty())
+bool Backend::keptAsItIsBy(const TaskList::Task &twin) {
+    if (twin.id.isEmpty())
         return false;
-    emit announced(words(m_telling.last()));
+    // A step was just forgotten, which may have been the last there was.
+    emit stateChanged();
+    emit announced(tr("Already in the task list: %1").arg(twin.name));
     return true;
 }
 
 void Backend::undo() {
-    if (ranOut() || waitsForGitHub() || m_undo.isEmpty())
+    if (ranOut() || m_undo.isEmpty())
         return;
     // An issue is open again when GitHub has opened it. Its step stays
-    // where it is until then, and for good when GitHub could not be told.
+    // where it is until then, and for good when GitHub could not be told:
+    // asked for again meanwhile, GitHub is not told a second time. Nothing
+    // else waits for GitHub: a step of the timer's, or of a local task,
+    // that was made since is taken back at once.
     if (isGitHubs(m_undo.last())) {
         const Step last = m_undo.last();
-        tellGitHub(m_tasks.task(last.change.id), false, [this, last] {
+        m_teller(m_tasks.task(last.change.id), Telling::Reopen, [this, last] {
             // It is there to make again only if it is still the latest
             // step: whatever was done meanwhile is the latest thing now,
             // and nothing is made again past that.
@@ -959,13 +933,17 @@ void Backend::undo() {
                     m_redo.append(last);
             }
             takeBack(last);
-        });
+        }, {});
         return;
     }
     const Step back = m_undo.takeLast();
     if (!back.ofTheTimer) {
-        m_redo.append(back);
-        takeBack(back);
+        // A step that a task's name is in the way of is forgotten there and
+        // then: the one before it is next.
+        if (!keptAsItIsBy(m_tasks.inTheWayOfTakingBack(back.change))) {
+            m_redo.append(back);
+            takeBack(back);
+        }
         return;
     }
     Step now;
@@ -976,22 +954,23 @@ void Backend::undo() {
 }
 
 void Backend::redo() {
-    if (ranOut() || waitsForGitHub() || m_redo.isEmpty())
+    if (ranOut() || m_redo.isEmpty())
         return;
     // And done again when GitHub has closed it once more.
     if (isGitHubs(m_redo.last())) {
         const Step next = m_redo.last();
-        tellGitHub(m_tasks.task(next.change.id), true, [this, next] {
+        m_teller(m_tasks.task(next.change.id), Telling::Close, [this, next] {
             const int at = placeOf(m_redo, next.change);
             if (at >= 0)
                 m_redo.removeAt(at);
             makeAgain(next);
-        });
+        }, {});
         return;
     }
     const Step forth = m_redo.takeLast();
     if (!forth.ofTheTimer) {
-        makeAgain(forth);
+        if (!keptAsItIsBy(m_tasks.inTheWayOfMakingAgain(forth.change)))
+            makeAgain(forth);
         return;
     }
     Step now;

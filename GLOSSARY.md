@@ -61,7 +61,9 @@ What an issue is once GitHub no longer gives it: closed there, or assigned to
 someone else. It leaves the task list without anyone having marked it done,
 its finished focus sessions stay in the stats, and it is open again, the same
 task, when GitHub gives it again. An issue the user marked done is done, not
-gone: it stays done whatever GitHub gives, until the mark is taken back.
+gone. It stays done until the mark is taken back, in Pomo or on GitHub: one
+that GitHub still gives some minutes after the mark was opened again there,
+and is open again, the same task.
 
 **No task**:
 Where a focus session is added when there is no current task.

@@ -74,7 +74,8 @@ ColumnLayout {
         color: theme.accent
     }
 
-    // What the sessions are for, when `pomo task` has said.
+    // The current task: what the sessions are added to. With none, the
+    // line is not there.
     Label {
         objectName: "task"
         visible: text !== ""

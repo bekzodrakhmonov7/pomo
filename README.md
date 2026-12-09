@@ -162,7 +162,7 @@ For scripts and keybindings:
 | `pomo stats` | Focus sessions finished today, this week, and ever |
 | `pomo stats --by-task` | The sessions and the time each task took |
 | `pomo task [<name>]` | The current task: prints it, or picks the task of that name, adding it when it's new; `--clear` clears it |
-| `pomo task --done` | Mark the current task done, which closes an issue on GitHub; exits 1 when there is none, 4 when the issue couldn't be closed |
+| `pomo task --done` | Mark the current task done, which closes an issue on GitHub; its exit code says how that went |
 | `pomo tasks` | The open tasks, one a line; an issue's ends with its repository and number |
 | `pomo resume` | Carry on in the background if a phase was running |
 | `pomo quit` | Quit Pomo, even while a phase runs |
@@ -185,6 +185,12 @@ o.launch_on_start("pomo resume")
 `pomo status` prints one line, such as `focus running 24:10 session 2/4`,
 with the task after it when there is one, and exits 0 when the timer runs, 1 when it is paused, and 3 when Pomo isn't
 open. `--json` prints the state below instead.
+
+`pomo task --done` exits 0 when the task is marked done, 1 when there is no
+current task, 3 when Pomo isn't open, and 4 when the task is an issue that
+couldn't be closed on GitHub, which leaves it open. For an issue it waits
+until GitHub has answered. If Pomo hasn't answered after thirty-five
+seconds it exits 2, and the mark may still be made.
 
 While it's open, Pomo keeps its state in `$XDG_RUNTIME_DIR/pomo/state.json`
 for anything that wants to show it:
@@ -322,7 +328,10 @@ time, the most recent first, whether that was the timer's, a skip, a restart
 or a new length, or the task list's, a done mark, a removal or a rename;
 `Ctrl+Shift+Z` puts it back. A phase that ends by itself settles what was
 done to the timer before it, and leaves what was done to the task list to be
-taken back.
+taken back. Neither key makes a second open task of a name: if you have
+added a task under the name meanwhile, the one that would come back, or be
+renamed, stays as it is, the bottom line says which task has the name, and
+the next `Ctrl+Z` is for whatever was done before.
 
 The task list can hold the issues assigned to you on GitHub as well. That
 is the GitHub source, and it is off until `pomo.conf` switches it on:
@@ -383,15 +392,22 @@ If the issue can't be closed or opened again, because `gh` isn't installed,
 isn't signed in or can't reach GitHub, the task stays as it was and the
 bottom line says so: an issue that couldn't be closed is still open in Pomo,
 and one that couldn't be opened again is still done, with the mark still
-there for `Ctrl+Z` to take back. While GitHub is being told, `Ctrl+Z` and
-`Ctrl+Shift+Z` take nothing back and put nothing back, and the bottom line
-says what is under way; pressed again once GitHub has answered, `Ctrl+Z`
-is for the issue. An issue marked done in Pomo stays done there whatever
-GitHub answers afterwards, since its search can go on naming an issue for
-a while after it was closed: only `Ctrl+Z` brings it back. And an answer
-that was on its way while GitHub was being told to close an issue or to open
-it again says nothing of that issue, which it may have seen as it was
-before.
+there for `Ctrl+Z` to take back. The timer never waits for GitHub: while
+GitHub is being told, `Ctrl+Z` and `Ctrl+Shift+Z` go on taking back and
+putting back what was done to the timer and to local tasks. Only the issue's
+own mark waits for the answer: pressed for it again meanwhile, `Ctrl+Z` tells
+GitHub nothing more, and the bottom line says what is under way.
+
+GitHub's search runs a little behind GitHub: it can go on naming an issue for
+a while after the issue was closed, and leave one out for a while after it
+was opened again. So for five minutes after Pomo closed an issue or opened it
+again, an answer that says otherwise changes nothing, and neither does one
+that was on its way while GitHub was being told. After that an answer is
+taken at its word. If it still names an issue you marked done, the issue is
+open on GitHub, opened again there: it is back in the task list as the task
+it was, with its sessions, and its mark is no longer `Ctrl+Z`'s to take back.
+Nor does `Ctrl+Shift+Z` close an issue that has left the task list since its
+mark was taken back.
 
 `pomo task --done` closes an issue that is the current task the same way.
 It waits for GitHub's answer, and exits 4 when the issue couldn't be
@@ -429,8 +445,11 @@ editing by hand, and has nothing of the order in it.
 
 A session is counted for its task by the task's id, not by the spelling of
 its name, and each task comes under the name it has now. Sessions written
-down before Pomo kept a task list have a name and no id, and are counted
-under that name.
+down before Pomo kept a task list have a name and no id. They are counted
+for the task you added under that name, the first of them if you gave the
+name to more than one, and stay with it when you rename it: its row in the
+task list has them too. A name you never added as a task is counted under
+the name alone.
 
 ## Shortcuts
 

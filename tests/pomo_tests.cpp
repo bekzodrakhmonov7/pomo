@@ -27,7 +27,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "quiet.h"
-#include "tasklist.h"
 #include "taskmodel.h"
 #include "theme.h"
 #include "translator.h"
@@ -104,10 +103,22 @@ static QStringList openTasks(const QTemporaryDir &dir) {
 // for the sessions of none.
 static QStringList sessionsByTask(const Rig &rig) {
     QStringList lines;
-    for (const Backend::TaskTotal &total : Backend::taskTotals(rig.backend->historyFile(), TaskList(rig.dir.path())))
+    for (const Backend::TaskTotal &total : Backend::taskTotals(rig.dir.path()))
         lines << QString("%1: %2").arg(total.task.isEmpty() ? "(no task)" : total.task).arg(total.sessions);
     lines.sort();
     return lines;
+}
+
+// A task as the task list's file has it, tasks.json in the state directory,
+// found by its name: what Pomo keeps of a task, open or not, for whoever
+// reads the file. Empty when the file has no task of that name.
+static QJsonObject savedTask(const QTemporaryDir &dir, const QString &name) {
+    const QJsonObject saved = QJsonDocument::fromJson(readFile(dir.filePath("tasks.json")).toUtf8()).object();
+    for (const QJsonValue &task : saved.value("tasks").toArray()) {
+        if (task.toObject().value("name").toString() == name)
+            return task.toObject();
+    }
+    return {};
 }
 
 // Finishes focus sessions for a task the way its user would: the task is
@@ -324,6 +335,7 @@ struct Window {
         // As main() does, so a test can put the window in another language.
         QCoreApplication::installTranslator(&translator);
         QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+        QObject::connect(&translator, &Translator::changed, github.get(), &GitHub::errorChanged);
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", rig.backend.get());
@@ -842,7 +854,8 @@ private slots:
         const QStringList lines = readFile(rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts);
         QCOMPARE(lines.size(), 3);
         QCOMPARE(lines[0].section('\t', 1), QString("25"));
-        const QString id = TaskList(rig.dir.path()).open().first().id;
+        const QString id = rig.backend->taskId();
+        QVERIFY(!id.isEmpty());
         QCOMPARE(lines[1].section('\t', 1), "25\tLecture 3: inverses and more\t" + id);
         QCOMPARE(lines[2].section('\t', 1), "25\tLecture 3: inverses and more\t" + id);
         rig.backend->setTask(QString(500, QChar('x')));
@@ -850,8 +863,7 @@ private slots:
 
         // The sessions of a task still count as sessions.
         QCOMPARE(Backend::stats(rig.backend->historyFile(), rig.now).today, 3);
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.backend->historyFile(),
-                                                                       TaskList(rig.dir.path()));
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
         QCOMPARE(totals.size(), 2);
         QCOMPARE(totals[0].task, QString("Lecture 3: inverses and more"));
         QCOMPARE(totals[0].sessions, 2);
@@ -866,35 +878,40 @@ private slots:
         rig.backend->setTask("Lecture 3");
         rig.backend->toggle();
         rig.pass(25 * 60000);
-        const QString id = TaskList(rig.dir.path()).open().first().id;
+        const QString id = rig.backend->taskId();
 
         // Sessions as other days left them in the history: the same task
-        // under a name it had then, two from before the task list with a
-        // name and no id, two of a task that is on no list any more, and
-        // one of no task.
+        // under a name it had then, two from before the task list with the
+        // name it was added under and no id, three with a name and no id
+        // that no task was added under, two of a task that is on no list
+        // any more, and one of no task.
         QFile history(rig.backend->historyFile());
         QVERIFY(history.open(QIODevice::Append));
         history.write("2026-03-09T10:00:00\t50\tLecture three\t" + id.toUtf8() + "\n"
                       "2026-03-08T10:00:00\t25\tLecture 3\n"
                       "2026-03-08T11:00:00\t25\tLecture 3\n"
+                      "2026-03-08T12:00:00\t10\tSeminar\n"
+                      "2026-03-08T13:00:00\t10\tSeminar\n"
+                      "2026-03-08T14:00:00\t10\tSeminar\n"
                       "2026-03-07T10:00:00\t10\tDraft\tgone\n"
                       "2026-03-07T11:00:00\t10\tEssay\tgone\n"
                       "2026-03-06T10:00:00\t5\n");
         history.close();
 
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.backend->historyFile(),
-                                                                       TaskList(rig.dir.path()));
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
         QCOMPARE(totals.size(), 4);
-        // Counted by id, and shown under the name the task has now.
+        // Counted by id, and shown under the name the task has now. The
+        // sessions from before the task list are the task's as well.
         QCOMPARE(totals[0].id, id);
         QCOMPARE(totals[0].task, QString("Lecture 3"));
-        QCOMPARE(totals[0].sessions, 2);
-        QCOMPARE(totals[0].minutes, 75);
-        // A name with no id is counted under that name, as it always was.
+        QCOMPARE(totals[0].sessions, 4);
+        QCOMPARE(totals[0].minutes, 125);
+        // A name that never was a task's is counted under the name alone,
+        // as it always was.
         QCOMPARE(totals[1].id, QString());
-        QCOMPARE(totals[1].task, QString("Lecture 3"));
-        QCOMPARE(totals[1].sessions, 2);
-        QCOMPARE(totals[1].minutes, 50);
+        QCOMPARE(totals[1].task, QString("Seminar"));
+        QCOMPARE(totals[1].sessions, 3);
+        QCOMPARE(totals[1].minutes, 30);
         // A task the list has lost keeps the name it was last written with.
         QCOMPARE(totals[2].id, QString("gone"));
         QCOMPARE(totals[2].task, QString("Essay"));
@@ -926,19 +943,22 @@ private slots:
         rig.backend->setTask("Lecture 3");
         QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
 
-        // It is a local task, open, and added at that moment.
-        const TaskList::Task task = TaskList(rig.dir.path()).open().first();
-        QVERIFY(!task.id.isEmpty());
-        QCOMPARE(task.source, TaskList::Local);
-        QCOMPARE(task.state, TaskList::Open);
-        QCOMPARE(task.addedAt, rig.now);
+        // The task list's file has it as a local task, open, and added at
+        // that moment, under an id the timer knows its current task by.
+        const QJsonObject task = savedTask(rig.dir, "Lecture 3");
+        const QString id = rig.backend->taskId();
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(task.value("id").toString(), id);
+        QCOMPARE(task.value("source").toString(), QString("local"));
+        QCOMPARE(task.value("state").toString(), QString("open"));
+        QCOMPARE(qint64(task.value("addedAt").toDouble()), rig.now);
 
         // Naming it again, however it is typed, picks it and makes no twin.
         rig.backend->setTask("Problem set 1");
         rig.backend->setTask("  Lecture 3\t\n");
         QCOMPARE(rig.backend->task(), QString("Lecture 3"));
         QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1"}));
-        QCOMPARE(TaskList(rig.dir.path()).open().first().id, task.id);
+        QCOMPARE(rig.backend->taskId(), id);
 
         // Clearing the current task takes nothing off the list.
         rig.backend->setTask("");
@@ -951,7 +971,8 @@ private slots:
         Rig rig;
         rig.backend->setTask("Lecture 3");
         rig.backend->setTask("Problem set 1");
-        const QString id = TaskList(rig.dir.path()).open().last().id;
+        const QString id = savedTask(rig.dir, "Problem set 1").value("id").toString();
+        QVERIFY(!id.isEmpty());
         // The saved timer knows the current task by its id, not only by a
         // name that may change.
         QVERIFY(readFile(rig.backend->stateFile()).contains(id));
@@ -1007,7 +1028,8 @@ private slots:
         QCOMPARE(upgraded->completed(), 1);
         QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
         // From that start on the saved timer knows the task by its id.
-        const QString id = TaskList(rig.dir.path()).open().first().id;
+        const QString id = savedTask(rig.dir, "Lecture 3").value("id").toString();
+        QVERIFY(!id.isEmpty());
         QVERIFY(readFile(saved).contains(id));
 
         // The start after that finds it on the list, and adds no second.
@@ -1030,7 +1052,8 @@ private slots:
         rig.now += 3600000;
         Rig::Reopen upgraded(rig);
         QCOMPARE(upgraded->completed(), 1);
-        const QString id = TaskList(rig.dir.path()).open().first().id;
+        const QString id = savedTask(rig.dir, "Lecture 3").value("id").toString();
+        QVERIFY(!id.isEmpty());
         QCOMPARE(readFile(upgraded->historyFile()).trimmed().section('\t', 1), "25\tLecture 3\t" + id);
     }
 
@@ -1060,11 +1083,11 @@ private slots:
         Rig::Reopen next(rig);
         QCOMPARE(next->task(), QString());
         QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
-        const TaskList::Task kept = TaskList(rig.dir.path()).task(id);
-        QCOMPARE(kept.name, QString("Problem set 1"));
-        QCOMPARE(kept.state, TaskList::Done);
-        QCOMPARE(kept.doneAt, marked);
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(next->historyFile(), TaskList(rig.dir.path()));
+        const QJsonObject kept = savedTask(rig.dir, "Problem set 1");
+        QCOMPARE(kept.value("id").toString(), id);
+        QCOMPARE(kept.value("state").toString(), QString("done"));
+        QCOMPARE(qint64(kept.value("doneAt").toDouble()), marked);
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
         QCOMPARE(totals.size(), 1);
         QCOMPARE(totals[0].task, QString("Problem set 1"));
         QCOMPARE(totals[0].sessions, 1);
@@ -1097,11 +1120,11 @@ private slots:
         Rig::Reopen next(rig);
         QCOMPARE(next->task(), QString());
         QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
-        const TaskList::Task kept = TaskList(rig.dir.path()).task(id);
-        QCOMPARE(kept.name, QString("Problem set 1"));
-        QCOMPARE(kept.state, TaskList::Removed);
-        QCOMPARE(kept.doneAt, qint64(0));
-        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(next->historyFile(), TaskList(rig.dir.path()));
+        const QJsonObject kept = savedTask(rig.dir, "Problem set 1");
+        QCOMPARE(kept.value("id").toString(), id);
+        QCOMPARE(kept.value("state").toString(), QString("removed"));
+        QCOMPARE(qint64(kept.value("doneAt").toDouble()), qint64(0));
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.dir.path());
         QCOMPARE(totals.size(), 1);
         QCOMPARE(totals[0].task, QString("Problem set 1"));
         QCOMPARE(totals[0].sessions, 1);
@@ -1175,7 +1198,7 @@ private slots:
             rig.pass(15 * 60000);
         }
         QCOMPARE(rig.backend->completed(), 12);
-        QCOMPARE(Backend::taskTotals(rig.backend->historyFile(), TaskList(rig.dir.path())).value(0).sessions, 12);
+        QCOMPARE(sessionsByTask(rig), QStringList{"Lecture 3: 12"});
         // The task is as open as it was, and still the current one.
         QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
         QCOMPARE(rig.backend->task(), QString("Lecture 3"));
@@ -3488,6 +3511,106 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void aTaskNamedBeforeTheTaskListKeepsTheSessionsItHadThen()
+    {
+        // What a Pomo from before the task list left behind: a timer whose
+        // task is a name, and a history whose sessions have a name and no
+        // id. Two are of that task, one each of two names that are in no
+        // timer any more, and one is of no task.
+        Rig old;
+        const QString timer = old.backend->stateFile(), history = old.backend->historyFile();
+        old.backend.reset();
+        write(timer, QString("{\"phase\":0,\"running\":false,\"endsAt\":0,\"remainingMs\":1500000,\"totalMs\":1500000,"
+                             "\"completed\":0,\"savedAt\":%1,\"task\":\"Lecture 3\"}").arg(old.now).toUtf8());
+        const QByteArray before = "2026-03-08T10:00:00\t25\tLecture 3\n"
+                                  "2026-03-08T11:00:00\t50\tLecture 3\n"
+                                  "2026-03-09T10:00:00\t25\tProblem set 1\n"
+                                  "2026-03-09T11:00:00\t25\tOld essay\n"
+                                  "2026-03-09T12:00:00\t25\n";
+        write(history, before);
+
+        // The Pomo that has a task list takes the task in, and its row says
+        // what the task took before there was a list.
+        Window w({}, &old);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.view(), QString("tasks"));
+        QTRY_COMPARE(w.names(), QStringList{"Lecture 3"});
+        QCOMPARE(w.names("current"), QStringList{"Lecture 3"});
+        QCOMPARE(w.taken(), QStringList{"2 sessions · 1 h 15 min"});
+        // The stats have one line for it. A name that no task was ever
+        // added under is counted under the name alone, as it always was,
+        // and puts no task on the list.
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"(no task): 1", "Lecture 3: 2", "Old essay: 1", "Problem set 1: 1"}));
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+
+        // A task added under a name the old history has takes those
+        // sessions too, and the order has it as a task that was worked on:
+        // before one that was added earlier and has no session, and, with
+        // no current task, before the one whose latest session is older.
+        const auto add = [&](const QString &name) {
+            QTest::keyClick(w.window, Qt::Key_A);
+            if (!QTest::qWaitFor([&] { return w.line() && w.line()->hasActiveFocus(); }))
+                return;
+            w.type(name);
+            QTest::keyClick(w.window, Qt::Key_Return);
+        };
+        add("Reading");
+        add("Problem set 1");
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 1", "Reading"}));
+        QCOMPARE(w.taken(), (QStringList{"2 sessions · 1 h 15 min", "1 session · 25 min", ""}));
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 1", "Lecture 3", "Reading"}));
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"(no task): 1", "Lecture 3: 2", "Old essay: 1", "Problem set 1: 1"}));
+
+        // The sessions follow their task through a rename, as the ones with
+        // an id do, and a session finished now is added to them.
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 1"});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QTest::keyClick(w.window, Qt::Key_Backspace);
+        w.type("4");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 1", "Lecture 4", "Reading"}));
+        QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "2 sessions · 1 h 15 min", ""}));
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(5 * 60000);
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 4", "Problem set 1", "Reading"}));
+        QCOMPARE(w.taken(), (QStringList{"3 sessions · 1 h 40 min", "1 session · 25 min", ""}));
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"(no task): 1", "Lecture 4: 3", "Old essay: 1", "Problem set 1: 1"}));
+
+        // Where a name was given to a second task, once the first was done,
+        // the old sessions are those of the first, the one added earliest.
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 4"});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 4", "Reading"}));
+        add("Problem set 1");
+        const QStringList rows{"Lecture 4", "Reading", "Problem set 1"};
+        const QStringList taken{"3 sessions · 1 h 40 min", "", ""};
+        QTRY_COMPARE(w.names(), rows);
+        QCOMPARE(w.taken(), taken);
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"(no task): 1", "Lecture 4: 3", "Old essay: 1", "Problem set 1: 1"}));
+
+        // The history itself is as the old Pomo wrote it, with the one new
+        // line after it, and the Pomo that is opened next reads it the same.
+        QVERIFY(readFile(w.rig.backend->historyFile()).startsWith(QString::fromUtf8(before)));
+        QCOMPARE(readFile(w.rig.backend->historyFile()).count('\n'), 6);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        Window next({}, &w.rig);
+        QVERIFY(next.window);
+        QVERIFY(QTest::qWaitForWindowExposed(next.window));
+        QTRY_COMPARE(next.names(), rows);
+        QCOMPARE(next.taken(), taken);
+        QVERIFY2(next.warnings.isEmpty(), qPrintable(next.warnings.join('\n')));
+    }
+
     void theCursorStaysOnItsTaskWhenTheOrderChanges()
     {
         // Three tasks: the first two were worked on, in that order, and the
@@ -4987,6 +5110,105 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void ctrlZLeavesNoTwoOpenTasksOfOneName()
+    {
+        // Four tasks, none of them the current one.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Essay", "Lecture 3", "Problem set 2", "Read chapter 4"})
+                rig.backend->setTask(name);
+            rig.backend->setTask("");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Essay", "Lecture 3", "Problem set 2", "Read chapter 4"}));
+        const auto undo = [&] { QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier); };
+        const auto redo = [&] { QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier); };
+        const auto add = [&](const QString &name) {
+            QTest::keyClick(w.window, Qt::Key_A);
+            if (!QTest::qWaitFor([&] { return w.line() && w.line()->hasActiveFocus(); }))
+                return;
+            w.type(name);
+            QTest::keyClick(w.window, Qt::Key_Return);
+        };
+
+        // The first two are marked done, the third is removed, and the
+        // fourth renamed: four steps for Ctrl+Z, and the names of the last
+        // three are given to new tasks after that.
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QTest::keyClick(w.window, Qt::Key_Backspace);
+        w.type("5");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), QStringList{"Read chapter 5"});
+        add("Read chapter 4");
+        add("Problem set 2");
+        add("Lecture 3");
+        const QStringList four{"Read chapter 5", "Read chapter 4", "Problem set 2", "Lecture 3"};
+        QTRY_COMPARE(w.names(), four);
+        QCOMPARE(w.status(), QString("Added: Lecture 3"));
+
+        // Ctrl+Z would give the renamed task the name it had, which another
+        // open task has by now. It does not: the bottom line says why, and
+        // the task list is as it was.
+        undo();
+        QCOMPARE(w.status(), QString("Already in the task list: Read chapter 4"));
+        QCOMPARE(w.names(), four);
+        // That step is forgotten, so the next Ctrl+Z is for the one before
+        // it, the removal, and the one after that for the second done mark.
+        // Neither brings back a task whose name another open task has.
+        undo();
+        QCOMPARE(w.status(), QString("Already in the task list: Problem set 2"));
+        undo();
+        QCOMPARE(w.status(), QString("Already in the task list: Lecture 3"));
+        QCOMPARE(w.names(), four);
+        QCOMPARE(openTasks(w.rig.dir), four);
+        // The first done mark is of a name nobody else has, and is taken
+        // back as ever. Nothing that was refused is there to put back.
+        undo();
+        QCOMPARE(w.status(), QString("Open again: Essay"));
+        const QStringList five{"Essay", "Read chapter 5", "Read chapter 4", "Problem set 2", "Lecture 3"};
+        QTRY_COMPARE(w.names(), five);
+        redo();
+        QCOMPARE(w.status(), QString("Done: Essay"));
+        QTRY_COMPARE(w.names(), four);
+        redo();
+        QCOMPARE(w.status(), QString("Done: Essay"));
+        undo();
+        QTRY_COMPARE(w.names(), five);
+
+        // Ctrl+Shift+Z is held to the same: a rename that was taken back is
+        // not made again once another open task has the name.
+        for (int row = 0; row < 4; ++row)
+            QTest::keyClick(w.window, Qt::Key_Up);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Essay"});
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type(" 1");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.status(), QString("Renamed: Essay 1"));
+        undo();
+        QCOMPARE(w.status(), QString("Renamed back: Essay"));
+        add("Essay 1");
+        const QStringList six = five + QStringList{"Essay 1"};
+        QTRY_COMPARE(w.names(), six);
+        redo();
+        QCOMPARE(w.status(), QString("Already in the task list: Essay 1"));
+        QCOMPARE(w.names(), six);
+        QCOMPARE(openTasks(w.rig.dir), six);
+        // And that step is forgotten as well.
+        QTest::keyClick(w.window, Qt::Key_M);
+        QCOMPARE(w.status(), QString("Alarm off"));
+        redo();
+        QCOMPARE(w.status(), QString("Alarm off"));
+        QCOMPARE(w.names(), six);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theTaskListFollowsTheThemeTheLayoutAndTheLanguage()
     {
         Window w([](Rig &rig) { rig.backend->setTask("Lecture 3"); });
@@ -5491,7 +5713,7 @@ private slots:
             // The task list shows, which asks GitHub, and nothing comes of
             // it: once the search has ended, badly, the list is the one it
             // was, and its tasks are there to pick as ever.
-            QTRY_VERIFY2(!w.github->failure().isEmpty(), way.what);
+            QTRY_VERIFY2(!w.github->error().isEmpty(), way.what);
             QVERIFY2(!w.github->refreshing(), way.what);
             QVERIFY2(w.gh.said().size() == (QFile::exists(w.gh.program) ? 1 : 0), way.what);
             QVERIFY2(w.names() == QStringList{"Lecture 3"}, way.what);
@@ -5508,7 +5730,7 @@ private slots:
             QTest::keyClick(w.window, Qt::Key_T);
             QVERIFY2(w.view() == "tasks", way.what);
             QTRY_VERIFY2(w.names() == (QStringList{"Lecture 3", "Fix the crash on resume"}), way.what);
-            QVERIFY2(w.github->failure().isEmpty(), way.what);
+            QVERIFY2(w.github->error().isEmpty(), way.what);
             QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
         }
     }
@@ -5538,7 +5760,7 @@ private slots:
         QVERIFY(w.github->refreshing());
         QTRY_COMPARE(w.gh.said().size(), 1);
         QVERIFY(w.answered());
-        QCOMPARE(w.github->failure(), QString("no answer"));
+        QCOMPARE(w.github->error(), QString("Couldn't refresh the issues: GitHub didn't answer."));
         QCOMPARE(w.names(), QStringList());
 
         // Shown again, the task list asks again, and a gh that answers by
@@ -5549,7 +5771,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_T);
         QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
         QCOMPARE(w.gh.said().size(), 2);
-        QCOMPARE(w.github->failure(), QString());
+        QCOMPARE(w.github->error(), QString());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -6092,6 +6314,22 @@ private slots:
         QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
         QCOMPARE(w.status(), QString("Press ? for shortcuts"));
         QCOMPARE(w.gh.said().size(), 1);
+
+        // Nor is GitHub told anything. With nobody to close it there, an
+        // issue is not Pomo's to mark done: X is refused, in the task list
+        // and in the timer's view, and the issue stays the open task it is.
+        QTest::keyClick(w.window, Qt::Key_X);
+        QCOMPARE(w.status(), QString("Issues are changed on GitHub"));
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.view(), QString("timer"));
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QTest::keyClick(w.window, Qt::Key_X);
+        QCOMPARE(w.status(), QString("Issues are changed on GitHub"));
+        QVERIFY(!w.rig.backend->canUndo());
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.gh.said().size(), 1);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -6582,6 +6820,8 @@ private slots:
         QCOMPARE(task->property("text").toString(), QString("Fix the crash on resume"));
         QCOMPARE(w.view(), QString("timer"));
         QVERIFY(w.rig.backend->running());
+        // A closed issue is not among those GitHub gives from here on.
+        w.gh.assign({Gh::issue("beka/notes", 3, "Write up the meeting")});
 
         // The phase runs out: the session is added to the issue, and after
         // that there is no current task.
@@ -6595,6 +6835,7 @@ private slots:
         // task no longer, from the moment it is closed.
         QTest::keyClick(w.window, Qt::Key_S);
         QTest::keyClick(w.window, Qt::Key_T);
+        QVERIFY(w.answered());
         QTRY_COMPARE(w.names(), QStringList{"Write up the meeting"});
         QTest::keyClick(w.window, Qt::Key_Return);
         QCOMPARE(w.rig.backend->task(), QString("Write up the meeting"));
@@ -6725,10 +6966,10 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
-    void ctrlZTakesNothingBackWhileGitHubIsBeingTold()
+    void onlyAnIssuesOwnMarkWaitsForGitHubToBeTakenBack()
     {
-        // A local task that was just marked done, which is what Ctrl+Z
-        // would take back, and an issue. From here on gh is slow.
+        // A local task that was just marked done, and an issue. From here on
+        // gh is slow.
         Window w([](Rig &rig) {
             rig.backend->setTask("Lecture 3");
             rig.backend->setTask("");
@@ -6739,25 +6980,41 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         const QString close = "issue close https://github.com/acme/app/issues/12";
         const QString reopen = "issue reopen https://github.com/acme/app/issues/12";
-        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume"}));
+        const QStringList both{"Lecture 3", "Fix the crash on resume"};
+        QTRY_COMPARE(w.names(), both);
         QTest::keyClick(w.window, Qt::Key_X);
         QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
         writeFile(w.gh.held, "");
 
-        // X on the issue, and Ctrl+Z before GitHub has answered. What was
-        // pressed last is not there to take back yet, and what was done
-        // before it is not taken back in its place: the bottom line says
-        // what is under way.
+        // X on the issue, and before GitHub has answered a phase is skipped.
+        // The timer is not held up by GitHub: Ctrl+Z takes the skip back
+        // there and then, and Ctrl+Shift+Z skips again.
         QTest::keyClick(w.window, Qt::Key_X);
         QTRY_COMPARE(w.gh.told(), QStringList{close});
-        QTest::keyClick(w.window, Qt::Key_M);
-        QCOMPARE(w.status(), QString("Alarm off"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
-        QCOMPARE(w.status(), QString("Closing on GitHub: Fix the crash on resume"));
-        QCOMPARE(openTasks(w.rig.dir), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
 
-        // Once the issue is closed, Ctrl+Z is for it, as the latest thing
-        // done.
+        // Nor is a local task: the next Ctrl+Z takes its mark back, and
+        // Ctrl+Shift+Z puts it back, while the issue is still being closed.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.status(), QString("Open again: Lecture 3"));
+        QTRY_COMPARE(w.names(), both);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.status(), QString("Done: Lecture 3"));
+        QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.gh.told(), QStringList{close});
+
+        // Once the issue is closed, its mark is the latest thing done, and
+        // Ctrl+Z is for it: GitHub is told to open it again.
         QVERIFY(QFile::remove(w.gh.held));
         QTRY_COMPARE(w.names(), QStringList());
         QCOMPARE(w.status(), QString("Done: Fix the crash on resume"));
@@ -6766,17 +7023,24 @@ private slots:
         QCOMPARE(w.status(), QString("Reopening on GitHub: Fix the crash on resume"));
         QTRY_COMPARE(w.gh.told(), (QStringList{close, reopen}));
 
-        // While it is being opened again, Ctrl+Z and Ctrl+Shift+Z go no
-        // further: GitHub is not told a second time, and the local task
-        // stays done.
+        // That mark is GitHub's to take back, and until GitHub has answered
+        // Ctrl+Z goes no further: GitHub is not told a second time, the
+        // bottom line says what is under way, and the local task, whose
+        // mark comes before the issue's, stays done.
         QTest::keyClick(w.window, Qt::Key_M);
-        QCOMPARE(w.status(), QString("Alarm on"));
+        QCOMPARE(w.status(), QString("Alarm off"));
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
         QCOMPARE(w.status(), QString("Reopening on GitHub: Fix the crash on resume"));
-        QTest::keyClick(w.window, Qt::Key_M);
-        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
-        QCOMPARE(w.status(), QString("Reopening on GitHub: Fix the crash on resume"));
         QCOMPARE(openTasks(w.rig.dir), QStringList());
+
+        // The timer goes on being its user's meanwhile.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.gh.told(), (QStringList{close, reopen}));
 
         // Opened again, the issue is back, and the next Ctrl+Z is for the
         // local task: nothing was lost, and the order is the one things
@@ -6786,7 +7050,7 @@ private slots:
         QCOMPARE(w.status(), QString("Open again: Fix the crash on resume"));
         QCOMPARE(w.gh.told(), (QStringList{close, reopen}));
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
-        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume"}));
+        QTRY_COMPARE(w.names(), both);
         QCOMPARE(w.status(), QString("Open again: Lecture 3"));
         QCOMPARE(w.gh.told(), (QStringList{close, reopen}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
@@ -6982,10 +7246,10 @@ private slots:
         QCOMPARE(askedAgain(), three);
         QCOMPARE(said.count(), 0);
 
-        // And when GitHub names it once more, it is not back either. That
-        // is what tells an issue marked done here from one that left by
-        // itself, which is open again when GitHub gives it again: this one
-        // is done until its mark is taken back.
+        // And when GitHub names it once more, so soon after the mark, it is
+        // not back either: of an issue that was just marked done here, the
+        // search is taken to be running behind. One that left by itself is
+        // open again the moment GitHub gives it again.
         w.gh.assign({crash, meeting, settings, docs});
         QCOMPARE(askedAgain(), three);
         QCOMPARE(openTasks(w.rig.dir), three);
@@ -6999,6 +7263,111 @@ private slots:
         QCOMPARE(w.gh.told(), (QStringList{"issue close https://github.com/acme/app/issues/12",
                                            "issue reopen https://github.com/acme/app/issues/12"}));
         QVERIFY(!w.rig.backend->canUndo());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void anIssueMarkedDoneHereAndOpenedAgainOnGitHubIsAnOpenTaskAgain()
+    {
+        // A local task and two issues. The first issue has a finished focus
+        // session, and nothing is the current task.
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QString close = "issue close https://github.com/acme/app/issues/12";
+        auto first = std::make_unique<Window>([&](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash, meeting});
+        });
+        {
+            Window &w = *first;
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Write up the meeting"}));
+            QTest::keyClick(w.window, Qt::Key_Down);
+            QTest::keyClick(w.window, Qt::Key_Return);
+            QTest::keyClick(w.window, Qt::Key_Space);
+            w.rig.pass(25 * 60000);
+            QTest::keyClick(w.window, Qt::Key_Space);
+            w.rig.pass(5 * 60000);
+            QTest::keyClick(w.window, Qt::Key_N);
+            QTest::keyClick(w.window, Qt::Key_T);
+            const QStringList all{"Fix the crash on resume", "Lecture 3", "Write up the meeting"};
+            QTRY_COMPARE(w.names(), all);
+            QVERIFY(w.answered());
+
+            // The local task is marked done, and then the issue, which
+            // closes it on GitHub.
+            QTest::keyClick(w.window, Qt::Key_Down);
+            QTest::keyClick(w.window, Qt::Key_X);
+            QTRY_COMPARE(w.names(), (QStringList{"Fix the crash on resume", "Write up the meeting"}));
+            QTest::keyClick(w.window, Qt::Key_Up);
+            QTest::keyClick(w.window, Qt::Key_X);
+            QTRY_COMPARE(w.names(), QStringList{"Write up the meeting"});
+            QCOMPARE(w.gh.told(), QStringList{close});
+            QSignalSpy said(w.rig.backend.get(), &Backend::announced);
+            const auto refreshed = [&] {
+                QTest::keyClick(w.window, Qt::Key_F5);
+                return w.answered() ? w.names() : QStringList{"GitHub has not answered"};
+            };
+
+            // A minute later GitHub's answer still names the issue: that is
+            // its search running behind, and the task stays done.
+            w.rig.pass(60000);
+            QCOMPARE(refreshed(), QStringList{"Write up the meeting"});
+
+            // Six minutes after the mark the search has long caught up. An
+            // answer that names the issue now names an open issue: someone
+            // opened it again on GitHub. It is a task again, the one it was,
+            // with the session it had, and nothing is said of it.
+            w.rig.pass(5 * 60000);
+            QCOMPARE(refreshed(), (QStringList{"Fix the crash on resume", "Write up the meeting"}));
+            QCOMPARE(w.marks(), (QStringList{"acme/app#12", "beka/notes#3"}));
+            QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", ""}));
+            QCOMPARE(openTasks(w.rig.dir), (QStringList{"Fix the crash on resume", "Write up the meeting"}));
+            QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+            QCOMPARE(said.count(), 0);
+
+            // Its done mark is no longer there for Ctrl+Z to take back, and
+            // GitHub is not told to open an issue that is open: Ctrl+Z is
+            // for what was done before it, the local task's mark, and after
+            // that there is nothing left to take back.
+            QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+            QCOMPARE(w.status(), QString("Open again: Lecture 3"));
+            QTRY_COMPARE(w.names(), all);
+            QVERIFY(!w.rig.backend->canUndo());
+            QCOMPARE(w.gh.told(), QStringList{close});
+
+            // It is marked done once more, and Pomo is closed.
+            QTest::keyClick(w.window, Qt::Key_Up);
+            QTest::keyClick(w.window, Qt::Key_Up);
+            QTRY_COMPARE(w.names("cursor"), QStringList{"Fix the crash on resume"});
+            QTest::keyClick(w.window, Qt::Key_X);
+            QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting"}));
+            QCOMPARE(w.gh.told(), (QStringList{close, close}));
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+
+        // The Pomo that is opened after it goes by the time of the mark as
+        // well. Opened at once, it is answered by a search that is still
+        // behind, and the issue stays done.
+        Window w([&](Rig &rig) { Gh(rig.dir).assign({crash, meeting}); }, &first->rig);
+        first.reset();
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.view(), QString("tasks"));
+        QVERIFY(w.answered());
+        QCOMPARE(w.gh.said().size(), 1);
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting"}));
+
+        // Six minutes later the answer is taken at its word: the issue is
+        // open on GitHub, and an open task again, with what it took.
+        w.rig.pass(6 * 60000);
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), (QStringList{"Fix the crash on resume", "Lecture 3", "Write up the meeting"}));
+        QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "", ""}));
+        QCOMPARE(w.gh.told(), QStringList());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -7078,22 +7447,40 @@ private slots:
         QCOMPARE(openTasks(w.rig.dir), both);
         QCOMPARE(said.count(), 0);
 
-        // An answer asked for after that is taken at its word again. With
-        // the issue in it, the issue stays; without it, closed on GitHub by
-        // someone else this time, the issue leaves the task list as any
-        // does.
+        // GitHub's search can be as slow to name an issue that was opened
+        // again as to drop one that was closed. An answer asked for a minute
+        // later that still lacks the issue is that search, running behind,
+        // and takes the issue away from nobody either.
         const auto askedAgain = [&] {
             QTest::keyClick(w.window, Qt::Key_T);
             QTest::keyClick(w.window, Qt::Key_T);
             return w.answered() ? w.names() : QStringList{"GitHub has not answered"};
         };
+        w.rig.pass(60000);
+        QCOMPARE(askedAgain(), both);
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QCOMPARE(said.count(), 0);
+
+        // Six minutes after it was opened again, an answer is taken at its
+        // word. With the issue in it, the issue stays; without it, closed
+        // on GitHub by someone else this time, the issue leaves the task
+        // list as any does.
+        w.rig.pass(5 * 60000);
         w.gh.assign({crash, meeting});
         QCOMPARE(askedAgain(), both);
         w.gh.assign({meeting});
         QCOMPARE(askedAgain(), QStringList{"Write up the meeting"});
         QCOMPARE(w.rig.backend->task(), QString());
-        QCOMPARE(w.gh.told(), (QStringList{"issue close https://github.com/acme/app/issues/12",
-                                           "issue reopen https://github.com/acme/app/issues/12"}));
+        const QStringList told{"issue close https://github.com/acme/app/issues/12",
+                               "issue reopen https://github.com/acme/app/issues/12"};
+        QCOMPARE(w.gh.told(), told);
+
+        // Its mark is no longer there for Ctrl+Shift+Z to put back: GitHub
+        // is not told to close an issue that left the task list by itself.
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(!w.rig.backend->canRedo());
+        QCOMPARE(said.count(), 0);
+        QCOMPARE(w.gh.told(), told);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

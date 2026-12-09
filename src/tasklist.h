@@ -5,14 +5,19 @@
 #include <QVector>
 #include <functional>
 
-// The task list: the tasks the focus sessions are spent on, and the file
-// they are kept in, in Pomo's state directory beside the saved timer and the
-// history. Nothing else reads or writes that file: the timer asks here for
-// its current task, the stats for what a task is called now, and
-// `pomo tasks` for what to print.
+// The task list, and the file it is kept in, in Pomo's state directory
+// beside the saved timer and the history.
 //
-// A task that is no longer open stays in the file, so the stats can still
-// name it and the change that took it off the list can be taken back.
+// The task list is the open tasks, the ones the focus sessions are spent
+// on: what open() gives, and what named() and findOrAdd() look among. This
+// class keeps more than the list. A task that is no longer open, because it
+// is done, removed, gone or set aside, has left the task list and stays
+// here and in the file, so the stats can still name it and the change that
+// took it off the list can be taken back. task() finds any of them.
+//
+// Nothing else reads or writes that file: the timer asks here for its
+// current task, the stats for what a task is called now, and `pomo tasks`
+// for what to print.
 class TaskList {
 public:
     // Where a task comes from. A local task is one made in Pomo itself. One
@@ -36,12 +41,19 @@ public:
         // becomes of its name. No task has an empty one.
         QString id;
         QString name;
+        // Of a local task: the name it was added under, which a rename leaves
+        // as it is. A history from before the task list knows the task by
+        // it. An issue has none.
+        QString addedAs;
         Source source = Local;
         State state = Open;
         // When it was added, as clock time.
         qint64 addedAt = 0;
         // When it was marked done, as clock time; 0 for a task that is open.
         qint64 doneAt = 0;
+        // Of an issue: when its done mark was last taken back here, which
+        // opened it again on GitHub, as clock time; 0 when none ever was.
+        qint64 openedAgainAt = 0;
         // Of an issue: the repository it is in, as owner/name, its number
         // there, and its address. A local task has none of them.
         QString repository;
@@ -52,6 +64,18 @@ public:
         // an issue's repository and number, as GitHub writes them,
         // owner/name#12. A local task has no mark.
         QString mark() const;
+
+        // What others ask of a task, so that nobody but the task list has
+        // to read its state and source. Whether it is on the task list, an
+        // open task; whether it was marked done; and whether it is an
+        // issue, which comes from GitHub and is changed there.
+        bool isOpen() const { return state == Open; }
+        bool isDone() const { return state == Done; }
+        bool isIssue() const { return source == GitHub; }
+        // Whether it is an issue that GitHub has open, as far as the last
+        // answer says: one on the task list, or one set aside while its
+        // source is switched off.
+        bool isOpenOnGitHub() const { return isIssue() && (state == Open || state == Aside); }
     };
 
     // An issue as GitHub gives it: where it is, and what it is called there.
@@ -80,6 +104,11 @@ public:
     // The task of that id, open or not. An id no task has gives back one
     // with no id.
     Task task(const QString &id) const;
+    // The local task that was added under that name, whatever has become of
+    // it since: renamed, done or removed. The earliest added, where the
+    // name was given to one task after another. A name no local task was
+    // added under gives back a task with no id.
+    Task addedUnder(const QString &name) const;
     // The open tasks, in the order they were added.
     QVector<Task> open() const;
 
@@ -94,15 +123,28 @@ public:
     // of the answer. An open issue that is not in the answer is gone, and
     // one that was gone and is in the answer is open again. A task stays the
     // one it was through all of it, id and all, so what it took stays with
-    // it. An entry that names no issue is left out, and an issue that was
-    // marked done here stays done whatever the answer says of it: only its
-    // user takes that mark back. True when the task list is another for it.
-    // With the GitHub source switched off no answer is taken.
+    // it. An entry that names no issue is left out. True when the task list
+    // is another for it. With the GitHub source switched off no answer is
+    // taken.
     //
-    // `unsure` names the issues, by id, that the answer may be behind on:
-    // those GitHub was told to close or to open again while it was being
-    // asked. They are left as they are, in the answer or not.
+    // An issue that was marked done here was closed on GitHub by that, and
+    // an answer that leaves it out says nothing new: it stays done. One
+    // that still has it says that the issue is open on GitHub, opened again
+    // there, and it is an open task again, the one it was, the mark gone.
+    // But GitHub's search runs behind what GitHub was told, so for a while
+    // after the mark, SearchLag, an answer that has the issue is taken for
+    // the search and changes nothing. The same goes the other way round for
+    // an issue whose mark was just taken back here: for so long it is not
+    // gone for being left out.
+    //
+    // `unsure` names the issues, by id, that the answer may be behind on
+    // however long ago they were marked: those GitHub was told to close or
+    // to open again while it was being asked. They are left as they are, in
+    // the answer or not.
     bool takeIssues(const QVector<Issue> &answer, const QSet<QString> &unsure = {});
+    // How long GitHub's search is taken to run behind an issue that was
+    // closed or opened again from here, in milliseconds.
+    static constexpr qint64 SearchLag = 5 * 60000;
 
     // Says whether the GitHub source is switched on. It is taken to be until
     // someone says otherwise: the task list is then as the file has it.
@@ -151,18 +193,32 @@ public:
 
     // Takes a change back: a task marked done or removed is open again, as
     // if it never had been, and a renamed one has the name it had. And makes
-    // a change again that was taken back. Neither asks whether another open
-    // task has the name by now: what was done once can be undone and redone.
+    // a change again that was taken back. Neither is done where something
+    // is in its way.
     void takeBack(const Change &change);
     void makeAgain(const Change &change);
+    // What is in the way of taking a change back, or of making it again: an
+    // open local task that has, by now, the name the change's own task would
+    // then be open under. The task list is to have no two open local tasks
+    // of one name, so such a change stays as it is. A task with no id when
+    // nothing is in the way, as nothing ever is for an issue: its row has
+    // its repository and number to tell it from a task of the same name.
+    Task inTheWayOfTakingBack(const Change &change) const;
+    Task inTheWayOfMakingAgain(const Change &change) const;
 
 private:
     void save() const;
+    // Where among the tasks the one of that id is, or -1 when none has it.
+    int indexOf(const QString &id) const;
+    // The open local task of that name that is not the task of that id,
+    // where that one is a local task as well.
+    Task twinOf(const QString &id, const QString &name) const;
 
     QString m_file;
     Clock m_clock;
     // Whether the GitHub source is switched on.
     bool m_gitHub = true;
-    // Every task there has been, in the order added.
+    // Every task there has been, in the order added: the task list, which
+    // is the open ones among them, and those that have left it.
     QVector<Task> m_tasks;
 };
