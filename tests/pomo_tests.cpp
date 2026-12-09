@@ -1789,6 +1789,28 @@ private slots:
         QCOMPARE(model.call("remaining", published(), double(rig.now - 3600000)).toInt(), 5 * 60);
     }
 
+    void theCardShowsTheCurrentTask()
+    {
+        Rig rig;
+        QTemporaryDir runtime;
+        Control control(rig.backend.get(), runtime.path());
+        BarModel model;
+        QVERIFY2(model.object, qPrintable(model.problem));
+        // What the card puts under the time, of the state Pomo has published.
+        auto task = [&] { return model.parse(readFile(control.statePath()).toUtf8()).object().value("task"); };
+
+        // No current task: an empty name, and the card leaves the line out.
+        QCOMPARE(task().toString("none given"), QString());
+
+        // Named, changed and cleared: each is in the state the card reads next.
+        QVERIFY(control.handle("task Lecture 3: inverses"));
+        QCOMPARE(task().toString(), QString("Lecture 3: inverses"));
+        QVERIFY(control.handle("task Problem set 2"));
+        QCOMPARE(task().toString(), QString("Problem set 2"));
+        QVERIFY(control.handle("task"));
+        QCOMPARE(task().toString("none given"), QString());
+    }
+
     void theBarSaysWhenPomoAndItsWidgetDoNotBelongTogether()
     {
         BarModel model;
@@ -1850,8 +1872,8 @@ private slots:
         for (auto it = odd.begin(); it != odd.end(); ++it)
             QVERIFY2(!it.value().toVariant().toString().contains('<'), qPrintable(it.key()));
 
-        // The one free text is what went wrong. It is kept as it came, for
-        // the card to draw as plain text, but never more than a few lines.
+        // Two texts are free, and kept as they came for the card to draw as
+        // plain text. What went wrong is never more than a few lines.
         const QString markup = "<img src=\"https://example.invalid/tracker\"> is missing.";
         QJsonObject state{{"trouble", markup}};
         QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("trouble").toString(), markup);
@@ -1859,6 +1881,14 @@ private slots:
         QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("trouble").toString().size(), 300);
         state["trouble"] = QJsonObject{{"text", markup}};
         QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("trouble").toString(), QString());
+
+        // The current task's name is never longer than Pomo lets a name be.
+        state = QJsonObject{{"task", markup}};
+        QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("task").toString(), markup);
+        state["task"] = QString(5000, QChar('x'));
+        QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("task").toString().size(), 120);
+        state["task"] = QJsonObject{{"name", markup}};
+        QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("task").toString("left out"), QString());
     }
 
     void theBarDrawsEveryTextAsPlainText()
@@ -2358,6 +2388,82 @@ private slots:
         // The lines under the time go before a small ring crosses them out.
         w.window->resize(360, 300);
         QTRY_VERIFY(!done->isVisible());
+    }
+
+    void theTimersKeysActOnlyWhileItsViewIsUp()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.window->property("view").toString(), QString("timer"));
+        QQuickItem *ring = item(w.window->contentItem(), "ring");
+        QVERIFY(ring && ring->isVisible());
+
+        // A focus phase paused five minutes in, a minute longer than it
+        // began, with a minute more to take back and another to bring back.
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(5 * 60000);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QCOMPARE(w.rig.backend->remaining(), 21 * 60);
+        QTRY_COMPARE(w.status(), QString("Press ? for shortcuts"));
+
+        // The timer's is the only view there is, so the other one here is
+        // none at all. While it is up the timer is out of sight, and not one
+        // of its keys acts.
+        QVERIFY(w.window->setProperty("view", "another"));
+        QVERIFY(!ring->isVisible());
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(!w.rig.backend->running());
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QTest::keyClick(w.window, Qt::Key_R);
+        QCOMPARE(w.rig.backend->remaining(), 21 * 60);
+        QTest::keyClick(w.window, Qt::Key_R, Qt::ShiftModifier);
+        QCOMPARE(w.status(), QString("Press ? for shortcuts"));
+        for (Qt::Key key : {Qt::Key_Plus, Qt::Key_Equal, Qt::Key_Up, Qt::Key_Minus, Qt::Key_Down}) {
+            QTest::keyClick(w.window, key);
+            QCOMPARE(w.rig.backend->total(), 26 * 60);
+        }
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+
+        // The window's own keys act whichever view is up.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QVERIFY(!w.window->property("helpVisible").toBool());
+        QTest::keyClick(w.window, Qt::Key_M);
+        QCOMPARE(w.status(), QString("Alarm off"));
+
+        // Up again, the timer is back, and every one of those keys acts.
+        QVERIFY(w.window->setProperty("view", "timer"));
+        QVERIFY(ring->isVisible());
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(w.rig.backend->total(), 27 * 60);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        const QList<QPair<Qt::Key, int>> lengths{
+            {Qt::Key_Plus, 27}, {Qt::Key_Equal, 28}, {Qt::Key_Up, 29}, {Qt::Key_Minus, 28}, {Qt::Key_Down, 27}};
+        for (const auto &[key, minutes] : lengths) {
+            QTest::keyClick(w.window, key);
+            QCOMPARE(w.rig.backend->total(), minutes * 60);
+        }
+        QTest::keyClick(w.window, Qt::Key_R);
+        QCOMPARE(w.rig.backend->remaining(), 27 * 60);
+        QTest::keyClick(w.window, Qt::Key_R, Qt::ShiftModifier);
+        QCOMPARE(w.status(), QString("New cycle"));
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(w.rig.backend->running());
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
 private:
