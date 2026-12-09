@@ -29,6 +29,22 @@ ColumnLayout {
     }
     onCursorChanged: list.reveal()
 
+    // The task list orders its rows itself, and may do so under the cursor:
+    // the cursor is on a task, and goes where the task's row goes. The task
+    // is noted before the rows change and found again right after. One that
+    // has left the task list leaves the cursor in its row, for the task that
+    // comes up into it.
+    property string cursorTask: ""
+    Connections {
+        target: tasks
+        function onModelAboutToBeReset() { view.cursorTask = tasks.idAt(view.cursor) }
+        function onModelReset() {
+            const row = tasks.rowOf(view.cursorTask)
+            if (row >= 0)
+                view.cursor = row
+        }
+    }
+
     function move(rows) {
         cursor = Math.max(0, Math.min(tasks.count - 1, cursor + rows))
     }
@@ -87,6 +103,22 @@ ColumnLayout {
         const row = tasks.rowOf(id)
         if (row >= 0)
             cursor = row
+    }
+
+    // What a task has taken, as its row says it: its finished focus sessions
+    // and their time, in the language's digits. A narrow window has the count
+    // without its word, which leaves the task's name the larger part of the
+    // row. Reads translator.language so it is written again on a language
+    // switch.
+    readonly property bool narrow: width < 360
+    function taken(sessions, minutes) {
+        translator.language
+        const loc = Qt.locale()
+        const digits = number => number.toLocaleString(loc, 'f', 0)
+        const h = Math.floor(minutes / 60), m = minutes % 60
+        const time = h === 0 ? qsTr("%1 min").arg(digits(m))
+            : m === 0 ? qsTr("%1 h").arg(digits(h)) : qsTr("%1 h %2 min").arg(digits(h)).arg(digits(m))
+        return (narrow ? digits(sessions) : qsTr("%Ln sessions", "", sessions)) + " · " + time
     }
 
     // The task list's shortcuts. They are off while the shortcuts are over
@@ -153,11 +185,12 @@ ColumnLayout {
             // is not up takes its time making them.
             cacheBuffer: 0
 
-            // A task that joins the task list, or leaves it, has the rows
-            // made anew, and a list shows new rows from the top. It is put
-            // back where it was, with the cursor's row in sight: the row the
-            // cursor was on, or the last one where the list has become
-            // shorter than that.
+            // A task that joins the task list, or leaves it, or a new order
+            // has the rows made anew, and a list shows new rows from the top.
+            // It is put back where it was, with the cursor's row in sight:
+            // the row its task is in now or, when that task has left the
+            // list, the row the cursor was on, or the last one where the list
+            // has become shorter than that.
             property real place: 0
 
             // Brings the cursor's row in sight, moving the list no further
@@ -193,6 +226,8 @@ ColumnLayout {
                 required property int index
                 required property string name
                 required property bool current
+                required property int sessions
+                required property int minutes
                 width: ListView.view.width
                 height: 40
 
@@ -241,6 +276,18 @@ ColumnLayout {
                         font.pixelSize: 15
                         font.weight: row.current ? Font.DemiBold : Font.Normal
                         color: row.current ? theme.accent : view.window.ink(0.85)
+                    }
+
+                    // What the task has taken: its finished focus sessions
+                    // and their time. A task with none says nothing.
+                    Label {
+                        objectName: "sessions"
+                        visible: row.sessions > 0
+                        textFormat: Text.PlainText
+                        text: view.taken(row.sessions, row.minutes)
+                        font.pixelSize: 12
+                        font.features: { "tnum": 1 }
+                        color: view.window.soft(0.65)
                     }
                 }
             }

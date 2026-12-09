@@ -257,6 +257,21 @@ nothing. `N`, in either view, clears the current task as `pomo task --clear`
 does: the task stays in the task list, and the sessions finished from then
 on are added to no task.
 
+A row also says what its task has taken: its finished focus sessions and the
+time they add up to, as in `6 sessions · 2 h 30 min`, and nothing for a task
+that has none yet. They are the numbers `pomo stats --by-task` prints, read
+from the history, and they change the moment a session finishes. In a narrow
+window the count stands without its word, `6 · 2 h 30 min`, which leaves the
+name more of the row.
+
+The task list orders itself, so that what you are working on is at the top.
+The current task comes first; then the tasks with a finished session, the
+one you worked on last first; then the tasks you haven't started, in the
+order they were added, the newest last. The order is worked out from the
+history each time and kept nowhere, and there is no moving a row by hand.
+When it changes while you look at the list, as it does when `N` clears the
+current task, the cursor stays on the task it was on.
+
 `X` marks a task done: the task under the cursor in the task list, the
 current task in the timer's view. A done task leaves the task list at once
 and keeps its sessions in `pomo stats --by-task`. Only you mark a task done;
@@ -303,10 +318,11 @@ or a new length, or the task list's, a done mark, a removal or a rename;
 itself settles what was done to the timer before it, and leaves what was
 done to the task list to be taken back.
 
-`pomo tasks` prints the open tasks, one a line, in the order they were
-added. It reads the task list as it was saved, so it works with Pomo closed.
-The list is kept in `~/.local/state/pomo/tasks.json`, beside the history; it
-is not meant for editing by hand.
+`pomo tasks` prints the open tasks, one a line, in the order the window has
+them: the current task first. It reads what Pomo saved, so it works with
+Pomo closed. The list is kept in `~/.local/state/pomo/tasks.json`, beside
+the history; it is not meant for editing by hand, and has nothing of the
+order in it.
 
 `pomo stats --by-task` adds the sessions up:
 
