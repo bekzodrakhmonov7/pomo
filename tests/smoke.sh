@@ -24,12 +24,14 @@ chmod 700 "$XDG_RUNTIME_DIR"
 log="$box/stubs.log"
 : > "$log"
 # The gh of whoever runs this may be signed in to GitHub, and is not to be
-# run from here. The stand-in for it comes before every other: it notes the
-# call like the rest, and answers a search for issues with one issue.
+# run from here: Pomo closes issues through it. The stand-in for it comes
+# before every other: it notes the call like the rest, answers a search for
+# issues with one issue, and fails for as long as the file gh-broken exists.
 cat > "$box/bin/gh" <<STUB
 #!/bin/bash
 echo "gh \$*" >> "$log"
 [[ "\$1 \$2" == "search issues" ]] && cat "$box/issues.json"
+[ -e "$box/gh-broken" ] && exit 1
 exit 0
 STUB
 cat > "$box/issues.json" <<'ISSUES'
@@ -187,18 +189,41 @@ ok "tasks prints it with its repository and number" '[ "$("$P" tasks | tail -n 1
 ok "after the local tasks, printed as ever" '[ "$("$P" tasks | head -n 3)" = "$(printf "Lecture 3\nLecture 3: inverses\nReading")" ]'
 ok "it took one search through gh"        '[ "$(grep -c "^gh " "$log")" -eq 1 ] && grep -q "^gh search issues --assignee @me --state open " "$log"'
 ok "task picks an issue by its title"     '"$P" task Fix the crash on resume && [ "$("$P" tasks | head -n 1)" = "$issue" ] && [ "$("$P" tasks | wc -l)" -eq 4 ]'
+
+# Marking an issue done closes it on GitHub, and taking that back opens it
+# again: a call to gh each, with the issue's address.
+close="gh issue close https://github.com/acme/app/issues/12"
+reopen="gh issue reopen https://github.com/acme/app/issues/12"
+told() { grep "^gh issue " "$log"; }
+issue_is_first() { [ "$("$P" tasks | head -n 1)" = "$issue" ]; }
+ok "task --done closes the current issue" '"$P" task --done && [ "$(told)" = "$close" ]'
+ok "which takes it off the task list"     '[ "$("$P" tasks)" = "$(printf "Lecture 3\nLecture 3: inverses\nReading")" ] && ! "$P" task'
+ok "undo opens it again on GitHub"        '"$P" undo && until_true issue_is_first && [ "$(told)" = "$(printf "%s\n%s" "$close" "$reopen")" ]'
+ok "and it is the current task again"     '[ "$("$P" task)" = "Fix the crash on resume" ]'
+touch "$box/gh-broken"
+"$P" task --done 2>/dev/null; rc=$?
+ok "task --done exits 4 when gh fails"    '[ $rc -eq 4 ] && [ "$(told | wc -l)" -eq 3 ]'
+ok "and the issue stays the current task" 'issue_is_first && [ "$("$P" task)" = "Fix the crash on resume" ]'
+rm "$box/gh-broken"
 "$P" quit; until_true "[ ! -e \"$state\" ]"
 ok "and a closed Pomo lists it still"     '[ "$("$P" tasks | head -n 1)" = "$issue" ]'
 
-# A new Pomo opens on the task list; T shows the timer for Space to start.
-# A look asks GitHub for nothing, not even one whose pomo.conf has the source
-# switched on.
-look="$box/look"; mkdir -p "$look"
+# A Pomo with nothing under way opens on the task list; T shows the timer for
+# Space to start. A look asks GitHub for nothing and tells it nothing, not
+# even one whose pomo.conf has the source switched on and whose task list has
+# an issue in it: this one is given the files of the Pomo above, where the
+# issue is the current task and so under the cursor, and presses X on it.
+# The issue leaves the look's own list, and no gh was run for it.
+look="$box/look/pomo"; mkdir -p "$look"
+for file in tasks.json timer.json history.log; do cp "$XDG_STATE_HOME/pomo/$file" "$look/"; done
 printf '[github]\nenabled=true\n' > "$look/pomo.conf"
+looked() { XDG_STATE_HOME="$box/look" "$P" tasks; }
+ok "a look is shown an issue"             '[ "$(looked | head -n 1)" = "$issue" ]'
 asked="$(grep -c "^gh " "$log")"
-OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="T Space ?" \
+OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="X T Space ?" \
   OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 timeout 30 "$P"
 ok "a look saves a screenshot"            '[ -s "$look/o.png" ]'
+ok "X in a look marks the issue done"     '[ "$(looked)" = "$(printf "Lecture 3\nLecture 3: inverses\nReading")" ]'
 ok "and runs no gh"                       '[ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
 
 exit $fail

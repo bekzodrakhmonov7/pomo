@@ -67,10 +67,14 @@ static void quitGracefully(QCoreApplication *app) {
         sigaction(signal, &action, nullptr);
 }
 
-static int runCommand(const QString &command) {
-    switch (Control::ask(command)) {
+static int runCommand(const QString &command, int patience = 2000) {
+    switch (Control::ask(command, {}, patience)) {
     case Control::Done:
         return 0;
+    case Control::Failed:
+        // Only a done mark is answered so: of an issue, which stays open.
+        QTextStream(stderr) << "pomo: couldn't close the issue on GitHub, so the task is not marked done\n";
+        return 4;
     case Control::Unknown:
         // Pomo was upgraded while it was open: the window still runs the old one.
         QTextStream(stderr) << "pomo: the Pomo that is open is older than '" << command
@@ -172,7 +176,10 @@ static int task(const QStringList &words) {
         const QJsonObject state = Control::liveState();
         if (!state.isEmpty() && TaskList::tidy(state.value("task").toString()).isEmpty())
             return 1;
-        return runCommand("task --done");
+        // An issue is done once GitHub has closed it, and Pomo answers when
+        // GitHub has. That is waited for a little longer than Pomo itself
+        // waits for gh, which is half a minute.
+        return runCommand("task --done", 35000);
     }
     const QString name = TaskList::tidy(words.join(' '));
     if (name.isEmpty() || name.startsWith("--")) {
@@ -360,7 +367,7 @@ int main(int argc, char *argv[]) {
                                "  stats           Count the focus sessions finished today, this week, and ever\n"
                                "  stats --by-task Count the sessions and the time each task took\n"
                                "  task [<name>]   Print the current task, or pick one by name, adding it when it's new; --clear picks none\n"
-                               "  task --done     Mark the current task done; exits 1 when there is none\n"
+                               "  task --done     Mark the current task done, which closes an issue on GitHub; exits 1 when there is none, 4 when the issue couldn't be closed\n"
                                "  tasks           Print the open tasks, one a line; an issue's ends with its repository and number\n"
                                "  resume          Open Pomo out of sight if a phase was running when it last quit\n"
                                "  quit            Quit Pomo, even while a phase runs\n"
