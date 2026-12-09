@@ -72,8 +72,98 @@ ColumnLayout {
         }
     }
 
+    // What the focus went to: a row for each group, in the room that is
+    // left.
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
+
+        ListView {
+            id: list
+            anchors.fill: parent
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            spacing: 2
+            model: stats
+
+            delegate: Item {
+                id: row
+                objectName: "group"
+                required property int index
+                required property string kind
+                required property string name
+                required property int minutes
+                required property int share
+                required property real length
+                width: ListView.view.width
+                height: 48
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    anchors.topMargin: 9
+                    anchors.bottomMargin: 9
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        // A repository goes by its owner and name; the
+                        // other two groups have the window's words for
+                        // them. A name too long for the row is cut short,
+                        // never wrapped, and starts on the left, which a
+                        // mirrored window turns to the right.
+                        Label {
+                            objectName: "name"
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            text: row.kind === "repository" ? row.name
+                                : row.kind === "localTasks" ? qsTr("Local tasks") : qsTr("No task")
+                            horizontalAlignment: Text.AlignLeft
+                            elide: Text.ElideRight
+                            font.pixelSize: 15
+                            color: view.window.ink(0.85)
+                        }
+                        Label {
+                            objectName: "time"
+                            textFormat: Text.PlainText
+                            text: view.window.span(row.minutes)
+                            font.pixelSize: 12
+                            font.features: { "tnum": 1 }
+                            color: view.window.soft(0.65)
+                        }
+                        Label {
+                            objectName: "share"
+                            textFormat: Text.PlainText
+                            text: qsTr("%1%").arg(view.window.digits(row.share))
+                            font.pixelSize: 12
+                            font.features: { "tnum": 1 }
+                            color: view.window.soft(0.65)
+                        }
+                    }
+
+                    // The bar in its track: as long as the group's minutes,
+                    // the longest row's as long as the track.
+                    Rectangle {
+                        objectName: "track"
+                        Layout.fillWidth: true
+                        implicitHeight: 6
+                        radius: Math.min(height / 2, theme.radius)
+                        color: view.window.ink(0.1)
+
+                        Rectangle {
+                            objectName: "bar"
+                            anchors.left: parent.left
+                            width: parent.width * row.length
+                            height: parent.height
+                            radius: parent.radius
+                            color: theme.accent
+                        }
+                    }
+                }
+            }
+        }
     }
 }

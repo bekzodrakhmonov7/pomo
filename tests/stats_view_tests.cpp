@@ -15,6 +15,61 @@ static QString says(const Window &w, const QString &name)
     return label && label->isVisible() ? label->property("text").toString() : QString();
 }
 
+// The rows of the stats view, from the top down: those its list has made,
+// which is every row of a list that fits the window.
+static QList<QQuickItem *> groups(const Window &w)
+{
+    QQuickItem *view = item(w.window->contentItem(), "stats");
+    return view ? items(view, "group") : QList<QQuickItem *>();
+}
+
+// What a part of a row says: its "name", its "time" or its "share".
+static QString says(QQuickItem *row, const QString &name)
+{
+    const QQuickItem *label = item(row, name);
+    return label && label->isVisible() ? label->property("text").toString() : QString();
+}
+
+// What each row says, from the top down: its name, its time and its share,
+// as in "acme/app · 1 h 15 min · 30%". With the name of a part, only the
+// rows where that part shows: "cursor".
+static QStringList rows(const Window &w, const QString &showing = {})
+{
+    QStringList rows;
+    for (QQuickItem *row : groups(w)) {
+        const QQuickItem *shown = showing.isEmpty() ? row : item(row, showing);
+        if (shown && shown->isVisible())
+            rows << says(row, "name") + " · " + says(row, "time") + " · " + says(row, "share");
+    }
+    return rows;
+}
+
+// Everything a row says, in no order: the text of each part of it that has
+// one and is in sight.
+static QStringList texts(QQuickItem *row)
+{
+    QStringList texts;
+    const std::function<void(QQuickItem *)> walk = [&](QQuickItem *parent) {
+        for (QQuickItem *child : parent->childItems()) {
+            const QString text = child->property("text").toString();
+            if (child->isVisible() && !text.isEmpty())
+                texts << text;
+            walk(child);
+        }
+    };
+    walk(row);
+    texts.sort();
+    return texts;
+}
+
+// How much of its track a row's bar fills, from 0 to 1; -1 for a row that
+// has no bar in a track.
+static qreal filled(QQuickItem *row)
+{
+    const QQuickItem *bar = item(row, "bar"), *track = item(row, "track");
+    return bar && track && bar->isVisible() && track->width() > 0 ? bar->width() / track->width() : -1;
+}
+
 // The stats view in the window: G and the way back, the total of the last
 // seven days, the rows of what the focus went to, the cursor, and how it
 // looks.
@@ -169,6 +224,62 @@ private slots:
         QCOMPARE(counts.week, 2);
         QCOMPARE(counts.weekMinutes, 65);
         QCOMPARE(counts.all, 4);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aRowForEachGroupSaysWhatTheFocusWentTo()
+    {
+        // Three issues assigned to me, in two repositories.
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
+                                Gh::issue("acme/app", 15, "Draw the icon"),
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), (QStringList{"acme/app#12", "acme/app#15", "home/notes#3"}));
+
+        // Ten focus sessions of 25 minutes: three for the two issues of one
+        // repository, four for the issue of the other, two for two local
+        // tasks and one for no task.
+        finish(w.rig, "Fix the crash on resume", 2);
+        finish(w.rig, "Draw the icon");
+        finish(w.rig, "Write up the meeting", 4);
+        finish(w.rig, "Lecture 3");
+        finish(w.rig, "Problem set 1");
+        finish(w.rig, "");
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("stats"));
+        QCOMPARE(says(w, "total"), QString("4 h 10 min"));
+        QCOMPARE(says(w, "count"), QString("10 sessions"));
+
+        // A row for each group, the most minutes first: a repository by its
+        // owner and name, the local tasks together, and no task. Each says
+        // its time and its share of the total.
+        QTRY_COMPARE(rows(w), (QStringList{"home/notes · 1 h 40 min · 40%", "acme/app · 1 h 15 min · 30%",
+                                           "Local tasks · 50 min · 20%", "No task · 25 min · 10%"}));
+        // That is all a row says: the sessions are counted in the total
+        // only.
+        for (QQuickItem *row : groups(w))
+            QCOMPARE(texts(row).size(), 3);
+
+        // The longest row's bar fills its track, and the others are as much
+        // shorter as their groups took less.
+        const QList<QQuickItem *> made = groups(w);
+        QCOMPARE(made.size(), 4);
+        QCOMPARE(filled(made.at(0)), 1.0);
+        QCOMPARE(filled(made.at(1)), 0.75);
+        QCOMPARE(filled(made.at(2)), 0.5);
+        QCOMPARE(filled(made.at(3)), 0.25);
+        // The tracks are one length, and stay inside the window.
+        for (QQuickItem *row : made) {
+            QQuickItem *track = item(row, "track");
+            QVERIFY(track);
+            QCOMPARE(track->width(), item(made.first(), "track")->width());
+            QVERIFY(track->mapToScene(QPointF()).x() >= 28);
+            QVERIFY(track->mapToScene(QPointF(track->width(), 0)).x() <= w.window->width() - 28);
+        }
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 };

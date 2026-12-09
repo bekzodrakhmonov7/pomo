@@ -33,6 +33,8 @@
   "Tasks": "Задачи",
   "Stats": "Статистика",
   "Last %1 days": "Последние %1 дней",
+  "Local tasks": "Локальные задачи",
+  "%1%": "%1\u00a0%",
   "Everywhere": "Везде",
   "No tasks yet. Press A to add one.": "Задач пока нет. Нажмите A, чтобы добавить.",
   "%Ln sessions": { "one": "%Ln сессия", "few": "%Ln сессии", "many": "%Ln сессий", "other": "%Ln сессии" },

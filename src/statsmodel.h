@@ -1,21 +1,32 @@
 #pragma once
 
-#include <QObject>
+#include <QAbstractListModel>
 
 #include "backend.h"
 
 // The stats as the window shows them: the finished focus sessions of the
-// last seven days and the minutes they add up to.
+// last seven days and the minutes they add up to, and a row for each group
+// the focus went to in those days, the most minutes first. A row says what
+// kind of group it is ("repository", "localTasks" or "noTask"), a
+// repository's owner and name, the group's minutes, its share of the total
+// as a whole percent, and how long its bar is: 1 for the row with the most
+// minutes, and for the others as much less as they took less.
 //
 // It follows the timer, which writes the history and owns the task list: a
-// focus session that just finished is in the total at once.
-class StatsModel : public QObject {
+// focus session that just finished is in the total and the rows at once.
+class StatsModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int sessions READ sessions NOTIFY changed)
     Q_PROPERTY(int minutes READ minutes NOTIFY changed)
 
 public:
+    enum Role { KindRole = Qt::UserRole + 1, NameRole, MinutesRole, ShareRole, LengthRole };
+
     explicit StatsModel(Backend *backend, QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
 
     // The total of the period.
     int sessions() const { return m_stats.sessions; }

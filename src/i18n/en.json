@@ -23,6 +23,8 @@
   "Tasks": "Tasks",
   "Stats": "Stats",
   "Last %1 days": "Last %1 days",
+  "Local tasks": "Local tasks",
+  "%1%": "%1%",
   "Everywhere": "Everywhere",
   "No tasks yet. Press A to add one.": "No tasks yet. Press A to add one.",
   "%Ln sessions": { "one": "%Ln session", "other": "%Ln sessions" },
