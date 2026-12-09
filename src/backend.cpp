@@ -412,9 +412,13 @@ QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, cons
         if (!QDateTime::fromString(QString::fromUtf8(fields.value(0)), Qt::ISODate).isValid())
             continue;
         const QString name = TaskList::tidy(QString::fromUtf8(fields.value(2)));
-        const QString id = QString::fromUtf8(fields.value(3)).trimmed();
+        QString id = QString::fromUtf8(fields.value(3)).trimmed();
         // A session counts for the task of its id. One written before Pomo
-        // kept a task list has a name and no id, and counts under the name.
+        // kept a task list has a name and no id: it counts for the task that
+        // name became, the local task that was added under it, and under
+        // the name alone where there never was one.
+        if (id.isEmpty() && !name.isEmpty())
+            id = tasks.addedUnder(name).id;
         auto it = std::find_if(totals.begin(), totals.end(), [&](const TaskTotal &t) {
             return t.id == id && (!id.isEmpty() || t.task == name);
         });

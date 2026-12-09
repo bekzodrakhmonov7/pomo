@@ -36,6 +36,10 @@ public:
         // becomes of its name. No task has an empty one.
         QString id;
         QString name;
+        // Of a local task: the name it was added under, which a rename leaves
+        // as it is. A history from before the task list knows the task by
+        // it. An issue has none.
+        QString addedAs;
         Source source = Local;
         State state = Open;
         // When it was added, as clock time.
@@ -83,6 +87,11 @@ public:
     // The task of that id, open or not. An id no task has gives back one
     // with no id.
     Task task(const QString &id) const;
+    // The local task that was added under that name, whatever has become of
+    // it since: renamed, done or removed. The earliest added, where the
+    // name was given to one task after another. A name no local task was
+    // added under gives back a task with no id.
+    Task addedUnder(const QString &name) const;
     // The open tasks, in the order they were added.
     QVector<Task> open() const;
 

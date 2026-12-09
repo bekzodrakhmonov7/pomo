@@ -439,8 +439,11 @@ editing by hand, and has nothing of the order in it.
 
 A session is counted for its task by the task's id, not by the spelling of
 its name, and each task comes under the name it has now. Sessions written
-down before Pomo kept a task list have a name and no id, and are counted
-under that name.
+down before Pomo kept a task list have a name and no id. They are counted
+for the task you added under that name, the first of them if you gave the
+name to more than one, and stay with it when you rename it: its row in the
+task list has them too. A name you never added as a task is counted under
+the name alone.
 
 ## Shortcuts
 

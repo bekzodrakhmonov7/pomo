@@ -35,6 +35,9 @@ TaskList::TaskList(const QString &directory, Clock clock)
             task.number = saved.value("number").toInt();
             task.url = saved.value("url").toString();
             task.openedAgainAt = qint64(saved.value("openedAgainAt").toDouble());
+        } else {
+            // The file has it only for a task that was renamed since.
+            task.addedAs = saved.contains("addedAs") ? tidy(saved.value("addedAs").toString()) : task.name;
         }
         if (!task.id.isEmpty() && !task.name.isEmpty())
             m_tasks.append(task);
@@ -71,6 +74,7 @@ TaskList::Task TaskList::findOrAdd(const QString &untidy) {
     // a new task for an old one.
     task.id = QString::number(QRandomGenerator::global()->generate64(), 16).rightJustified(16, '0').left(12);
     task.name = name;
+    task.addedAs = name;
     task.addedAt = m_clock();
     m_tasks.append(task);
     save();
@@ -79,6 +83,13 @@ TaskList::Task TaskList::findOrAdd(const QString &untidy) {
 
 TaskList::Task TaskList::task(const QString &id) const {
     const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &known) { return known.id == id; });
+    return it == m_tasks.end() ? Task() : *it;
+}
+
+TaskList::Task TaskList::addedUnder(const QString &name) const {
+    // The tasks are in the order added, so the first is the earliest.
+    const auto it = std::find_if(m_tasks.begin(), m_tasks.end(),
+                                 [&](const Task &known) { return known.source == Local && known.addedAs == name; });
     return it == m_tasks.end() ? Task() : *it;
 }
 
@@ -306,6 +317,8 @@ void TaskList::save() const {
             saved.insert("number", task.number);
             saved.insert("url", task.url);
             saved.insert("openedAgainAt", double(task.openedAgainAt));
+        } else if (task.addedAs != task.name) {
+            saved.insert("addedAs", task.addedAs);
         }
         tasks.append(saved);
     }

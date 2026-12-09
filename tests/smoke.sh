@@ -133,20 +133,22 @@ sleep 0.5
 ok "resume leaves a paused timer closed"  '[ ! -e "$state" ]'
 
 # A focus session that runs out, here three seconds after Pomo is back, and
-# one that an older Pomo wrote down with a name and no id.
+# two that an older Pomo wrote down with a name and no id: one under the name
+# a task was added under, and one under a name no task ever had.
 printf '{"phase":0,"running":true,"endsAt":%s,"remainingMs":3000,"totalMs":1500000,"completed":0,"task":"Lecture 3"}' \
   "$(( $(date +%s%3N) + 3000 ))" > "$XDG_STATE_HOME/pomo/timer.json"
-printf '2026-03-10T12:25:00\t50\tProblem set 1\n' >> "$XDG_STATE_HOME/pomo/history.log"
+printf '2026-03-09T12:25:00\t40\tLecture 3\n2026-03-10T12:25:00\t50\tProblem set 1\n' >> "$XDG_STATE_HOME/pomo/history.log"
 "$P" resume &
 until_true "grep -qs '\"phase\":\"short_break\"' \"$state\""
-ok "a finished session is counted for its task" '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 25 min  Lecture 3$"'
-ok "and an older one under its name"      '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 50 min  Problem set 1$"'
+ok "a finished session is counted for its task" '"$P" stats --by-task | grep -Eq "^ +2 sessions +1 h +5 min  Lecture 3$"'
+ok "in one line with the older one of its name" '[ "$("$P" stats --by-task | grep -c "Lecture 3$")" -eq 1 ]'
+ok "an older one of no task is under its name" '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 50 min  Problem set 1$"'
 ok "which puts no task on the list"       '[ "$("$P" tasks | wc -l)" -eq 2 ]'
 
 # The current task is marked done from a terminal, with a break waiting.
 ok "task --done marks the current task done" '"$P" task --done && ! "$P" task'
 ok "which takes it off the task list"     '[ "$("$P" tasks)" = "Lecture 3: inverses" ]'
-ok "and leaves its session in the stats"  '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 25 min  Lecture 3$"'
+ok "and leaves its sessions in the stats" '"$P" stats --by-task | grep -Eq "^ +2 sessions +1 h +5 min  Lecture 3$"'
 "$P" task --done 2>/dev/null; rc=$?
 ok "task --done with no current task exits 1" '[ $rc -eq 1 ] && [ "$("$P" tasks)" = "Lecture 3: inverses" ]'
 ok "undo takes the mark back"             '"$P" undo && [ "$("$P" task)" = "Lecture 3" ] && [ "$("$P" tasks | wc -l)" -eq 2 ]'

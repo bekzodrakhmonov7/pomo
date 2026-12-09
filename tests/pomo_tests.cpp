@@ -869,14 +869,18 @@ private slots:
         const QString id = TaskList(rig.dir.path()).open().first().id;
 
         // Sessions as other days left them in the history: the same task
-        // under a name it had then, two from before the task list with a
-        // name and no id, two of a task that is on no list any more, and
-        // one of no task.
+        // under a name it had then, two from before the task list with the
+        // name it was added under and no id, three with a name and no id
+        // that no task was added under, two of a task that is on no list
+        // any more, and one of no task.
         QFile history(rig.backend->historyFile());
         QVERIFY(history.open(QIODevice::Append));
         history.write("2026-03-09T10:00:00\t50\tLecture three\t" + id.toUtf8() + "\n"
                       "2026-03-08T10:00:00\t25\tLecture 3\n"
                       "2026-03-08T11:00:00\t25\tLecture 3\n"
+                      "2026-03-08T12:00:00\t10\tSeminar\n"
+                      "2026-03-08T13:00:00\t10\tSeminar\n"
+                      "2026-03-08T14:00:00\t10\tSeminar\n"
                       "2026-03-07T10:00:00\t10\tDraft\tgone\n"
                       "2026-03-07T11:00:00\t10\tEssay\tgone\n"
                       "2026-03-06T10:00:00\t5\n");
@@ -885,16 +889,18 @@ private slots:
         const QVector<Backend::TaskTotal> totals = Backend::taskTotals(rig.backend->historyFile(),
                                                                        TaskList(rig.dir.path()));
         QCOMPARE(totals.size(), 4);
-        // Counted by id, and shown under the name the task has now.
+        // Counted by id, and shown under the name the task has now. The
+        // sessions from before the task list are the task's as well.
         QCOMPARE(totals[0].id, id);
         QCOMPARE(totals[0].task, QString("Lecture 3"));
-        QCOMPARE(totals[0].sessions, 2);
-        QCOMPARE(totals[0].minutes, 75);
-        // A name with no id is counted under that name, as it always was.
+        QCOMPARE(totals[0].sessions, 4);
+        QCOMPARE(totals[0].minutes, 125);
+        // A name that never was a task's is counted under the name alone,
+        // as it always was.
         QCOMPARE(totals[1].id, QString());
-        QCOMPARE(totals[1].task, QString("Lecture 3"));
-        QCOMPARE(totals[1].sessions, 2);
-        QCOMPARE(totals[1].minutes, 50);
+        QCOMPARE(totals[1].task, QString("Seminar"));
+        QCOMPARE(totals[1].sessions, 3);
+        QCOMPARE(totals[1].minutes, 30);
         // A task the list has lost keeps the name it was last written with.
         QCOMPARE(totals[2].id, QString("gone"));
         QCOMPARE(totals[2].task, QString("Essay"));
@@ -3486,6 +3492,106 @@ private slots:
         // The latest session is the one that finished last.
         QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Lecture 3"}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aTaskNamedBeforeTheTaskListKeepsTheSessionsItHadThen()
+    {
+        // What a Pomo from before the task list left behind: a timer whose
+        // task is a name, and a history whose sessions have a name and no
+        // id. Two are of that task, one each of two names that are in no
+        // timer any more, and one is of no task.
+        Rig old;
+        const QString timer = old.backend->stateFile(), history = old.backend->historyFile();
+        old.backend.reset();
+        write(timer, QString("{\"phase\":0,\"running\":false,\"endsAt\":0,\"remainingMs\":1500000,\"totalMs\":1500000,"
+                             "\"completed\":0,\"savedAt\":%1,\"task\":\"Lecture 3\"}").arg(old.now).toUtf8());
+        const QByteArray before = "2026-03-08T10:00:00\t25\tLecture 3\n"
+                                  "2026-03-08T11:00:00\t50\tLecture 3\n"
+                                  "2026-03-09T10:00:00\t25\tProblem set 1\n"
+                                  "2026-03-09T11:00:00\t25\tOld essay\n"
+                                  "2026-03-09T12:00:00\t25\n";
+        write(history, before);
+
+        // The Pomo that has a task list takes the task in, and its row says
+        // what the task took before there was a list.
+        Window w({}, &old);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.view(), QString("tasks"));
+        QTRY_COMPARE(w.names(), QStringList{"Lecture 3"});
+        QCOMPARE(w.names("current"), QStringList{"Lecture 3"});
+        QCOMPARE(w.taken(), QStringList{"2 sessions · 1 h 15 min"});
+        // The stats have one line for it. A name that no task was ever
+        // added under is counted under the name alone, as it always was,
+        // and puts no task on the list.
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"(no task): 1", "Lecture 3: 2", "Old essay: 1", "Problem set 1: 1"}));
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
+
+        // A task added under a name the old history has takes those
+        // sessions too, and the order has it as a task that was worked on:
+        // before one that was added earlier and has no session, and, with
+        // no current task, before the one whose latest session is older.
+        const auto add = [&](const QString &name) {
+            QTest::keyClick(w.window, Qt::Key_A);
+            if (!QTest::qWaitFor([&] { return w.line() && w.line()->hasActiveFocus(); }))
+                return;
+            w.type(name);
+            QTest::keyClick(w.window, Qt::Key_Return);
+        };
+        add("Reading");
+        add("Problem set 1");
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 1", "Reading"}));
+        QCOMPARE(w.taken(), (QStringList{"2 sessions · 1 h 15 min", "1 session · 25 min", ""}));
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 1", "Lecture 3", "Reading"}));
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"(no task): 1", "Lecture 3: 2", "Old essay: 1", "Problem set 1: 1"}));
+
+        // The sessions follow their task through a rename, as the ones with
+        // an id do, and a session finished now is added to them.
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 1"});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QTest::keyClick(w.window, Qt::Key_Backspace);
+        w.type("4");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), (QStringList{"Problem set 1", "Lecture 4", "Reading"}));
+        QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "2 sessions · 1 h 15 min", ""}));
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(5 * 60000);
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 4", "Problem set 1", "Reading"}));
+        QCOMPARE(w.taken(), (QStringList{"3 sessions · 1 h 40 min", "1 session · 25 min", ""}));
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"(no task): 1", "Lecture 4: 3", "Old essay: 1", "Problem set 1: 1"}));
+
+        // Where a name was given to a second task, once the first was done,
+        // the old sessions are those of the first, the one added earliest.
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 4"});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 4", "Reading"}));
+        add("Problem set 1");
+        const QStringList rows{"Lecture 4", "Reading", "Problem set 1"};
+        const QStringList taken{"3 sessions · 1 h 40 min", "", ""};
+        QTRY_COMPARE(w.names(), rows);
+        QCOMPARE(w.taken(), taken);
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"(no task): 1", "Lecture 4: 3", "Old essay: 1", "Problem set 1: 1"}));
+
+        // The history itself is as the old Pomo wrote it, with the one new
+        // line after it, and the Pomo that is opened next reads it the same.
+        QVERIFY(readFile(w.rig.backend->historyFile()).startsWith(QString::fromUtf8(before)));
+        QCOMPARE(readFile(w.rig.backend->historyFile()).count('\n'), 6);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        Window next({}, &w.rig);
+        QVERIFY(next.window);
+        QVERIFY(QTest::qWaitForWindowExposed(next.window));
+        QTRY_COMPARE(next.names(), rows);
+        QCOMPARE(next.taken(), taken);
+        QVERIFY2(next.warnings.isEmpty(), qPrintable(next.warnings.join('\n')));
     }
 
     void theCursorStaysOnItsTaskWhenTheOrderChanges()
