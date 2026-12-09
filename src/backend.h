@@ -110,12 +110,19 @@ public:
     // with nothing left to mark is no failure.
     void markDone(const QString &id, std::function<void(bool done)> then);
 
-    // Tells GitHub of a done mark on an issue: closes the issue there, or
-    // opens it again, and says afterwards whether that worked, at once or
-    // later. The GitHub source sets it when it is switched on. Setting
-    // another gives up on what the one before was still to answer.
-    using Closer = std::function<void(const TaskList::Task &issue, bool close, std::function<void(bool worked)> then)>;
-    void setCloser(Closer closer);
+    // What GitHub is told of a done mark on an issue: to close the issue,
+    // when the mark is made, or to open it again, when the mark is taken
+    // back.
+    enum class Telling { Close, Reopen };
+    // Who tells GitHub, which the GitHub source is while it is switched on;
+    // it sets itself here. Nothing waits for it. `told` is what becomes of
+    // the task once GitHub has done as it was told, and is left alone where
+    // GitHub could not be told. `then`, where there is one, hears how it
+    // went either way. Both are called at once or later. The one who tells
+    // says in the bottom line what is under way, and what did not work.
+    using Teller = std::function<void(const TaskList::Task &issue, Telling what, std::function<void()> told,
+                                      std::function<void(bool worked)> then)>;
+    void setTeller(Teller teller) { m_teller = std::move(teller); }
 
     // Adds a local task of that name to the task list, and gives back its
     // id, for whoever asked to point at it. The task list has no two open
@@ -280,7 +287,8 @@ signals:
     void tasksChanged();
     // What was just done to a task, in words for the user: added, renamed,
     // removed, marked done, or any of the last three taken back. The window
-    // says it in its bottom line.
+    // says it in its bottom line. Whoever tells GitHub says here what it is
+    // telling, having no line of its own.
     void announced(const QString &what);
     // A phase just ran out: the moment to ring. Not sent for one that ended
     // while Pomo was closed or the computer was asleep.
@@ -351,26 +359,6 @@ private:
     // its source is switched off. One that is has that said in the bottom
     // line, to whoever just asked for the change.
     bool leftToGitHub(const QString &id);
-    // A done mark that GitHub is being told of and has not answered yet: on
-    // which issue, and whether the issue is being closed or opened again.
-    // And who is to hear how it went.
-    struct Telling {
-        QString id;
-        bool closing = true;
-        QVector<std::function<void(bool worked)>> then;
-    };
-    // Tells GitHub of a done mark on an issue, or of one taken back, and
-    // says so in the bottom line. Nothing waits for the answer: `told` is
-    // what happens to the task once GitHub has done it, and the task stays
-    // as it is until then, and for good when GitHub could not be told,
-    // which the bottom line says too. One call is under way for an issue at
-    // a time. `then` hears how it went.
-    void tellGitHub(const TaskList::Task &issue, bool close, std::function<void()> told,
-                    std::function<void(bool worked)> then = {});
-    // Where among what GitHub is being told the issue of that id is, or -1.
-    int tellingOf(const QString &id) const;
-    // What telling GitHub is called in the bottom line while it is under way.
-    QString words(const Telling &telling) const;
     // Whether a step is GitHub's to take back and to make again before it is
     // Pomo's: the done mark of an issue.
     bool isGitHubs(const Step &step) const;
@@ -414,7 +402,7 @@ private:
     TaskList m_tasks;
     Gate m_gate;
     Dismisser m_dismisser;
-    Closer m_closer;
+    Teller m_teller;
     QString m_noted;           // The notification still on the screen.
     qint64 m_waitingSince = 0;
     bool m_advancing = false;
@@ -438,6 +426,5 @@ private:
     // follow a language switch.
     bool m_notifyFailed = false, m_stateUnsaved = false, m_lengthsUnsaved = false;
     QVector<Step> m_undo, m_redo;
-    QVector<Telling> m_telling;
     qint64 m_idleMs = 0, m_idleSince = -1;
 };

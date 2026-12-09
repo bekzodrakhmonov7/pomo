@@ -45,10 +45,12 @@ GitHub::GitHub(Backend *backend, const QString &gh, QObject *parent)
     // And it tells GitHub nothing: the timer is given nobody to ask, and
     // leaves an issue as it is.
     if (m_enabled) {
-        backend->setCloser([this](const TaskList::Task &issue, bool close, std::function<void(bool)> then) {
-            tell(issue, close, std::move(then));
+        backend->setTeller([this](const TaskList::Task &issue, Backend::Telling what, std::function<void()> told,
+                                  std::function<void(bool)> then) {
+            tell(issue, what, std::move(told), std::move(then));
         });
     }
+    connect(this, &GitHub::announced, backend, &Backend::announced);
 }
 
 bool GitHub::switchedOn(const QString &settingsFile) {
@@ -59,7 +61,7 @@ bool GitHub::switchedOn(const QString &settingsFile) {
 GitHub::~GitHub() {
     // The timer has nobody to ask from here on.
     if (m_backend && m_enabled)
-        m_backend->setCloser({});
+        m_backend->setTeller({});
     // Nothing gh says from here on has anyone left to hear it, and a gh
     // still at work is not left behind.
     for (QProcess *process : findChildren<QProcess *>()) {
@@ -74,7 +76,9 @@ GitHub::~GitHub() {
 void GitHub::stayOffline() {
     m_offline = true;
     if (m_backend && m_enabled)
-        m_backend->setCloser({});
+        m_backend->setTeller({});
+    // What GitHub was still to answer has nobody left to hear it.
+    m_telling.clear();
 }
 
 void GitHub::refresh() {
@@ -83,7 +87,9 @@ void GitHub::refresh() {
     m_refreshing = true;
     // An issue GitHub is being told of at this moment may be in the answer
     // as it was or as it will be.
-    m_toldMeanwhile = m_telling;
+    m_toldMeanwhile.clear();
+    for (const Telling &telling : m_telling)
+        m_toldMeanwhile.insert(telling.issue.id);
     run(Search, [this](const Answer &answer) { refreshed(answer); });
 }
 
@@ -116,29 +122,63 @@ QString GitHub::failure() const {
     return {};
 }
 
-void GitHub::tell(const TaskList::Task &issue, bool close, std::function<void(bool worked)> then) {
+void GitHub::tell(const TaskList::Task &issue, Backend::Telling what, std::function<void()> told,
+                  std::function<void(bool worked)> then) {
+    const bool underWay = tellingOf(issue.id) >= 0;
+    if (!underWay)
+        m_telling.append({issue, what, {}});
+    Telling &telling = m_telling[tellingOf(issue.id)];
+    if (then)
+        telling.then.append(std::move(then));
+    const bool closing = telling.what == Backend::Telling::Close;
+    emit announced((closing ? tr("Closing on GitHub: %1") : tr("Reopening on GitHub: %1")).arg(issue.name));
+    if (underWay)
+        return;
     // gh closes the issue at the address it is given. Anything that is no
     // address it takes for a number in the repository of the folder it runs
     // in, which is some other issue: one that came without its address is
     // named to no gh.
     const QUrl address(issue.url, QUrl::StrictMode);
     if (!address.isValid() || (address.scheme() != "https" && address.scheme() != "http") || address.host().isEmpty()) {
-        then(false);
+        ended(issue.id, false, told);
         return;
     }
     // A search that is under way, or is started before gh has answered,
     // may see the issue as it was or as it will be.
-    m_telling.insert(issue.id);
     if (m_refreshing)
         m_toldMeanwhile.insert(issue.id);
     // gh says that it closed or reopened the issue by ending well, and that
     // is all that is asked of it: what it prints is for a person to read.
-    const auto told = [this, id = issue.id, then = std::move(then)](const Answer &answer) {
-        m_telling.remove(id);
-        if (m_backend)
-            then(answer.kind == Answer::Fine);
-    };
-    run({"issue", close ? "close" : "reopen", issue.url}, told);
+    run({"issue", closing ? "close" : "reopen", issue.url},
+        [this, id = issue.id, told = std::move(told)](const Answer &answer) {
+            ended(id, answer.kind == Answer::Fine, told);
+        });
+}
+
+void GitHub::ended(const QString &id, bool worked, const std::function<void()> &told) {
+    const int at = tellingOf(id);
+    if (at < 0 || !m_backend)
+        return;
+    const Telling answered = m_telling.takeAt(at);
+    // GitHub is what says whether an issue is closed. Where it could not be
+    // told, the task stays as it was.
+    if (worked) {
+        told();
+    } else {
+        emit announced((answered.what == Backend::Telling::Close ? tr("Couldn't close on GitHub: %1")
+                                                                 : tr("Couldn't reopen on GitHub: %1"))
+                           .arg(answered.issue.name));
+    }
+    for (const auto &hear : answered.then)
+        hear(worked);
+}
+
+int GitHub::tellingOf(const QString &id) const {
+    for (int at = 0; at < m_telling.size(); ++at) {
+        if (m_telling[at].issue.id == id)
+            return at;
+    }
+    return -1;
 }
 
 void GitHub::run(const QStringList &arguments, std::function<void(const Answer &)> then) {

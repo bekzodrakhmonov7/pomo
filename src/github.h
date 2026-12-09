@@ -20,7 +20,8 @@
 //
 // A task that is an issue is done when the issue is closed. So marking it
 // done has gh close the issue on GitHub, and taking the mark back has gh open
-// it again: switched on, the source is whom the timer asks for both.
+// it again: switched on, the source is whom the timer asks for both, and it
+// alone knows what GitHub is being told at any moment.
 //
 // Nothing waits for gh. It is started and left to answer, and the window and
 // the timer go on meanwhile. When no answer comes of it the task list keeps
@@ -78,6 +79,10 @@ public:
 
 signals:
     void failureChanged();
+    // What GitHub is being told, or could not be told, in words for the
+    // user. They go where the timer's go: the timer's announced() passes
+    // them on to the bottom line.
+    void announced(const QString &what);
 
 private:
     // What came of running gh: it did what it was asked and printed this, or
@@ -95,22 +100,47 @@ private:
     void run(const QStringList &arguments, std::function<void(const Answer &)> then);
     // The one place a refresh ends, whatever came of it.
     void refreshed(Answer answer);
-    // Closes an issue on GitHub, or opens it again, and says whether that
-    // worked once gh has answered. The issue is named to gh by its address,
-    // which says where it is whatever folder Pomo was started in. An issue
-    // that has none is named to no gh, and that has not worked.
-    void tell(const TaskList::Task &issue, bool close, std::function<void(bool worked)> then);
+
+    // Something GitHub is being told and has not answered yet: to close an
+    // issue or to open it again, and who is to hear how it went.
+    struct Telling {
+        TaskList::Task issue;
+        Backend::Telling what = Backend::Telling::Close;
+        QVector<std::function<void(bool worked)>> then;
+    };
+    // Tells GitHub to close an issue, or to open it again, and says so in
+    // the bottom line. Nothing waits for the answer: `told` is what becomes
+    // of the task once GitHub has done it, and the task stays as it is
+    // until then, and for good when GitHub could not be told, which the
+    // bottom line says too. `then` hears how it went.
+    //
+    // One call is under way for an issue at a time: asked for again while
+    // GitHub is still being told, nothing more is started, and whoever
+    // asked hears how the call that is under way went.
+    //
+    // The issue is named to gh by its address, which says where it is
+    // whatever folder Pomo was started in. An issue that has none is named
+    // to no gh, and that has not worked.
+    void tell(const TaskList::Task &issue, Backend::Telling what, std::function<void()> told,
+              std::function<void(bool worked)> then);
+    // The one place telling GitHub of the issue of that id ends, whatever
+    // came of it.
+    void ended(const QString &id, bool worked, const std::function<void()> &told);
+    // Where among what GitHub is being told the issue of that id is, or -1.
+    int tellingOf(const QString &id) const;
 
     QPointer<Backend> m_backend;
     QString m_gh;
     bool m_enabled = false;
     bool m_offline = false;
     bool m_refreshing = false;
-    // The issues, by id, that GitHub is being told to close or to open
-    // again at this moment, and those it was told of since the search under
-    // way was started. That search may answer as things were before or
-    // after, so of these issues its answer is taken to say nothing.
-    QSet<QString> m_telling, m_toldMeanwhile;
+    // What GitHub is being told at this moment, an entry for each issue.
+    QVector<Telling> m_telling;
+    // The issues, by id, that GitHub was being told of when the search
+    // under way was started, or has been told of since. That search may
+    // answer as things were before or after, so of these issues its answer
+    // is taken to say nothing.
+    QSet<QString> m_toldMeanwhile;
     // How the last refresh ended.
     Answer::Kind m_ended = Answer::Fine;
     // A search took a second or so over a good network when this was written.
