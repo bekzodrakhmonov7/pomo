@@ -184,6 +184,11 @@ periods say, `periods(w, "chosen")` the one that is marked, and
   `fortyDays` is one of local tasks alone, to hand to a `Window`, and
   `fortyDaysWithIssues` one with two repositories, for a window that has
   its issues already.
+- In a language read from the right, `fa`, the periods start on the right
+  and their keys turn around with them: `L` and the right arrow choose the
+  period before there, `H` and the left arrow the next. Choose a period by
+  a key in a language read from the left, unless the turn is what is
+  tested.
 - The list makes only the rows in sight, and makes them anew whenever the
   stats change. Look a row up again after each change.
 - The model of a `Window` is made before `before` runs. It follows the
@@ -275,12 +280,13 @@ the size, `-t nord -l de` picks one of Omarchy's themes and languages, and
   for quiet focus, so nothing from GitHub is in the picture.
 - **The stats view is `-k G`, and its days are the real ones.** `-k "G L"`
   is its last thirty days and `-k "G L L"` all time, and `J` after those
-  moves the cursor. A look has the computer's clock, so a period counts
-  the lines of `history.log` in `-f folder` that are of its days, up to
-  today: write them with `date -d '2 days ago' +%Y-%m-%dT10:00:00`, then a
-  tab, the minutes, the task's name and its id. A line whose id is an
-  issue's, `acme/app#12`, makes a repository's row with no `tasks.json`
-  and no GitHub.
+  moves the cursor. With `-l fa`, which is read from the right, they are
+  `-k "G H"` and `-k "G H H"`. A look has the computer's clock, so a period
+  counts the lines of `history.log` in `-f folder` that are of its days, up
+  to today: write them with `date -d '2 days ago' +%Y-%m-%dT10:00:00`, then
+  a tab, the minutes, the task's name and its id. A line whose id is an
+  issue's, `acme/app#12`, makes a repository's row with no `tasks.json` and
+  no GitHub.
 - **A state the keys can't reach is drawn from a test.** Write a throwaway
   `tests/zz_look_tests.cpp` (CMake picks it up by its name) that brings a
   `Window` rig to the state with `QTest::keyClick`, waits with `QTest::qWait`,
