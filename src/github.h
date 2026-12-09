@@ -72,8 +72,11 @@ public:
     // what its files hold and go nowhere.
     void stayOffline();
 
-    // How long gh is given to answer before it is given up on. Tests shorten
-    // it.
+    // How long gh is given to answer before it is given up on, in
+    // milliseconds. Whoever waits for Pomo to hear from gh, as
+    // `pomo task --done` does, waits a little longer than this. Tests
+    // shorten it.
+    static constexpr int Patience = 30000;
     void setPatience(int ms) { m_patience = ms; }
 
 signals:
@@ -143,6 +146,7 @@ private:
     QSet<QString> m_toldMeanwhile;
     // How the last refresh ended.
     Answer::Kind m_ended = Answer::Fine;
-    // A search took a second or so over a good network when this was written.
-    int m_patience = 30000;
+    // A search takes a second or so over a good network, so half a minute
+    // is a slow network's time and more.
+    int m_patience = Patience;
 };

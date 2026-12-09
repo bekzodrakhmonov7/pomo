@@ -178,8 +178,8 @@ static int task(const QStringList &words) {
             return 1;
         // An issue is done once GitHub has closed it, and Pomo answers when
         // GitHub has. That is waited for a little longer than Pomo itself
-        // waits for gh, which is half a minute.
-        return runCommand("task --done", 35000);
+        // waits for gh.
+        return runCommand("task --done", GitHub::Patience + 5000);
     }
     const QString name = TaskList::tidy(words.join(' '));
     if (name.isEmpty() || name.startsWith("--")) {
