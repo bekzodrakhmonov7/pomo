@@ -121,6 +121,11 @@ panels:
 
 ![The card that opens from the timer in the bar](screenshots/card.png)
 
+Under the time, the card shows the name of the current task when there is
+one, so you can see what the timer is running for without opening the
+window; a name too long for its line is cut short. The timer in the bar
+itself shows no task, and stays as small as it is.
+
 The card has the window's three buttons and a switch each for quiet focus
 and the alarm, and it takes the window's keys: Space, `S`, `R`, `+` and
 `-`, `Ctrl+Z`, `M`, and `D`, with `O` to bring Pomo's window forward. The arrow keys

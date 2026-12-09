@@ -1625,6 +1625,28 @@ private slots:
         QCOMPARE(model.call("remaining", published(), double(rig.now - 3600000)).toInt(), 5 * 60);
     }
 
+    void theCardShowsTheCurrentTask()
+    {
+        Rig rig;
+        QTemporaryDir runtime;
+        Control control(rig.backend.get(), runtime.path());
+        BarModel model;
+        QVERIFY2(model.object, qPrintable(model.problem));
+        // What the card puts under the time, of the state Pomo has published.
+        auto task = [&] { return model.parse(readFile(control.statePath()).toUtf8()).object().value("task"); };
+
+        // No current task: an empty name, and the card leaves the line out.
+        QCOMPARE(task().toString("none given"), QString());
+
+        // Named, changed and cleared: each is in the state the card reads next.
+        QVERIFY(control.handle("task Lecture 3: inverses"));
+        QCOMPARE(task().toString(), QString("Lecture 3: inverses"));
+        QVERIFY(control.handle("task Problem set 2"));
+        QCOMPARE(task().toString(), QString("Problem set 2"));
+        QVERIFY(control.handle("task"));
+        QCOMPARE(task().toString("none given"), QString());
+    }
+
     void theBarSaysWhenPomoAndItsWidgetDoNotBelongTogether()
     {
         BarModel model;
@@ -1686,8 +1708,8 @@ private slots:
         for (auto it = odd.begin(); it != odd.end(); ++it)
             QVERIFY2(!it.value().toVariant().toString().contains('<'), qPrintable(it.key()));
 
-        // The one free text is what went wrong. It is kept as it came, for
-        // the card to draw as plain text, but never more than a few lines.
+        // Two texts are free, and kept as they came for the card to draw as
+        // plain text. What went wrong is never more than a few lines.
         const QString markup = "<img src=\"https://example.invalid/tracker\"> is missing.";
         QJsonObject state{{"trouble", markup}};
         QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("trouble").toString(), markup);
@@ -1695,6 +1717,14 @@ private slots:
         QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("trouble").toString().size(), 300);
         state["trouble"] = QJsonObject{{"text", markup}};
         QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("trouble").toString(), QString());
+
+        // The current task's name is never longer than Pomo lets a name be.
+        state = QJsonObject{{"task", markup}};
+        QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("task").toString(), markup);
+        state["task"] = QString(5000, QChar('x'));
+        QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("task").toString().size(), 120);
+        state["task"] = QJsonObject{{"name", markup}};
+        QCOMPARE(model.parse(QJsonDocument(state).toJson()).object().value("task").toString("left out"), QString());
     }
 
     void theBarDrawsEveryTextAsPlainText()
