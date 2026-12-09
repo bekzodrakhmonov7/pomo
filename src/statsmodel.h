@@ -4,18 +4,20 @@
 
 #include "backend.h"
 
-// The stats as the window shows them: the finished focus sessions of the
-// last seven days and the minutes they add up to, and a row for each group
-// the focus went to in those days, the most minutes first. A row says what
-// kind of group it is ("repository", "localTasks" or "noTask"), a
-// repository's owner and name, the group's minutes, its share of the total
-// as a whole percent, and how long its bar is: 1 for the row with the most
-// minutes, and for the others as much less as they took less.
+// The stats as the window shows them, of one period at a time: its finished
+// focus sessions and the minutes they add up to, and a row for each group
+// the focus went to in it, the most minutes first. A row says what kind of
+// group it is ("repository", "localTasks" or "noTask"), a repository's owner
+// and name, the group's minutes, its share of the total as a whole percent,
+// and how long its bar is: 1 for the row with the most minutes, and for the
+// others as much less as they took less.
 //
 // It follows the timer, which writes the history and owns the task list: a
 // focus session that just finished is in the total and the rows at once.
 class StatsModel : public QAbstractListModel {
     Q_OBJECT
+    Q_PROPERTY(QVariantList periods READ periods CONSTANT)
+    Q_PROPERTY(int period READ period WRITE setPeriod NOTIFY changed)
     Q_PROPERTY(int sessions READ sessions NOTIFY changed)
     Q_PROPERTY(int minutes READ minutes NOTIFY changed)
 
@@ -27,6 +29,15 @@ public:
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
+
+    // The periods there are, in the order they are chosen in, each as the
+    // number of its days: 7, 30, and 0 for all time, which has no number.
+    QVariantList periods() const;
+    // The period the stats are of: its place among those. A new model has
+    // the first, the last seven days. Another one has the stats added up
+    // for it at once, and a place that no period has changes nothing.
+    int period() const { return m_period; }
+    void setPeriod(int period);
 
     // The total of the period.
     int sessions() const { return m_stats.sessions; }
@@ -48,6 +59,7 @@ signals:
 
 private:
     Backend *m_backend;
+    int m_period = 0;
     // The stats as the timer last gave them.
     Stats::Summary m_stats;
 };

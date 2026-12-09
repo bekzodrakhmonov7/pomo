@@ -1,6 +1,6 @@
 #include "rig.h"
 
-// A part of the stats view, by its objectName: "period", "total", "count".
+// A part of the stats view, by its objectName: "heading", "total", "count".
 // Null when the view has no such part.
 static QQuickItem *part(const Window &w, const QString &name)
 {
@@ -13,6 +13,27 @@ static QString says(const Window &w, const QString &name)
 {
     const QQuickItem *label = part(w, name);
     return label && label->isVisible() ? label->property("text").toString() : QString();
+}
+
+// The periods the stats view names at its top, in their order: the seven
+// days first, whichever side the window is read from.
+static QList<QQuickItem *> named(const Window &w)
+{
+    QQuickItem *view = item(w.window->contentItem(), "stats");
+    return view ? items(view, "period") : QList<QQuickItem *>();
+}
+
+// What each of them says, as in "7 days". With the name of a part, only
+// those where that part shows: "chosen", the mark of the chosen period.
+static QStringList periods(const Window &w, const QString &showing = {})
+{
+    QStringList periods;
+    for (QQuickItem *period : named(w)) {
+        const QQuickItem *shown = showing.isEmpty() ? period : item(period, showing);
+        if (period->isVisible() && shown && shown->isVisible())
+            periods << period->property("text").toString();
+    }
+    return periods;
 }
 
 // The rows of the stats view, from the top down: those its list has made,
@@ -83,7 +104,7 @@ static qreal filled(QQuickItem *row)
 }
 
 // What the shortcuts list, from the top down: each heading with the keys
-// under it, as in "Stats: ↑ ↓ / K J, Esc".
+// under it, as in "Stats: ← → / H L, ↑ ↓ / K J, Esc".
 static QStringList sections(const Window &w)
 {
     QQuickItem *list = item(w.window->contentItem(), "shortcuts");
@@ -134,9 +155,40 @@ static void assignTenIssues(Rig &rig)
     Gh(rig.dir).assign(issues);
 }
 
-// The stats view in the window: G and the way back, the total of the last
-// seven days, the rows of what the focus went to, the cursor, and how it
-// looks.
+// Forty days of a Pomo left open, for a history that is another in each
+// period: three focus sessions for a local task on the 10th of March, two of
+// no task twenty days later, and one for a second local task twenty days
+// after that, on the 19th of April, which is today. The last seven days have
+// that one, the last thirty the last three, and all time all six.
+static void fortyDays(Rig &rig)
+{
+    finish(rig, "Lecture 3", 3);
+    daysLater(rig, 20);
+    finish(rig, "", 2);
+    daysLater(rig, 20);
+    finish(rig, "Problem set 1");
+}
+
+// The same forty days in a Pomo whose task list has two issues, "Fix the
+// crash on resume" in acme/app and "Write up the meeting" in home/notes,
+// for periods with rows of their own. On the 10th of March, three focus
+// sessions for the first issue and five for a local task; twenty days later
+// four for the second issue and two of no task; and today, the 19th of
+// April, one for the local task.
+static void fortyDaysWithIssues(Rig &rig)
+{
+    finish(rig, "Fix the crash on resume", 3);
+    finish(rig, "Lecture 3", 5);
+    daysLater(rig, 20);
+    finish(rig, "Write up the meeting", 4);
+    finish(rig, "", 2);
+    daysLater(rig, 20);
+    finish(rig, "Lecture 3");
+}
+
+// The stats view in the window: G and the way back, the periods, the total
+// of the chosen one, the rows of what the focus went to, the cursor, and
+// how it looks.
 class StatsViewTests : public PomoTest {
     Q_OBJECT
 
@@ -279,7 +331,7 @@ private slots:
         // a day too old for it.
         QTest::keyClick(w.window, Qt::Key_G);
         QCOMPARE(w.view(), QString("stats"));
-        QCOMPARE(says(w, "period"), QString("Last 7 days"));
+        QCOMPARE(periods(w, "chosen"), QStringList{"7 days"});
         QCOMPARE(says(w, "total"), QString("1 h 5 min"));
         QCOMPARE(says(w, "count"), QString("2 sessions"));
 
@@ -556,14 +608,16 @@ private slots:
         // Over the stats, the keys of the stats come first, under their
         // name; then those of the other two views, and the window's own,
         // with G among them.
+        const QString keys = "← → / H L, ↑ ↓ / K J, Esc";
         QTest::keyClick(w.window, Qt::Key_G);
         QTest::keyClick(w.window, Qt::Key_Question);
         QVERIFY(w.window->property("helpVisible").toBool());
-        QTRY_COMPARE(sections(w), (QStringList{"Stats: ↑ ↓ / K J, Esc",
+        QTRY_COMPARE(sections(w), (QStringList{"Stats: " + keys,
                                                "Tasks: ↑ ↓ / K J, Enter, Esc, X, A, E, Delete, F5",
                                                "Timer: Space, S, R, Shift+R, + / ↑, - / ↓, X",
                                                "Everywhere: T, G, N, Ctrl+Z, Ctrl+Shift+Z, M, D, ?, Q, Ctrl+Q"}));
-        QCOMPARE(described(w).mid(0, 2), (QStringList{"↑ ↓ / K J: Move the cursor", "Esc: Go back"}));
+        QCOMPARE(described(w).mid(0, 3), (QStringList{"← → / H L: Change the period", "↑ ↓ / K J: Move the cursor",
+                                                      "Esc: Go back"}));
         QVERIFY(described(w).contains("G: Show or hide the stats"));
 
         // Over the task list and over the timer the view that is up comes
@@ -574,14 +628,14 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_Question);
         QTRY_COMPARE(sections(w).value(0), QString("Tasks: ↑ ↓ / K J, Enter, Esc, X, A, E, Delete, F5"));
         QCOMPARE(sections(w).value(1), QString("Timer: Space, S, R, Shift+R, + / ↑, - / ↓, X"));
-        QCOMPARE(sections(w).value(2), QString("Stats: ↑ ↓ / K J, Esc"));
+        QCOMPARE(sections(w).value(2), "Stats: " + keys);
         QTest::keyClick(w.window, Qt::Key_Question);
         QTest::keyClick(w.window, Qt::Key_T);
         QCOMPARE(w.view(), QString("timer"));
         QTest::keyClick(w.window, Qt::Key_Question);
         QTRY_COMPARE(sections(w).value(0), QString("Timer: Space, S, R, Shift+R, + / ↑, - / ↓, X"));
         QCOMPARE(sections(w).value(1), QString("Tasks: ↑ ↓ / K J, Enter, Esc, X, A, E, Delete, F5"));
-        QCOMPARE(sections(w).value(2), QString("Stats: ↑ ↓ / K J, Esc"));
+        QCOMPARE(sections(w).value(2), "Stats: " + keys);
         QCOMPARE(sections(w).size(), 4);
 
         // The heading and the words are in the language.
@@ -589,8 +643,9 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_G);
         QTest::keyClick(w.window, Qt::Key_Question);
         write(w.rig.dir.filePath("language"), "de\n");
-        QTRY_COMPARE(sections(w).value(0), QString("Statistik: ↑ ↓ / K J, Esc"));
-        QCOMPARE(described(w).mid(0, 2), (QStringList{"↑ ↓ / K J: Cursor bewegen", "Esc: Zurück"}));
+        QTRY_COMPARE(sections(w).value(0), "Statistik: " + keys);
+        QCOMPARE(described(w).mid(0, 3), (QStringList{"← → / H L: Zeitraum wechseln", "↑ ↓ / K J: Cursor bewegen",
+                                                      "Esc: Zurück"}));
         QVERIFY(described(w).contains("G: Statistik ein- oder ausblenden"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
@@ -647,7 +702,7 @@ private slots:
             QVERIFY(QTest::qWaitForWindowExposed(w.window));
             QTest::keyClick(w.window, Qt::Key_G);
             QCOMPARE(w.view(), QString("stats"));
-            QCOMPARE(says(w, "period"), QString("Last 7 days"));
+            QCOMPARE(periods(w, "chosen"), QStringList{"7 days"});
             QCOMPARE(says(w, "total"), QString("0 min"));
             QCOMPARE(says(w, "count"), QString("0 sessions"));
             QCOMPARE(says(w, "empty"), none);
@@ -756,7 +811,7 @@ private slots:
         QTRY_COMPARE(right(of("bar")), right(of("track")));
         QVERIFY(left(of("bar")) > left(of("track")));
         QCOMPARE(startsFrom(), int(Qt::AlignRight));
-        QCOMPARE(says(w, "period"), QString("Last ۷ days"));
+        QCOMPARE(periods(w), (QStringList{"۷ days", "۳۰ days", "All time"}));
         QCOMPARE(says(w, "total"), QString("۱ h ۱۵ min"));
         QCOMPARE(says(w, "count"), QString("۳ sessions"));
         QCOMPARE(rows(w), (QStringList{"acme/app · ۵۰ min · ۶۷%", "Local tasks · ۲۵ min · ۳۳%"}));
@@ -765,7 +820,7 @@ private slots:
         // row of no task, which a focus session makes meanwhile.
         write(w.rig.dir.filePath("language"), "de\n");
         QTRY_COMPARE(says(w, "heading"), QString("Statistik"));
-        QCOMPARE(says(w, "period"), QString("Letzte 7 Tage"));
+        QCOMPARE(periods(w), (QStringList{"7 Tage", "30 Tage", "Gesamt"}));
         QCOMPARE(says(w, "total"), QString("1 Std. 15 Min."));
         QCOMPARE(says(w, "count"), QString("3 Einheiten"));
         QTRY_COMPARE(rows(w), (QStringList{"acme/app · 50 Min. · 67 %", "Lokale Aufgaben · 25 Min. · 33 %"}));
@@ -834,10 +889,16 @@ private slots:
         QVERIFY(inSight(first, list) && inSight(groups(w).at(1), list));
 
         // What is over the rows and under them is whole and in the window.
-        for (const char *whole : {"heading", "period", "total", "count"}) {
+        for (const char *whole : {"heading", "total", "count"}) {
             QQuickItem *label = part(w, whole);
             QVERIFY2(label && label->isVisible() && !label->property("truncated").toBool(), whole);
             QVERIFY2(left(label) >= 28 && right(label) <= 360 - 28 && top(label) >= 28, whole);
+        }
+        QCOMPARE(periods(w), (QStringList{"7 Tage", "30 Tage", "Gesamt"}));
+        for (QQuickItem *period : named(w)) {
+            QVERIFY(!period->property("truncated").toBool());
+            QVERIFY(period->width() >= period->property("implicitWidth").toReal());
+            QVERIFY(left(period) >= 28 && right(period) <= 360 - 28 && top(period) >= bottom(part(w, "heading")));
         }
         QCOMPARE(says(w, "total"), QString("2 Std. 5 Min."));
         QVERIFY(top(list) >= bottom(part(w, "count")));
@@ -1010,6 +1071,268 @@ private slots:
         QCOMPARE(says(w, "count"), QString("0 sessions"));
         QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 7 days."));
         QCOMPARE(w.view(), QString("stats"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void thePeriodsAreNamedAtTheTopWithTheChosenOneMarked()
+    {
+        Window w([](Rig &rig) { finish(rig, "Lecture 3"); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("stats"));
+
+        // The three periods, the shortest first, and the mark on the one
+        // the view comes up with: the last seven days.
+        QCOMPARE(periods(w), (QStringList{"7 days", "30 days", "All time"}));
+        QCOMPARE(periods(w, "chosen"), QStringList{"7 days"});
+
+        // They are at the top of the view, under its heading and over the
+        // total: one beside the other in that order, inside the window.
+        const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+        const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
+        const auto bottom = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height())).y(); };
+        const QList<QQuickItem *> three = named(w);
+        QQuickItem *heading = part(w, "heading"), *total = part(w, "total");
+        QVERIFY(heading && total);
+        QTRY_VERIFY(top(three.first()) >= bottom(heading) && total->height() > 0);
+        for (QQuickItem *period : three) {
+            QCOMPARE(top(period), top(three.first()));
+            QVERIFY(bottom(period) <= top(total));
+            QVERIFY(period->width() >= period->property("implicitWidth").toReal());
+        }
+        QVERIFY(left(three.at(0)) >= 28 && right(three.at(0)) <= left(three.at(1)));
+        QVERIFY(right(three.at(1)) <= left(three.at(2)) && right(three.at(2)) <= w.window->width() - 28);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void lAndTheRightArrowChooseTheNextPeriodAndHAndTheLeftArrowTheOneBefore()
+    {
+        Window w(fortyDays);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("stats"));
+
+        // What the view says of a period: which one is marked, and its
+        // total, as time and as sessions.
+        const auto shown = [&] { return periods(w, "chosen") << says(w, "total") << says(w, "count"); };
+        const QStringList seven{"7 days", "25 min", "1 session"}, thirty{"30 days", "1 h 15 min", "3 sessions"},
+            all{"All time", "2 h 30 min", "6 sessions"};
+        QCOMPARE(shown(), seven);
+
+        // L chooses the next period and the right arrow the one after it,
+        // which is the last: there neither key does anything.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(shown(), thirty);
+        QTest::keyClick(w.window, Qt::Key_Right);
+        QCOMPARE(shown(), all);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(shown(), all);
+        QTest::keyClick(w.window, Qt::Key_Right);
+        QCOMPARE(shown(), all);
+
+        // H chooses the one before and the left arrow the one before that,
+        // which is the first: there neither key does anything.
+        QTest::keyClick(w.window, Qt::Key_H);
+        QCOMPARE(shown(), thirty);
+        QTest::keyClick(w.window, Qt::Key_Left);
+        QCOMPARE(shown(), seven);
+        QTest::keyClick(w.window, Qt::Key_H);
+        QCOMPARE(shown(), seven);
+        QTest::keyClick(w.window, Qt::Key_Left);
+        QCOMPARE(shown(), seven);
+
+        // Each key goes both ways through all three.
+        QTest::keyClick(w.window, Qt::Key_Right);
+        QTest::keyClick(w.window, Qt::Key_Right);
+        QCOMPARE(shown(), all);
+        QTest::keyClick(w.window, Qt::Key_Left);
+        QTest::keyClick(w.window, Qt::Key_Left);
+        QCOMPARE(shown(), seven);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(shown(), all);
+        QTest::keyClick(w.window, Qt::Key_H);
+        QCOMPARE(shown(), thirty);
+
+        // While the shortcuts are over the view its keys are off, these
+        // four as well.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        for (const Qt::Key key : {Qt::Key_L, Qt::Key_Right, Qt::Key_H, Qt::Key_Left})
+            QTest::keyClick(w.window, key);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(!w.window->property("helpVisible").toBool());
+        QCOMPARE(shown(), thirty);
+
+        // Choosing a period is looking, and changes nothing of the timer.
+        QCOMPARE(w.view(), QString("stats"));
+        QVERIFY(!w.rig.backend->running());
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 1"));
+        QCOMPARE(readFile(w.rig.backend->historyFile()).count('\n'), 6);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theTotalAndTheRowsAreThoseOfTheChosenPeriod()
+    {
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), (QStringList{"acme/app#12", "home/notes#3"}));
+        fortyDaysWithIssues(w.rig);
+        QCOMPARE(readFile(w.rig.backend->historyFile()).count('\n'), 15);
+        QTest::keyClick(w.window, Qt::Key_G);
+        // How much of its track the bar of each row fills, from the top, in
+        // hundredths.
+        const auto bars = [&] {
+            QList<int> bars;
+            for (QQuickItem *row : groups(w))
+                bars << qRound(filled(row) * 100);
+            return bars;
+        };
+
+        // The last seven days have today's one session, and its one row.
+        QCOMPARE(periods(w, "chosen"), QStringList{"7 days"});
+        QCOMPARE(says(w, "total"), QString("25 min"));
+        QCOMPARE(says(w, "count"), QString("1 session"));
+        QTRY_COMPARE(rows(w), QStringList{"Local tasks · 25 min · 100%"});
+        QTRY_COMPARE(bars(), QList<int>{100});
+
+        // The last thirty days have what was twenty days ago as well: the
+        // total is of both days, and so are the rows, with their order,
+        // their shares of that total, and their bars against the longest
+        // of them.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(periods(w, "chosen"), QStringList{"30 days"});
+        QCOMPARE(says(w, "total"), QString("2 h 55 min"));
+        QCOMPARE(says(w, "count"), QString("7 sessions"));
+        QTRY_COMPARE(rows(w), (QStringList{"home/notes · 1 h 40 min · 57%", "No task · 50 min · 29%",
+                                           "Local tasks · 25 min · 14%"}));
+        QTRY_COMPARE(bars(), (QList<int>{100, 50, 25}));
+
+        // All time has the forty days. The local tasks, the last row of
+        // the thirty days, took the most of all, and the repository of
+        // forty days ago has a row.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(periods(w, "chosen"), QStringList{"All time"});
+        QCOMPARE(says(w, "total"), QString("6 h 15 min"));
+        QCOMPARE(says(w, "count"), QString("15 sessions"));
+        QTRY_COMPARE(rows(w), (QStringList{"Local tasks · 2 h 30 min · 40%", "home/notes · 1 h 40 min · 27%",
+                                           "acme/app · 1 h 15 min · 20%", "No task · 50 min · 13%"}));
+        QTRY_COMPARE(bars(), (QList<int>{100, 67, 50, 33}));
+
+        // That total is what `pomo stats` prints for all time, and the rows
+        // are the lines of `pomo stats --by-repository`.
+        const Stats::Counts counts = Stats::counts(w.rig.dir.path(), w.rig.now);
+        QCOMPARE(counts.all, 15);
+        QCOMPARE(counts.allMinutes, 6 * 60 + 15);
+        QStringList lines;
+        for (const Stats::Group &group : Stats::byRepository(w.rig.dir.path())) {
+            const QString name = group.kind == Stats::Group::Repository ? group.name
+                                 : group.kind == Stats::Group::LocalTasks ? "(local tasks)" : "(no task)";
+            lines << QString("%1: %2 min").arg(name).arg(group.minutes);
+        }
+        QCOMPARE(lines, (QStringList{"(local tasks): 150 min", "home/notes: 100 min", "acme/app: 75 min",
+                                     "(no task): 50 min"}));
+
+        // And back: each period has its own again.
+        QTest::keyClick(w.window, Qt::Key_H);
+        QCOMPARE(says(w, "total"), QString("2 h 55 min"));
+        QTRY_COMPARE(rows(w).size(), 3);
+        QTRY_COMPARE(bars(), (QList<int>{100, 50, 25}));
+        QTest::keyClick(w.window, Qt::Key_H);
+        QCOMPARE(says(w, "total"), QString("25 min"));
+        QTRY_COMPARE(rows(w), QStringList{"Local tasks · 25 min · 100%"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theStatsShowTheLastSevenDaysEachTimeTheyAreShown()
+    {
+        const QStringList seven{"7 days", "25 min", "1 session"}, thirty{"30 days", "1 h 15 min", "3 sessions"},
+            all{"All time", "2 h 30 min", "6 sessions"};
+        auto first = std::make_unique<Window>(fortyDays);
+        {
+            Window &w = *first;
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            const auto shown = [&] { return periods(w, "chosen") << says(w, "total") << says(w, "count"); };
+            // Every file Pomo keeps, with what is in it.
+            const auto kept = [&] {
+                QStringList kept;
+                QDirIterator files(w.rig.dir.path(), QDir::Files, QDirIterator::Subdirectories);
+                while (files.hasNext()) {
+                    const QString file = files.next();
+                    kept << file + ": " + readFile(file);
+                }
+                kept.sort();
+                return kept;
+            };
+
+            // All time is chosen, and the stats left with G: shown again,
+            // they are of the last seven days.
+            QTest::keyClick(w.window, Qt::Key_G);
+            QCOMPARE(shown(), seven);
+            const QStringList before = kept();
+            QTest::keyClick(w.window, Qt::Key_L);
+            QTest::keyClick(w.window, Qt::Key_L);
+            QCOMPARE(shown(), all);
+            // The choice is written nowhere.
+            QCOMPARE(kept(), before);
+            QTest::keyClick(w.window, Qt::Key_G);
+            QCOMPARE(w.view(), QString("tasks"));
+            QTest::keyClick(w.window, Qt::Key_G);
+            QCOMPARE(shown(), seven);
+
+            // And so they are when left with Esc, and with T.
+            QTest::keyClick(w.window, Qt::Key_L);
+            QCOMPARE(shown(), thirty);
+            QTest::keyClick(w.window, Qt::Key_Escape);
+            QCOMPARE(w.view(), QString("tasks"));
+            QTest::keyClick(w.window, Qt::Key_G);
+            QCOMPARE(shown(), seven);
+            QTest::keyClick(w.window, Qt::Key_L);
+            QTest::keyClick(w.window, Qt::Key_T);
+            QCOMPARE(w.view(), QString("timer"));
+            QTest::keyClick(w.window, Qt::Key_G);
+            QCOMPARE(shown(), seven);
+
+            // The window is closed over all time while a focus phase runs,
+            // which keeps Pomo going. It comes back on the timer, and the
+            // stats on the last seven days.
+            QTest::keyClick(w.window, Qt::Key_G);
+            QTest::keyClick(w.window, Qt::Key_Space);
+            QTest::keyClick(w.window, Qt::Key_G);
+            QTest::keyClick(w.window, Qt::Key_L);
+            QTest::keyClick(w.window, Qt::Key_L);
+            QCOMPARE(shown(), all);
+            QTest::keyClick(w.window, Qt::Key_Q);
+            QTRY_VERIFY(!w.window->isVisible());
+            w.window->show();
+            QTRY_COMPARE(w.view(), QString("timer"));
+            QTest::keyClick(w.window, Qt::Key_G);
+            QCOMPARE(shown(), seven);
+
+            // All time is chosen once more, and Pomo quit over it.
+            QTest::keyClick(w.window, Qt::Key_Right);
+            QTest::keyClick(w.window, Qt::Key_Right);
+            QCOMPARE(shown(), all);
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+
+        // The next Pomo on those files knows nothing of the choice.
+        Window w({}, &first->rig);
+        first.reset();
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("stats"));
+        QCOMPARE(periods(w, "chosen") << says(w, "total") << says(w, "count"), seven);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 };

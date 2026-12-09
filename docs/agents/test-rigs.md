@@ -29,7 +29,7 @@ state it needs already is, and leaves what the next step expects.
 | `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
 | `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |
 | `tasklist_edit_tests` | `A`, `E`, `Delete` and taking them back | `Window` |
-| `stats_view_tests` | The stats view in the window: `G` and the way back, the total, the rows, the cursor, keeping up with the timer and the day, its keys in the shortcuts, how it looks | `Window`; for repositories, its `gh` |
+| `stats_view_tests` | The stats view in the window: `G` and the way back, the periods, the total, the rows, the cursor, keeping up with the timer and the day, its keys in the shortcuts, how it looks | `Window`; for repositories, its `gh` |
 | `github_issues_tests` | Issues in the task list: the search, refresh, failures, the source switched off | `Window` and its `gh` |
 | `github_close_tests` | Closing and reopening an issue from Pomo | `Window` and its `gh` |
 | `smoke.sh` | All of `src/main.cpp`: commands, exit codes, a second Pomo, `widget install` | the built `pomo` in a sandbox |
@@ -168,16 +168,22 @@ one row is `item(w.rows().at(1), "name")`.
 
 `G` shows it, and `w.view()` is then `"stats"`. What reads it is at the
 top of `tests/stats_view_tests.cpp`, not in the rig: `says(w, "total")` is
-what a part of the view says, by its name (`heading`, `period`, `total`,
-`count`, `empty`), and `rows(w)` what each row says, as in `"acme/app ·
+what a part of the view says, by its name (`heading`, `total`, `count`,
+`empty`), and `rows(w)` what each row says, as in `"acme/app ·
 1 h 15 min · 30%"`. `rows(w, "cursor")` is the row the cursor is on,
 `filled(row)` how much of its track a row's bar fills, and `sections(w)`
-and `described(w)` read the shortcuts.
+and `described(w)` read the shortcuts. `periods(w)` is what the three
+periods say, `periods(w, "chosen")` the one that is marked, and
+`named(w)` the three items, to measure or to click.
 
 - Only an issue's sessions make a repository's row, so a test of several
   rows switches GitHub on and waits for the issues before `finish()`, as
   above. The sessions of every local task are one row. Ten rows, more
   than the window has room for, is `assignTenIssues`.
+- A history that is another in each period takes days that go by:
+  `fortyDays` is one of local tasks alone, to hand to a `Window`, and
+  `fortyDaysWithIssues` one with two repositories, for a window that has
+  its issues already.
 - The list makes only the rows in sight, and makes them anew whenever the
   stats change. Look a row up again after each change.
 - The model of a `Window` is made before `before` runs. It follows the

@@ -12,6 +12,9 @@ QString keyOf(const Stats::Group &group) {
     return kindOf(group) + ':' + group.name;
 }
 
+// The periods a model has, in the order they are chosen in.
+const QList<Stats::Period> Periods{Stats::LastSevenDays, Stats::LastThirtyDays, Stats::AllTime};
+
 }  // namespace
 
 StatsModel::StatsModel(Backend *backend, QObject *parent) : QAbstractListModel(parent), m_backend(backend) {
@@ -48,6 +51,20 @@ QHash<int, QByteArray> StatsModel::roleNames() const {
             {LengthRole, "length"}};
 }
 
+QVariantList StatsModel::periods() const {
+    QVariantList days;
+    for (const Stats::Period period : Periods)
+        days << Stats::daysOf(period);
+    return days;
+}
+
+void StatsModel::setPeriod(int period) {
+    if (period == m_period || period < 0 || period >= Periods.size())
+        return;
+    m_period = period;
+    refresh();
+}
+
 QString StatsModel::groupAt(int row) const {
     return row >= 0 && row < m_stats.groups.size() ? keyOf(m_stats.groups.at(row)) : QString();
 }
@@ -61,7 +78,7 @@ int StatsModel::rowOf(const QString &group) const {
 
 void StatsModel::refresh() {
     beginResetModel();
-    m_stats = m_backend->stats(Stats::LastSevenDays);
+    m_stats = m_backend->stats(Periods.at(m_period));
     endResetModel();
     emit changed();
 }

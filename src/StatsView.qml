@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// The stats view: what the finished focus sessions of the last seven days
-// add up to.
+// The stats view: what the finished focus sessions of a period add up to,
+// the last seven days, the last thirty or all time.
 ColumnLayout {
     id: view
     objectName: "stats"
@@ -22,11 +22,13 @@ ColumnLayout {
     // As far apart as the window keeps the view from what is under it.
     spacing: 18
 
-    // The cursor: the row it is on. Each time the stats come up they are
-    // added up anew, for the day it is by then, and the cursor is on the
-    // first row, with the list at its top.
+    // The cursor: the row it is on. Each time the stats come up they are of
+    // the last seven days, whichever period was chosen before, and added up
+    // anew, for the day it is by then; and the cursor is on the first row,
+    // with the list at its top.
     property int cursor: 0
     onUpChanged: if (up) {
+        stats.period = 0
         stats.refresh()
         cursor = 0
         list.place = 0
@@ -65,18 +67,24 @@ ColumnLayout {
     readonly property bool listening: up && !window.helpVisible
     Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(-1) }
     Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(1) }
+    // The period after the chosen one, and the one before it. At either end
+    // there is none, and the key does nothing.
+    Shortcut { sequences: ["Right", "L"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: stats.period += 1 }
+    Shortcut { sequences: ["Left", "H"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: stats.period -= 1 }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.window.leaveStats() }
 
     // The same keys with what each does, as the shortcuts list them.
     readonly property var keys: [
+        ["← → / H L", qsTr("Change the period")],
         ["↑ ↓ / K J", qsTr("Move the cursor")],
         ["Esc", qsTr("Go back")],
     ]
 
-    // What the view is, and which days it is of.
+    // What the view is, and the periods there are to see it for, the chosen
+    // one marked: the last seven days, the last thirty, and all time.
     ColumnLayout {
         Layout.alignment: Qt.AlignHCenter
-        spacing: 2
+        spacing: 6
 
         Label {
             objectName: "heading"
@@ -86,17 +94,40 @@ ColumnLayout {
             font.weight: Font.DemiBold
             color: theme.accent
         }
-        Label {
-            objectName: "period"
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            text: qsTr("Last %1 days").arg(view.window.digits(7))
-            font.pixelSize: 13
-            color: view.window.soft(0.65)
+            spacing: 2
+
+            Repeater {
+                model: stats.periods
+                delegate: Label {
+                    id: period
+                    objectName: "period"
+                    required property int index
+                    // The days of the period; all time has none.
+                    required property int modelData
+                    readonly property bool chosen: index === stats.period
+                    textFormat: Text.PlainText
+                    text: modelData > 0 ? qsTr("%1 days").arg(view.window.digits(modelData)) : qsTr("All time")
+                    font.pixelSize: 13
+                    color: chosen ? view.window.ink(0.85) : view.window.soft(0.65)
+                    leftPadding: 10
+                    rightPadding: 10
+                    topPadding: 4
+                    bottomPadding: 4
+                    background: Rectangle {
+                        objectName: "chosen"
+                        visible: period.chosen
+                        radius: Math.min(height / 2, theme.radius)
+                        color: view.window.ink(0.1)
+                    }
+                }
+            }
         }
     }
 
-    // The total: the finished focus sessions of those days, as the time
-    // they add up to and as their number.
+    // The total: the finished focus sessions of the chosen period, as the
+    // time they add up to and as their number.
     ColumnLayout {
         Layout.alignment: Qt.AlignHCenter
         spacing: 2

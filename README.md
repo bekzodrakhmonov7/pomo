@@ -237,8 +237,8 @@ esac
 Every finished focus session adds a line to
 `~/.local/state/pomo/history.log`: when it ended and how many minutes it
 was, and when it was for a task, the task's name and then its id.
-`pomo stats` counts them, and `G` in the window shows what the last seven
-days of them add up to.
+`pomo stats` counts them, and `G` in the window shows what they add up to:
+those of the last seven days, of the last thirty, or all of them.
 
 ## Tasks
 
@@ -475,19 +475,28 @@ saved, so it works with Pomo closed, and it runs no `gh`.
 ## Stats
 
 `G` shows the stats, a third view of the window: what the focus sessions you
-finished in the last seven days add up to. Those are today and the six days
-before it, and a day turns at 4 in the morning, as it does for the session
-count. At the top is the total, as time and as a number of sessions: the
-"Last 7 days" of `pomo stats`.
+finished add up to, for one period at a time. The three periods are named at
+the top, with the chosen one marked: 7 days, 30 days and all time. `L` or
+`→` chooses the next one and `H` or `←` the one before. The stats are of the
+last 7 days each time they are shown: the choice is not kept.
+
+The last 7 days are today and the six days before it, and the last 30 days
+today and the twenty-nine before it. A day turns at 4 in the morning, as it
+does for the session count. All time is every session in the history.
+
+Under the periods is the total of the chosen one, as time and as a number of
+sessions. For 7 days and for all time it is the "Last 7 days" and the "All
+time" of `pomo stats`.
 
 Under the total is what the focus went to: a row for each repository whose
-issues you focused on in those days, one for the local tasks together and
+issues you focused on in the period, one for the local tasks together and
 one for the sessions of no task, the most time first. A row has its name, a
 bar, its time and its share of the total. The longest row's bar fills its
 track, and the others are as much shorter as they took less. A share is a
 whole percent, each rounded by itself, so they need not add up to a hundred.
 A task is counted where `pomo stats --by-repository` counts it, whatever has
-become of it, and a group with no session in those days has no row.
+become of it, and a group with no session in the period has no row. For all
+time the rows are the lines of that command.
 
 `↑` and `↓`, or `K` and `J`, move a cursor over the rows. A list longer than
 the window scrolls with it, and every group keeps a row of its own, however
@@ -538,6 +547,7 @@ In the stats:
 
 | Key | Action |
 | --- | --- |
+| ← → / H L | Change the period |
 | ↑ ↓ / K J | Move the cursor |
 | Esc | Go back |
 
