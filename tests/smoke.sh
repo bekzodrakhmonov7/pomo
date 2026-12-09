@@ -287,23 +287,23 @@ ok "switched on again, the issue is back unasked" '[ "$("$P" tasks | tail -n 1)"
 
 # The stats by repository, with Pomo closed, on sessions as other days left
 # them in the history: two of the issue in the task list, under the title it
-# had then and the one it has now, one of an issue the task list never had,
-# whose repository is in its id, and one of no task.
+# had then and the one it has now, a long one of an issue the task list never
+# had, whose repository is in its id, and one of no task.
 {
   printf '2026-03-11T10:00:00\t25\tFix the crash on resume\tacme/app#12\n'
   printf '2026-03-11T11:00:00\t50\tFix the crash on wake\tacme/app#12\n'
-  printf '2026-03-12T10:00:00\t30\tWrite up the meeting\thome/notes#3\n'
+  printf '2026-03-12T10:00:00\t90\tWrite up the meeting\thome/notes#3\n'
   printf '2026-03-13T10:00:00\t20\n'
 } >> "$XDG_STATE_HOME/pomo/history.log"
 by_repository="$(printf '%s\n' '   3 sessions    1 h 55 min  (local tasks)' \
+                               '   1 session     1 h 30 min  home/notes' \
                                '   2 sessions    1 h 15 min  acme/app' \
-                               '   1 session     0 h 30 min  home/notes' \
                                '   1 session     0 h 20 min  (no task)')"
 # What the lines of the stats by repository add up to, as the last line of
 # `pomo stats` says it.
 added_up() {
   awk '{ sessions += $1; minutes += $3 * 60 + $5 }
-       END { printf "All time:    %d sessions, %d h %d min of focus", sessions, minutes / 60, minutes % 60 }'
+       END { printf "All time:    %d sessions, %d h %d min of focus", sessions, int(minutes / 60), minutes % 60 }'
 }
 ok "stats --by-repository prints a line for each, the most time first" '[ "$("$P" stats --by-repository)" = "$by_repository" ]'
 ok "whose lines add up to all time"       '[ "$("$P" stats --by-repository | added_up)" = "$("$P" stats | tail -n 1)" ]'
