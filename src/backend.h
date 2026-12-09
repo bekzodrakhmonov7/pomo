@@ -114,9 +114,27 @@ public:
     // minutes first. They are counted by the task's id and come under the
     // name the task has now in the task list; sessions written before there
     // was a list have no id and are counted under their name, and the
-    // sessions of no task come with neither.
-    struct TaskTotal { QString id, task; int sessions = 0, minutes = 0; };
+    // sessions of no task come with neither. `latest` says where a task's
+    // latest session is in the history: the number of its line. The history
+    // is written in the order the sessions finish, so the larger number is
+    // the later session, whatever the clock said at the time.
+    struct TaskTotal { QString id, task; int sessions = 0, minutes = 0, latest = 0; };
     static QVector<TaskTotal> taskTotals(const QString &historyFile, const TaskList &tasks);
+
+    // A row of the task list: an open task, the finished focus sessions the
+    // history has for it with the minutes they add up to, and whether it is
+    // the current task.
+    struct TaskRow { TaskList::Task task; int sessions = 0, minutes = 0; bool current = false; };
+    // The task list as it is shown, a row for each open task: the current
+    // task; then the tasks that were worked on, the one with the latest
+    // finished session first; then the ones not started, in the order they
+    // were added. The order is worked out from the history each time it is
+    // asked for, and kept nowhere.
+    QVector<TaskRow> taskRows() const;
+    // The same of a Pomo that need not be open, from what it saved in its
+    // state directory: the task list, the history, and the current task as
+    // the saved timer has it. This is what `pomo tasks` prints.
+    static QVector<TaskRow> taskRows(const QString &stateDirectory);
 
     // Sessions finished today, in the last seven days, and ever.
     struct Stats { int today = 0, week = 0, all = 0; int todayMinutes = 0, weekMinutes = 0, allMinutes = 0; };
@@ -156,7 +174,7 @@ signals:
     void remainingChanged();
     void errorChanged();
     // The task list is no longer what it was, or another of its tasks is the
-    // current one, or none is.
+    // current one, or none is, or a focus session was just written down.
     void tasksChanged();
     // What was just done to a task, in words for the user: marked done, or
     // the mark taken back. The window says it in its bottom line.
