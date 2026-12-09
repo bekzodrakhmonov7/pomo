@@ -5775,6 +5775,15 @@ private slots:
         QTRY_VERIFY(task->isVisible());
         QCOMPARE(task->property("text").toString(), QString("Fix the crash on resume"));
 
+        // X finds nothing to mark there, as with a task marked done: the
+        // issue is closed already, or someone else's, and GitHub is told
+        // nothing of it.
+        QSignalSpy said(w.rig.backend.get(), &Backend::announced);
+        QTest::keyClick(w.window, Qt::Key_X);
+        QCOMPARE(said.count(), 0);
+        QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
+        QVERIFY(!w.rig.backend->canUndo());
+
         // The phase runs out: the session is added to the issue, and after
         // that there is no current task.
         w.rig.pass(15 * 60000);
@@ -5852,6 +5861,7 @@ private slots:
         QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
         QCOMPARE(w.rig.backend->task(), QString());
         QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
+        QCOMPARE(w.gh.told(), QStringList());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -6935,29 +6945,42 @@ private slots:
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTRY_COMPARE(w.names(), (QStringList{"Fix the crash on resume", "Write up the meeting"}));
+        QVERIFY(w.answered());
         QTest::keyClick(w.window, Qt::Key_X);
         QTRY_COMPARE(w.names(), QStringList{"Write up the meeting"});
         QSignalSpy said(w.rig.backend.get(), &Backend::announced);
-        const auto shownAgain = [&] {
+        // The task list shown again asks GitHub; what it holds once GitHub
+        // has answered.
+        const auto askedAgain = [&] {
             QTest::keyClick(w.window, Qt::Key_T);
             QTest::keyClick(w.window, Qt::Key_T);
-            return w.names();
+            return w.answered() ? w.names() : QStringList{"GitHub has not answered"};
         };
 
         // GitHub's search can go on naming an issue for a while after it
-        // was closed. The task list is shown again, which asks GitHub, and
-        // the answer still has the issue, beside one that is new, by which
-        // the answer is seen to have arrived: the task marked done is not
-        // back.
-        w.gh.assign({crash, meeting, Gh::issue("acme/app", 13, "Tidy the settings")});
-        QTRY_COMPARE(shownAgain(), (QStringList{"Write up the meeting", "Tidy the settings"}));
+        // was closed. The answer still has the issue, beside one that is
+        // new: the task marked done is not back.
+        const QJsonObject settings = Gh::issue("acme/app", 13, "Tidy the settings");
+        const QJsonObject docs = Gh::issue("acme/app", 14, "Write the docs");
+        w.gh.assign({crash, meeting, settings});
+        QCOMPARE(askedAgain(), (QStringList{"Write up the meeting", "Tidy the settings"}));
         QCOMPARE(openTasks(w.rig.dir), (QStringList{"Write up the meeting", "Tidy the settings"}));
 
         // Then GitHub's answer has the closed issue no longer. Nothing is
         // left for that to take away: the task is done as it was, and no
         // word is said of it.
-        w.gh.assign({meeting, Gh::issue("acme/app", 13, "Tidy the settings"), Gh::issue("acme/app", 14, "Write the docs")});
-        QTRY_COMPARE(shownAgain(), (QStringList{"Write up the meeting", "Tidy the settings", "Write the docs"}));
+        w.gh.assign({meeting, settings, docs});
+        const QStringList three{"Write up the meeting", "Tidy the settings", "Write the docs"};
+        QCOMPARE(askedAgain(), three);
+        QCOMPARE(said.count(), 0);
+
+        // And when GitHub names it once more, it is not back either. That
+        // is what tells an issue marked done here from one that left by
+        // itself, which is open again when GitHub gives it again: this one
+        // is done until its mark is taken back.
+        w.gh.assign({crash, meeting, settings, docs});
+        QCOMPARE(askedAgain(), three);
+        QCOMPARE(openTasks(w.rig.dir), three);
         QCOMPARE(said.count(), 0);
 
         // Ctrl+Z still takes the mark back, by opening the issue again, and

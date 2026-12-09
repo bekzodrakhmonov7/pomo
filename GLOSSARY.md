@@ -60,7 +60,8 @@ under its name.
 What an issue is once GitHub no longer gives it: closed there, or assigned to
 someone else. It leaves the task list without anyone having marked it done,
 its finished focus sessions stay in the stats, and it is open again, the same
-task, when GitHub gives it again.
+task, when GitHub gives it again. An issue the user marked done is done, not
+gone: it stays done whatever GitHub gives, until the mark is taken back.
 
 **No task**:
 Where a focus session is added when there is no current task.
