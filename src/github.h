@@ -17,6 +17,10 @@
 // reaches GitHub by running gh, the GitHub command line, where the user is
 // signed in already. Pomo keeps no token of its own.
 //
+// A task that is an issue is done when the issue is closed. So marking it
+// done has gh close the issue on GitHub, and taking the mark back has gh open
+// it again: switched on, the source is whom the timer asks for both.
+//
 // Nothing waits for gh. It is started and left to answer, and the window and
 // the timer go on meanwhile.
 class GitHub : public QObject {
@@ -57,6 +61,10 @@ private:
     void run(const QStringList &arguments, std::function<void(const Answer &)> then);
     // The one place a refresh ends, whatever came of it.
     void refreshed(Answer answer);
+    // Closes an issue on GitHub, or opens it again, and says whether that
+    // worked once gh has answered. The issue is named to gh by its address,
+    // which says where it is whatever folder Pomo was started in.
+    void tell(const TaskList::Task &issue, bool close, std::function<void(bool worked)> then);
 
     QPointer<Backend> m_backend;
     QString m_gh;

@@ -40,9 +40,19 @@ GitHub::GitHub(Backend *backend, const QString &gh, QObject *parent)
     : QObject(parent), m_backend(backend), m_gh(gh) {
     // Left out, the source is off. Pomo never writes this key itself.
     m_enabled = QSettings(backend->settingsFile(), QSettings::IniFormat).value("github/enabled", false).toBool();
+    // Switched off, the source tells GitHub nothing: the timer is given
+    // nobody to ask, and leaves an issue as it is.
+    if (m_enabled) {
+        backend->setCloser([this](const TaskList::Task &issue, bool close, std::function<void(bool)> then) {
+            tell(issue, close, std::move(then));
+        });
+    }
 }
 
 GitHub::~GitHub() {
+    // The timer has nobody to ask from here on.
+    if (m_backend && m_enabled)
+        m_backend->setCloser({});
     // Nothing gh says from here on has anyone left to hear it, and a gh
     // still at work is not left behind.
     for (QProcess *process : findChildren<QProcess *>()) {
@@ -70,6 +80,15 @@ void GitHub::refreshed(Answer answer) {
     // Whatever went wrong, the task list stays as the last answer left it.
     if (answer.kind == Answer::Fine && m_backend)
         m_backend->takeIssues(issues);
+}
+
+void GitHub::tell(const TaskList::Task &issue, bool close, std::function<void(bool worked)> then) {
+    // gh says that it closed or reopened the issue by ending well, and that
+    // is all that is asked of it: what it prints is for a person to read.
+    run({"issue", close ? "close" : "reopen", issue.url}, [this, then = std::move(then)](const Answer &answer) {
+        if (m_backend)
+            then(answer.kind == Answer::Fine);
+    });
 }
 
 void GitHub::run(const QStringList &arguments, std::function<void(const Answer &)> then) {

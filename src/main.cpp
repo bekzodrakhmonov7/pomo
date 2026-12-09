@@ -360,7 +360,7 @@ int main(int argc, char *argv[]) {
                                "  stats           Count the focus sessions finished today, this week, and ever\n"
                                "  stats --by-task Count the sessions and the time each task took\n"
                                "  task [<name>]   Print the current task, or pick one by name, adding it when it's new; --clear picks none\n"
-                               "  task --done     Mark the current task done; exits 1 when there is none\n"
+                               "  task --done     Mark the current task done, which closes an issue on GitHub; exits 1 when there is none\n"
                                "  tasks           Print the open tasks, one a line; an issue's ends with its repository and number\n"
                                "  resume          Open Pomo out of sight if a phase was running when it last quit\n"
                                "  quit            Quit Pomo, even while a phase runs\n"
