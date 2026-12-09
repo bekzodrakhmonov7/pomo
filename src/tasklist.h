@@ -14,8 +14,10 @@
 // name it and the change that took it off the list can be taken back.
 class TaskList {
 public:
-    // Where a task comes from. A local task is one made in Pomo itself.
-    enum Source { Local };
+    // Where a task comes from. A local task is one made in Pomo itself. One
+    // from GitHub is an issue there, open and assigned to the user: it is in
+    // the list because GitHub said so, and is changed on GitHub.
+    enum Source { Local, GitHub };
     // A task is open until its user marks it done, or takes it off the task
     // list without having done it: removed.
     enum State { Open, Done, Removed };
@@ -31,6 +33,23 @@ public:
         qint64 addedAt = 0;
         // When it was marked done, as clock time; 0 for a task that is open.
         qint64 doneAt = 0;
+        // Of an issue: the repository it is in, as owner/name, its number
+        // there, and its address. A local task has none of them.
+        QString repository;
+        int number = 0;
+        QString url;
+
+        // What marks the task as one from elsewhere, for whoever shows it:
+        // an issue's repository and number, as GitHub writes them,
+        // owner/name#12. A local task has no mark.
+        QString mark() const;
+    };
+
+    // An issue as GitHub gives it: where it is, and what it is called there.
+    struct Issue {
+        QString repository;
+        int number = 0;
+        QString title, url;
     };
 
     using Clock = std::function<qint64()>;
@@ -54,6 +73,17 @@ public:
     Task task(const QString &id) const;
     // The open tasks, in the order they were added.
     QVector<Task> open() const;
+
+    // The id of the task an issue is: made of its repository and its number,
+    // so the issue is the same task whenever GitHub names it again, and
+    // whatever becomes of its title. No local task's id looks like one.
+    static QString issueId(const QString &repository, int number);
+    // Takes in what GitHub answered: the open issues assigned to the user.
+    // Each one the task list has no task for becomes a task, whose source is
+    // GitHub and whose name is the issue's title, tidied; they are added in
+    // the order of the answer. An entry that names no issue is left out.
+    // True when the task list is another for it.
+    bool takeIssues(const QVector<Issue> &answer);
 
     // Something done to a task that can be taken back, and made again after
     // that: what was done, and to which task. One that says Nothing came of

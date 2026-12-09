@@ -29,6 +29,13 @@ ColumnLayout {
     }
     onCursorChanged: list.reveal()
 
+    // Whether the task list is in sight: its view is up, in a window that is
+    // open. Each time it comes into sight GitHub is asked for the issues,
+    // which join the rows when the answer comes; with that source off,
+    // nothing is asked. Out of sight, Pomo asks for nothing.
+    readonly property bool shown: up && window.visible
+    onShownChanged: if (shown) github.refresh()
+
     // The task list orders its rows itself, and may do so under the cursor:
     // the cursor is on a task, and goes where the task's row goes. The task
     // is noted before the rows change and found again right after. One that
@@ -225,6 +232,7 @@ ColumnLayout {
                 objectName: "row"
                 required property int index
                 required property string name
+                required property string mark
                 required property bool current
                 required property int sessions
                 required property int minutes
@@ -263,19 +271,42 @@ ColumnLayout {
                         }
                     }
 
-                    // A name too long for the row is cut short, never wrapped.
-                    // It starts beside the mark whatever it is written in:
-                    // on the left, which a mirrored window turns to the right.
-                    Label {
-                        objectName: "name"
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        textFormat: Text.PlainText
-                        text: row.name
-                        horizontalAlignment: Text.AlignLeft
-                        elide: Text.ElideRight
-                        font.pixelSize: 15
-                        font.weight: row.current ? Font.DemiBold : Font.Normal
-                        color: row.current ? theme.accent : view.window.ink(0.85)
+                        spacing: 0
+
+                        // A name too long for the row is cut short, never
+                        // wrapped. It starts beside the mark whatever it is
+                        // written in: on the left, which a mirrored window
+                        // turns to the right.
+                        Label {
+                            objectName: "name"
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            text: row.name
+                            horizontalAlignment: Text.AlignLeft
+                            elide: Text.ElideRight
+                            font.pixelSize: 15
+                            font.weight: row.current ? Font.DemiBold : Font.Normal
+                            color: row.current ? theme.accent : view.window.ink(0.85)
+                        }
+
+                        // Where an issue is, under its title: its repository
+                        // and number, which are all that tells two issues of
+                        // one title apart. A local task has no such line, and
+                        // its name the middle of the row. Cut short, it is
+                        // the number at the end that stays.
+                        Label {
+                            objectName: "mark"
+                            Layout.fillWidth: true
+                            visible: row.mark !== ""
+                            textFormat: Text.PlainText
+                            text: row.mark
+                            horizontalAlignment: Text.AlignLeft
+                            elide: Text.ElideLeft
+                            font.pixelSize: 11
+                            color: view.window.soft(0.65)
+                        }
                     }
 
                     // What the task has taken: its finished focus sessions

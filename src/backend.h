@@ -95,6 +95,8 @@ public:
     // partway, stays the current task until that phase is over: it runs out,
     // or is skipped or restarted. A session that finishes is so still added
     // to it. Marked at any other time, it is the current task no longer.
+    //
+    // An issue is not marked done here: it stays as it is.
     Q_INVOKABLE void markDone(const QString &id);
 
     // Adds a local task of that name to the task list, and gives back its
@@ -127,6 +129,12 @@ public:
     // Pomo's own to change stays. What was removed is said with
     // announced(), and undo() brings it back.
     Q_INVOKABLE void removeTask(const QString &id);
+
+    // Takes in what GitHub answered when asked for the open issues assigned
+    // to the user: the one way an answer reaches the task list, whoever did
+    // the asking. An issue the list has no task for becomes one. The timer
+    // is not touched by it, and nothing is said.
+    void takeIssues(const QVector<TaskList::Issue> &answer);
 
     // The task list, for whoever shows it. It changes only through the
     // timer, which says so with tasksChanged().

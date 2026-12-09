@@ -30,6 +30,7 @@
 #include "alarm.h"
 #include "backend.h"
 #include "control.h"
+#include "github.h"
 #include "hooks.h"
 #include "quiet.h"
 #include "tasklist.h"
@@ -454,6 +455,9 @@ int main(int argc, char *argv[]) {
         hooks = std::make_unique<Hooks>(&backend);
     // The task list, a row for each task, for the window to show.
     TaskModel tasks(&backend);
+    // A look goes nowhere near GitHub, whatever its pomo.conf says: `true`
+    // stands in for gh as well, and answers nothing.
+    GitHub github(&backend, looking ? "true" : QString());
     quitGracefully(&app);
 
     QQmlApplicationEngine engine;
@@ -470,6 +474,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("alarm", &alarm);
     engine.rootContext()->setContextProperty("quiet", &quiet);
     engine.rootContext()->setContextProperty("control", &control);
+    engine.rootContext()->setContextProperty("github", &github);
     if (hidden)
         engine.setInitialProperties({{"visible", false}});
     engine.load(QUrl("qrc:/Main.qml"));

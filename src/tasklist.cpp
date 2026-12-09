@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <algorithm>
 #include <iterator>
@@ -28,9 +29,19 @@ TaskList::TaskList(const QString &directory, Clock clock)
         task.state = state == "done" ? Done : state == "removed" ? Removed : Open;
         task.addedAt = qint64(saved.value("addedAt").toDouble());
         task.doneAt = qint64(saved.value("doneAt").toDouble());
+        if (saved.value("source").toString() == "github") {
+            task.source = GitHub;
+            task.repository = saved.value("repository").toString();
+            task.number = saved.value("number").toInt();
+            task.url = saved.value("url").toString();
+        }
         if (!task.id.isEmpty() && !task.name.isEmpty())
             m_tasks.append(task);
     }
+}
+
+QString TaskList::Task::mark() const {
+    return source == GitHub ? QString("%1#%2").arg(repository).arg(number) : QString();
 }
 
 QString TaskList::tidy(const QString &name) {
@@ -75,6 +86,39 @@ QVector<TaskList::Task> TaskList::open() const {
     std::copy_if(m_tasks.begin(), m_tasks.end(), std::back_inserter(open),
                  [](const Task &task) { return task.state == Open; });
     return open;
+}
+
+QString TaskList::issueId(const QString &repository, int number) {
+    return QString("%1#%2").arg(repository).arg(number);
+}
+
+bool TaskList::takeIssues(const QVector<Issue> &answer) {
+    // A repository is an owner and a name, in the letters GitHub allows
+    // them. Nothing else gets into an id, which is a field of a line of the
+    // history.
+    static const QRegularExpression ownerAndName("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
+    bool added = false;
+    for (const Issue &issue : answer) {
+        const QString name = tidy(issue.title);
+        if (issue.number <= 0 || name.isEmpty() || !ownerAndName.match(issue.repository).hasMatch())
+            continue;
+        const QString id = issueId(issue.repository, issue.number);
+        if (!task(id).id.isEmpty())
+            continue;
+        Task taken;
+        taken.id = id;
+        taken.name = name;
+        taken.source = GitHub;
+        taken.addedAt = m_clock();
+        taken.repository = issue.repository;
+        taken.number = issue.number;
+        taken.url = issue.url;
+        m_tasks.append(taken);
+        added = true;
+    }
+    if (added)
+        save();
+    return added;
 }
 
 TaskList::Change TaskList::markDone(const QString &id) {
@@ -164,14 +208,20 @@ void TaskList::save() const {
     QDir().mkpath(QFileInfo(m_file).absolutePath());
     QJsonArray tasks;
     for (const Task &task : m_tasks) {
-        tasks.append(QJsonObject{
+        QJsonObject saved{
             {"id", task.id},
             {"name", task.name},
-            {"source", "local"},
+            {"source", task.source == GitHub ? "github" : "local"},
             {"state", task.state == Done ? "done" : task.state == Removed ? "removed" : "open"},
             {"addedAt", double(task.addedAt)},
             {"doneAt", double(task.doneAt)},
-        });
+        };
+        if (task.source == GitHub) {
+            saved.insert("repository", task.repository);
+            saved.insert("number", task.number);
+            saved.insert("url", task.url);
+        }
+        tasks.append(saved);
     }
     const QByteArray json = QJsonDocument(QJsonObject{{"tasks", tasks}}).toJson(QJsonDocument::Compact);
     QSaveFile file(m_file);

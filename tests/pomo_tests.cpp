@@ -21,7 +21,9 @@
 #include "alarm.h"
 #include "backend.h"
 #include "control.h"
+#include "github.h"
 #include "hooks.h"
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "quiet.h"
@@ -168,6 +170,59 @@ struct Hush {
     }
 };
 
+// A stand-in for gh, kept in a Rig's directory, and the only gh a test hands
+// to Pomo: the real one is signed in as whoever runs the tests. It notes
+// every call in the file `calls`, a line of arguments each, and answers a
+// search with what the file `answer` holds: no issue, until a test assigns
+// some. For as long as the file `held` exists it keeps whoever called it
+// waiting, the call noted and not answered, and for as long as the file
+// `broken` exists it fails, with the exit code written there. It prints its
+// answer all the same, so that a test sees Pomo go by how gh ended.
+//
+// It is the same stand-in however often it is made on one directory, so a
+// test can set it up before its window opens and read it afterwards.
+struct Gh {
+    QString answer, calls, held, broken, program;
+    explicit Gh(const QTemporaryDir &dir)
+        : answer(dir.filePath("gh-answer")), calls(dir.filePath("gh-calls")), held(dir.filePath("gh-held")),
+          broken(dir.filePath("gh-broken")), program(dir.filePath("gh")) {
+        if (!QFile::exists(answer))
+            writeFile(answer, "[]\n");
+        script(program,
+            "echo \"$*\" >> '" + calls.toUtf8() + "'\n"
+            "while [ -e '" + held.toUtf8() + "' ]; do sleep 0.02; done\n"
+            "[ \"$1 $2\" = 'search issues' ] && cat '" + answer.toUtf8() + "'\n"
+            "[ -e '" + broken.toUtf8() + "' ] && exit \"$(cat '" + broken.toUtf8() + "')\"\n"
+            "exit 0\n");
+    }
+
+    // An issue as gh's search prints one.
+    static QJsonObject issue(const QString &repository, int number, const QString &title) {
+        return {{"number", number},
+                {"title", title},
+                {"url", QString("https://github.com/%1/issues/%2").arg(repository).arg(number)},
+                {"repository", QJsonObject{{"name", repository.section('/', 1)}, {"nameWithOwner", repository}}}};
+    }
+    // The open issues assigned to whoever is signed in, from here on.
+    void assign(const QList<QJsonObject> &issues) const {
+        QJsonArray list;
+        for (const QJsonObject &issue : issues)
+            list.append(issue);
+        writeFile(answer, QJsonDocument(list).toJson());
+    }
+
+    // The calls so far, the arguments of each.
+    QStringList said() const { return readFile(calls).split('\n', Qt::SkipEmptyParts); }
+};
+
+// Switches the GitHub source on the way its user does, in pomo.conf, which
+// is read when Pomo starts: in a Window, before it opens.
+static void switchGitHubOn(const Rig &rig) {
+    QFile conf(rig.dir.filePath("pomo.conf"));
+    if (conf.open(QIODevice::Append))
+        conf.write("[github]\nenabled=true\n");
+}
+
 // The window's item with this objectName. What a layout or a Repeater makes
 // isn't a QObject child of the window, so walk the items instead.
 static QQuickItem *item(QQuickItem *from, const QString &name) {
@@ -210,7 +265,11 @@ static bool inSight(QQuickItem *row, QQuickItem *scrolled) {
 //
 // A new timer has nothing under way, so the window opens on the task list;
 // T shows the timer. What a test hands over is done to the rig before the
-// window opens: the timer and the tasks a Pomo finds when it is opened.
+// window opens: the timer and the tasks a Pomo finds when it is opened, and
+// what its pomo.conf says.
+//
+// Its GitHub source is always handed the stand-in for gh, and is off like
+// anyone's until the test switches it on.
 struct Window {
     Rig rig;
     Translator translator{rig.dir.filePath("language"), ":/i18n"};
@@ -219,12 +278,17 @@ struct Window {
     Quiet quiet{rig.backend.get(), "true"};
     Control control{rig.backend.get(), rig.dir.filePath("run")};
     TaskModel tasks{rig.backend.get()};
+    Gh gh{rig.dir};
+    std::unique_ptr<GitHub> github;
     QStringList warnings;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
     explicit Window(const std::function<void(Rig &)> &before = {}) {
         if (before)
             before(rig);
+        // The source reads pomo.conf as it is made, so it is made after the
+        // test has had its say there.
+        github = std::make_unique<GitHub>(rig.backend.get(), gh.program);
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
             for (const QQmlError &error : errors)
                 warnings << error.toString();
@@ -239,6 +303,7 @@ struct Window {
         engine.rootContext()->setContextProperty("alarm", &alarm);
         engine.rootContext()->setContextProperty("quiet", &quiet);
         engine.rootContext()->setContextProperty("control", &control);
+        engine.rootContext()->setContextProperty("github", github.get());
         engine.load(QUrl("qrc:/Main.qml"));
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     }
@@ -298,6 +363,18 @@ struct Window {
                 names << name->property("text").toString();
         }
         return names;
+    }
+
+    // What marks each row's task as one from elsewhere, from the top down:
+    // an issue's repository and number, and nothing for a local task, whose
+    // row shows no mark.
+    QStringList marks() const {
+        QStringList marks;
+        for (QQuickItem *row : rows()) {
+            const QQuickItem *mark = item(row, "mark");
+            marks << (mark && mark->isVisible() ? mark->property("text").toString() : QString());
+        }
+        return marks;
     }
 
     // What each row says its task has taken, from the top down: its finished
@@ -483,6 +560,22 @@ private slots:
     void initTestCase()
     {
         QQuickStyle::setStyle("Material");
+        // The real gh is signed in as whoever runs the tests, and no test is
+        // to run it. Each hands Pomo a stand-in of its own; should one ever
+        // leave Pomo to find gh by itself, what it finds is this one, first
+        // on the PATH: it goes nowhere and leaves a note, and cleanup() fails
+        // the test that got there.
+        QVERIFY(m_guard.isValid());
+        script(m_guard.filePath("gh"), "echo \"$*\" >> '" + m_guard.filePath("reached").toUtf8() + "'\nexit 1\n");
+        qputenv("PATH", m_guard.path().toUtf8() + ":" + qgetenv("PATH"));
+        QCOMPARE(QStandardPaths::findExecutable("gh"), m_guard.filePath("gh"));
+    }
+
+    void cleanup()
+    {
+        const QString reached = readFile(m_guard.filePath("reached"));
+        QFile::remove(m_guard.filePath("reached"));
+        QVERIFY2(reached.isEmpty(), qPrintable("Pomo was left to find gh by itself, and ran: gh " + reached));
     }
 
     void startsWithAPausedFocusPhase()
@@ -5018,7 +5111,421 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theIssuesAssignedToMeAreInTheTaskListOnceTheSourceIsSwitchedOn()
+    {
+        // A local task, and two open issues assigned to me, in two
+        // repositories.
+        Window w([](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
+                                Gh::issue("beka/notes", 3, "Write up the meeting")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+        // The task list is what a new Pomo shows, and showing it asks GitHub:
+        // the issues are tasks in the one list, after the local one that was
+        // there before them.
+        QCOMPARE(w.view(), QString("tasks"));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Write up the meeting"}));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Fix the crash on resume", "Write up the meeting"}));
+        // It took one search, for the open issues assigned to whoever is
+        // signed in to gh, in any repository.
+        QCOMPARE(w.gh.said(), QStringList{"search issues --assignee @me --state open --sort created --order asc"
+                                          " --limit 1000 --json number,title,url,repository"});
+
+        // Pomo writes pomo.conf itself when the alarm is muted, and the
+        // source is still switched on in what it wrote.
+        QTest::keyClick(w.window, Qt::Key_M);
+        QCOMPARE(w.status(), QString("Alarm off"));
+        const QSettings conf(w.rig.dir.filePath("pomo.conf"), QSettings::IniFormat);
+        QCOMPARE(conf.value("alarm/enabled").toBool(), false);
+        QCOMPARE(conf.value("github/enabled").toBool(), true);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void anIssuesRowCarriesItsRepositoryAndNumber()
+    {
+        // A local task that was worked on, and two issues, the second in a
+        // repository with a long name and with a title too long for a row.
+        const QString longTitle = QString("Write up what the meeting decided about the release ").repeated(3).left(120);
+        Window w([&](Rig &rig) {
+            finish(rig, "Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
+                                Gh::issue("bekzodrakhmonov7/pomo-omarchy", 1047, longTitle)});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", longTitle}));
+
+        // Each issue's row says where the issue is, the way GitHub writes
+        // it, and a local task's row has nothing of the kind.
+        QCOMPARE(w.marks(), (QStringList{"", "acme/app#12", "bekzodrakhmonov7/pomo-omarchy#1047"}));
+        QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "", ""}));
+
+        // The mark is under the name, in the row, and leaves the name the
+        // row's width: a long title is cut short as any long name is.
+        QQuickItem *list = item(w.window->contentItem(), "tasks");
+        QVERIFY(list);
+        const auto part = [&](int row, const char *name) { return item(w.rows().at(row), name); };
+        const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
+        const auto bottom = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height())).y(); };
+        const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+        for (const QSize &size : {QSize(460, 600), QSize(360, 480)}) {
+            w.window->resize(size);
+            QTRY_COMPARE(right(list), size.width() - 28.0);
+            for (int row : {1, 2}) {
+                QTRY_VERIFY(bottom(part(row, "name")) <= top(part(row, "mark")));
+                QVERIFY(top(w.rows().at(row)) <= top(part(row, "name")));
+                QVERIFY(bottom(part(row, "mark")) <= bottom(w.rows().at(row)));
+                QCOMPARE(left(part(row, "mark")), left(part(row, "name")));
+                QVERIFY(right(part(row, "mark")) <= right(w.rows().at(row)));
+                QCOMPARE(part(row, "mark")->property("lineCount").toInt(), 1);
+                QCOMPARE(part(row, "name")->property("lineCount").toInt(), 1);
+            }
+            QVERIFY(!part(1, "mark")->property("truncated").toBool());
+            QVERIFY(part(2, "name")->property("truncated").toBool());
+            // A local task's name stays in the middle of its row, to the
+            // pixel that an odd height leaves over.
+            const qreal above = top(part(0, "name")) - top(w.rows().at(0));
+            QVERIFY(qAbs(above - (bottom(w.rows().at(0)) - bottom(part(0, "name")))) <= 1);
+        }
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void enterOnAnIssueMakesItTheCurrentTaskAndItsSessionsAreAddedToIt()
+    {
+        // A local task that was worked on, and two issues.
+        Window w([](Rig &rig) {
+            finish(rig, "Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
+                                Gh::issue("beka/notes", 3, "Write up the meeting")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Write up the meeting"}));
+
+        // Enter on the second issue, as on any task: it is the current task,
+        // and the timer shows, under its title and not started.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(w.names("cursor"), QStringList{"Write up the meeting"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.view(), QString("timer"));
+        QQuickItem *task = item(w.window->contentItem(), "task");
+        QVERIFY(task && task->isVisible());
+        QCOMPARE(task->property("text").toString(), QString("Write up the meeting"));
+        QVERIFY(!w.rig.backend->running());
+
+        // A focus session that finishes is added to it. The history has the
+        // title, and the id its sessions are counted by: the issue's
+        // repository and number.
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QVERIFY(readFile(w.rig.backend->historyFile()).endsWith("\t25\tWrite up the meeting\tbeka/notes#3\n"));
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"Lecture 3: 1", "Write up the meeting: 1"}));
+
+        // The task list has it first, as the current task, and its row says
+        // what it has taken beside where it is.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names(), (QStringList{"Write up the meeting", "Lecture 3", "Fix the crash on resume"}));
+        QCOMPARE(w.names("current"), QStringList{"Write up the meeting"});
+        QCOMPARE(w.marks(), (QStringList{"beka/notes#3", "", "acme/app#12"}));
+        QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "1 session · 25 min", ""}));
+
+        // A Pomo opened on these files finds the issue its current task.
+        {
+            Rig::Reopen again(w.rig);
+            QCOMPARE(again->task(), QString("Write up the meeting"));
+        }
+
+        // Issues and local tasks are in the one order. With no current task
+        // that is the task worked on last first, here the issue, and the
+        // local task once it has the later session; the issue nobody has
+        // worked on stays last.
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTRY_COMPARE(w.names("current"), QStringList());
+        QCOMPARE(w.names(), (QStringList{"Write up the meeting", "Lecture 3", "Fix the crash on resume"}));
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting", "Fix the crash on resume"}));
+        QCOMPARE(w.marks(), (QStringList{"", "beka/notes#3", "acme/app#12"}));
+        QCOMPARE(w.taken(), (QStringList{"2 sessions · 50 min", "1 session · 25 min", ""}));
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"Lecture 3: 2", "Write up the meeting: 1"}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aAndPomoTaskOnlyEverAddLocalTasks()
+    {
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
+
+        // A task typed in with A is a local one, whatever it is called: its
+        // row has no mark, and it is Pomo's own to rename and to remove.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("acme/app#13 Tidy the settings");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), (QStringList{"Fix the crash on resume", "acme/app#13 Tidy the settings"}));
+        QCOMPARE(w.marks(), (QStringList{"acme/app#12", ""}));
+        QCOMPARE(w.names("cursor"), QStringList{"acme/app#13 Tidy the settings"});
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        QTest::keyClick(w.window, Qt::Key_A, Qt::ControlModifier);
+        w.type("Tidy the settings");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), (QStringList{"Fix the crash on resume", "Tidy the settings"}));
+
+        // So is one named with `pomo task` from a terminal.
+        QVERIFY(w.control.handle("task Read chapter 4"));
+        QTRY_COMPARE(w.names(), (QStringList{"Read chapter 4", "Fix the crash on resume", "Tidy the settings"}));
+        QCOMPARE(w.marks(), (QStringList{"", "acme/app#12", ""}));
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTRY_COMPARE(w.names(), (QStringList{"Fix the crash on resume", "Tidy the settings"}));
+        QCOMPARE(w.status(), QString("Removed: Read chapter 4"));
+
+        // The title of an issue, typed in, adds nothing: the task list has
+        // no two tasks of one name, and the cursor goes to the issue.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(w.names("cursor"), QStringList{"Tidy the settings"});
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("Fix the crash on resume");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.status(), QString("Already in the task list: Fix the crash on resume"));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.names(), (QStringList{"Fix the crash on resume", "Tidy the settings"}));
+        // And `pomo task` with that title picks the issue.
+        QVERIFY(w.control.handle("task Tidy the settings"));
+        QVERIFY(w.control.handle("task Fix the crash on resume"));
+        QTRY_COMPARE(w.names("current"), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.names(), (QStringList{"Fix the crash on resume", "Tidy the settings"}));
+        QCOMPARE(w.marks(), (QStringList{"acme/app#12", ""}));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Fix the crash on resume", "Tidy the settings"}));
+
+        // gh was asked for the issues and told of nothing.
+        QCOMPARE(w.gh.said().filter("search issues").size(), w.gh.said().size());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void askingGitHubDoesNotHoldTheWindowUp()
+    {
+        // An issue is assigned to me, and gh is slow: asked, it says nothing
+        // for as long as it is held.
+        Window w([](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            const Gh gh(rig.dir);
+            gh.assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+            writeFile(gh.held, "");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.gh.said().size(), 1);
+
+        // The window is there with what it has, and does as it is told
+        // meanwhile: a task is added, and the timer is started and paused.
+        QCOMPARE(w.names(), QStringList{"Lecture 3"});
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("Read chapter 4");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4"}));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(w.rig.backend->running());
+        w.rig.pass(60000);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(!w.rig.backend->running());
+
+        // The task list is shown again while GitHub is still being asked,
+        // which is no reason to ask a second time.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("tasks"));
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+
+        // When the answer comes, the issue joins the task list. The cursor
+        // is on the task it was on, and the timer as it was left.
+        QVERIFY(QFile::remove(w.gh.held));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4", "Fix the crash on resume"}));
+        QCOMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QCOMPARE(w.gh.said().size(), 1);
+        QVERIFY(!w.rig.backend->running());
+        QCOMPARE(w.rig.backend->remaining(), 24 * 60);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aSearchThatFailsLeavesTheTaskListAsItWas()
+    {
+        // An issue is assigned to me, and gh is broken, one way at a time.
+        struct Way { const char *what; std::function<void(const Gh &)> breaks; };
+        const QList<Way> ways{
+            {"nobody is signed in to gh", [](const Gh &gh) { writeFile(gh.broken, "4"); }},
+            {"gh fails, as it does with no network", [](const Gh &gh) { writeFile(gh.broken, "1"); }},
+            {"gh says it is fine and prints nothing", [](const Gh &gh) { writeFile(gh.answer, ""); }},
+            {"gh prints what is no list of issues", [](const Gh &gh) { writeFile(gh.answer, "{\"message\":\"Bad credentials\"}\n"); }},
+            {"gh is not there to run", [](const Gh &gh) { QFile::remove(gh.program); }},
+        };
+        const QJsonObject issue = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        for (const Way &way : ways) {
+            Window w([&](Rig &rig) {
+                rig.backend->setTask("Lecture 3");
+                rig.backend->setTask("");
+                switchGitHubOn(rig);
+                const Gh gh(rig.dir);
+                gh.assign({issue});
+                way.breaks(gh);
+            });
+            QVERIFY2(w.window, way.what);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+            // The task list shows, which asks GitHub, and nothing comes of
+            // it: the list is the one it was, and its tasks are there to
+            // pick as ever.
+            if (QFile::exists(w.gh.program))
+                QTRY_VERIFY2(w.gh.said().size() == 1, way.what);
+            QTest::qWait(100);
+            QVERIFY2(w.names() == QStringList{"Lecture 3"}, way.what);
+            QVERIFY2(openTasks(w.rig.dir) == QStringList{"Lecture 3"}, way.what);
+            QTest::keyClick(w.window, Qt::Key_Return);
+            QVERIFY2(w.view() == "timer" && w.rig.backend->task() == "Lecture 3", way.what);
+            QTest::keyClick(w.window, Qt::Key_N);
+
+            // Mended, gh answers when the task list is shown again, and the
+            // issue is in it: nothing is left of the failure. The list is
+            // shown until it has asked, which it does not while the search
+            // before is still under way.
+            const Gh mended(w.rig.dir);
+            QFile::remove(mended.broken);
+            mended.assign({issue});
+            const auto shownAgain = [&] {
+                QTest::keyClick(w.window, Qt::Key_T);
+                QTest::keyClick(w.window, Qt::Key_T);
+                return w.names();
+            };
+            QTest::keyClick(w.window, Qt::Key_T);
+            QTRY_VERIFY2(shownAgain() == (QStringList{"Lecture 3", "Fix the crash on resume"}), way.what);
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+    }
+
+    void aGhThatDoesNotAnswerIsGivenUpOn()
+    {
+        // Pomo opens on a break, so the timer is what shows, and nothing has
+        // been asked of GitHub yet.
+        Window w([](Rig &rig) {
+            rig.backend->skip();
+            switchGitHubOn(rig);
+            const Gh gh(rig.dir);
+            gh.assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+            writeFile(gh.held, "");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.view(), QString("timer"));
+        QTest::qWait(100);
+        QCOMPARE(w.gh.said(), QStringList());
+        w.github->setPatience(100);
+
+        // The task list is shown, and gh, asked, hangs. It is not waited for
+        // for ever: shown again a little later, the task list asks again.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("tasks"));
+        QTRY_COMPARE(w.gh.said().size(), 1);
+        const auto shownAgain = [&] {
+            QTest::keyClick(w.window, Qt::Key_T);
+            QTest::keyClick(w.window, Qt::Key_T);
+            return w.names();
+        };
+        QTRY_VERIFY(shownAgain().isEmpty() && w.gh.said().size() >= 2);
+
+        // And a gh that answers again is heard.
+        QVERIFY(QFile::remove(w.gh.held));
+        QTRY_COMPARE(shownAgain(), QStringList{"Fix the crash on resume"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void whatGhAnswersIsTakenInAsFarAsItNamesIssues()
+    {
+        // Among what gh prints are entries that name no issue: one with no
+        // repository, one with no number, one with no title, and one in a
+        // repository of a name GitHub gives to none. Two titles are not fit
+        // for a row as they come: one is in two lines, with a tab, and one
+        // is longer than a name gets.
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({
+                Gh::issue("acme/app", 12, "Fix\tthe crash\n  on resume"),
+                QJsonObject{{"number", 5}, {"title", "In no repository"}},
+                Gh::issue("acme/app", 0, "With no number"),
+                Gh::issue("acme/app", 13, " \n "),
+                Gh::issue("acme app/x\ty", 14, "In a repository of no name"),
+                Gh::issue("Acme-Corp/app.js_2", 15, QString("x").repeated(200)),
+            });
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+        // The issues are taken in, their titles tidied as a task's name is,
+        // and the rest is left out.
+        QTRY_COMPARE(w.names(), (QStringList{"Fix the crash on resume", QString("x").repeated(120)}));
+        QCOMPARE(w.marks(), (QStringList{"acme/app#12", "Acme-Corp/app.js_2#15"}));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Fix the crash on resume", QString("x").repeated(120)}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void leftOutOfPomoConfTheGitHubSourceIsOffAndGhIsNeverRun()
+    {
+        // An issue is assigned to me, and pomo.conf says nothing of GitHub,
+        // or says no.
+        for (const char *conf : {"", "[github]\nenabled=false\n"}) {
+            Window w([&](Rig &rig) {
+                rig.backend->setTask("Lecture 3");
+                writeFile(rig.dir.filePath("pomo.conf"), conf);
+                Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+            });
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+            QCOMPARE(w.view(), QString("tasks"));
+
+            // The task list is shown, left and shown again, and with time to
+            // answer in, gh was not once run.
+            QTest::keyClick(w.window, Qt::Key_T);
+            QTest::keyClick(w.window, Qt::Key_T);
+            QCOMPARE(w.view(), QString("tasks"));
+            QTest::qWait(150);
+            QCOMPARE(w.gh.said(), QStringList());
+            QCOMPARE(w.names(), QStringList{"Lecture 3"});
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+    }
+
 private:
+    // Where a gh that Pomo finds by itself is found, in place of the real one.
+    QTemporaryDir m_guard;
+
     static void write(const QString &path, const QByteArray &contents)
     {
         QFile file(path);

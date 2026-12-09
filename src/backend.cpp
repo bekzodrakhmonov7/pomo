@@ -177,6 +177,10 @@ void Backend::makeCurrent(const QString &id) {
 }
 
 void Backend::markDone(const QString &id) {
+    // An issue marked done is an issue closed on GitHub, and Pomo closes
+    // none.
+    if (m_tasks.task(id).source == TaskList::GitHub)
+        return;
     const TaskList::Change change = m_tasks.markDone(id);
     if (change.kind == TaskList::Change::Nothing)
         return;
@@ -222,6 +226,13 @@ void Backend::removeTask(const QString &id) {
         return;
     remember(stepOf(change));
     tasksDiffer(words(change, false));
+}
+
+void Backend::takeIssues(const QVector<TaskList::Issue> &answer) {
+    // New rows are all there is to tell of: the timer and the current task
+    // are as they were, so nobody is told the timer was touched.
+    if (m_tasks.takeIssues(answer))
+        emit tasksChanged();
 }
 
 Backend::Step Backend::stepOf(const TaskList::Change &change) const {

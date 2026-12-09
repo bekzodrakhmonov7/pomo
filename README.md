@@ -96,11 +96,16 @@ repeat=3
 
 [quiet]
 enabled=true
+
+[github]
+# The open issues assigned to you on GitHub, as tasks in the task list.
+enabled=false
 ```
 
 Lengths are whole minutes; anything else is ignored. Pomo writes this file
 itself when you press `+`, `-`, `M` or `D`, and writing it drops comments, so
-keep notes somewhere else. Lengths are read when Pomo starts; the alarm's
+keep notes somewhere else. Lengths are read when Pomo starts, and so is
+whether the GitHub source is on, which Pomo never changes itself; the alarm's
 sound, volume and repeat are read each time it rings.
 
 ## In the bar
@@ -318,11 +323,42 @@ or a new length, or the task list's, a done mark, a removal or a rename;
 done to the timer before it, and leaves what was done to the task list to be
 taken back.
 
+The task list can hold the issues assigned to you on GitHub as well. That
+is the GitHub source, and it is off until `pomo.conf` switches it on:
+
+```ini
+[github]
+enabled=true
+```
+
+Switched on, Pomo asks GitHub each time the task list is shown for the open
+issues assigned to you, in any repository, and each one joins the task list
+as a task with the issue's title for its name. The window doesn't wait for
+the answer: the list is there at once, and the issues are in it when GitHub
+has answered. Pomo asks through [`gh`](https://cli.github.com), GitHub's own
+command, as whoever is signed in to it with `gh auth login`, and keeps no
+token of its own. With the setting left out, Pomo never runs `gh`; and when
+`gh` isn't installed, isn't signed in or can't reach GitHub, the task list
+stays as it was.
+
+Issues and local tasks, the ones made in Pomo itself, are one list, in the
+one order. An issue's row says where it is from under its name, its
+repository and number, as in `acme/app#12`. Enter picks an issue like any
+task: it is the current task, its finished sessions are added to it, and
+they show in its row and in `pomo stats --by-task`. In the history an
+issue's id is that same `acme/app#12`.
+
+An issue is changed on GitHub, not in Pomo. `E`, `Delete` and `X` on an
+issue change nothing, and `pomo task --done` leaves an issue that is the
+current task open too. `A` and `pomo task <name>` only ever add local tasks.
+A name that is the title of an issue in the task list adds nothing: `A`
+takes the cursor to the issue, and `pomo task` picks it.
+
 `pomo tasks` prints the open tasks, one a line, in the order the window has
-them: the current task first. It reads what Pomo saved, so it works with
-Pomo closed. The list is kept in `~/.local/state/pomo/tasks.json`, beside
-the history; it is not meant for editing by hand, and has nothing of the
-order in it.
+them: the current task first, and an issue by its name like any other. It
+reads what Pomo saved, so it works with Pomo closed, and runs no `gh`. The
+list is kept in `~/.local/state/pomo/tasks.json`, beside the history; it is
+not meant for editing by hand, and has nothing of the order in it.
 
 `pomo stats --by-task` adds the sessions up:
 

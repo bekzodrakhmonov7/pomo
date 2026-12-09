@@ -2,7 +2,8 @@
 # Drives the built pomo from end to end, the way a user's shell and keys do:
 # its commands, a Pomo in the background, the hand-over between two launches,
 # and quitting. Everything happens in a throwaway home, with stand-ins for
-# the programs that would touch the desktop, so nothing reaches the real one.
+# the programs that would touch the desktop or GitHub, so nothing reaches the
+# real ones.
 #
 # Usage: tests/smoke.sh <path to pomo>
 
@@ -16,11 +17,24 @@ trap 'kill $(jobs -p) 2>/dev/null; "$P" quit 2>/dev/null; rm -rf "$box"' EXIT
 export HOME="$box/home" XDG_CONFIG_HOME="$box/home/.config" XDG_STATE_HOME="$box/home/.local/state"
 export XDG_RUNTIME_DIR="$box/run" QT_QPA_PLATFORM=offscreen
 unset WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE DBUS_SESSION_BUS_ADDRESS
+unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR
 mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$box/bin"
 chmod 700 "$XDG_RUNTIME_DIR"
 
 log="$box/stubs.log"
 : > "$log"
+# The gh of whoever runs this may be signed in to GitHub, and is not to be
+# run from here. The stand-in for it comes before every other: it notes the
+# call like the rest, and answers a search for issues with one issue.
+cat > "$box/bin/gh" <<STUB
+#!/bin/bash
+echo "gh \$*" >> "$log"
+[[ "\$1 \$2" == "search issues" ]] && cat "$box/issues.json"
+exit 0
+STUB
+cat > "$box/issues.json" <<'ISSUES'
+[{"number":12,"repository":{"name":"app","nameWithOwner":"acme/app"},"title":"Fix the crash on resume","url":"https://github.com/acme/app/issues/12"}]
+ISSUES
 for name in notify-send omarchy-notification-send omarchy-osd omarchy-hook pw-play paplay omarchy hyprctl \
             omarchy-launch-or-focus uwsm-app; do
   printf '#!/bin/bash\necho "%s $*" >> "%s"\n' "$name" "$log" > "$box/bin/$name"
@@ -37,6 +51,11 @@ esac
 STUB
 chmod +x "$box/bin/"*
 export PATH="$box/bin:/usr/bin:/bin"
+# Nothing below is run unless the gh it would find is the stand-in.
+if [ "$(command -v gh)" != "$box/bin/gh" ]; then
+  echo "FAIL - the gh on the path is not the stand-in"
+  exit 1
+fi
 
 fail=0
 ok() {
@@ -149,10 +168,36 @@ ok "and its commands still land"          '"$P" start && "$P" status >/dev/null'
 kill -TERM $one $two 2>/dev/null; wait $one $two 2>/dev/null
 ok "SIGTERM removes state.json"           '[ ! -e "$state" ]'
 
+# The GitHub source. Left out of pomo.conf it is off. A Pomo with nothing
+# under way opens on its task list, which is when one with the source on asks
+# for the issues, and neither this Pomo nor any above has run gh.
+rm -f "$XDG_STATE_HOME/pomo/timer.json"
+"$P" &
+until_true '"$P" task --clear 2>/dev/null'; sleep 0.5
+ok "left out of pomo.conf, GitHub is never asked" '! grep -q "^gh " "$log"'
+"$P" quit; until_true "[ ! -e \"$state\" ]"
+
+# Switched on, the open issues assigned to me are tasks beside the local ones.
+mkdir -p "$XDG_CONFIG_HOME/pomo"
+printf '\n[github]\nenabled=true\n' >> "$XDG_CONFIG_HOME/pomo/pomo.conf"
+issue="Fix the crash on resume"
+"$P" &
+ok "switched on, my issue is a task"      'until_true "\"$P\" tasks | grep -q \"^Fix the crash on resume\""'
+ok "after the local tasks, printed as ever" '[ "$("$P" tasks | head -n 3)" = "$(printf "Lecture 3\nLecture 3: inverses\nReading")" ]'
+ok "it took one search through gh"        '[ "$(grep -c "^gh " "$log")" -eq 1 ] && grep -q "^gh search issues --assignee @me --state open " "$log"'
+ok "task picks an issue by its title"     '"$P" task Fix the crash on resume && [ "$("$P" tasks | head -n 1)" = "$issue" ] && [ "$("$P" tasks | wc -l)" -eq 4 ]'
+"$P" quit; until_true "[ ! -e \"$state\" ]"
+ok "and a closed Pomo lists it still"     '[ "$("$P" tasks | head -n 1)" = "$issue" ]'
+
 # A new Pomo opens on the task list; T shows the timer for Space to start.
+# A look asks GitHub for nothing, not even one whose pomo.conf has the source
+# switched on.
 look="$box/look"; mkdir -p "$look"
+printf '[github]\nenabled=true\n' > "$look/pomo.conf"
+asked="$(grep -c "^gh " "$log")"
 OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="T Space ?" \
   OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 timeout 30 "$P"
 ok "a look saves a screenshot"            '[ -s "$look/o.png" ]'
+ok "and runs no gh"                       '[ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
 
 exit $fail
