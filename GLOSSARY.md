@@ -17,8 +17,10 @@ day's count of sessions and to its task. One that was skipped or restarted is
 added to neither.
 
 **Stats**:
-The counts of finished focus sessions: for the day, the week, all time, and
-by task.
+The counts of finished focus sessions: for the day, the week, all time, by
+task, and by repository. By repository, the issues of one repository are
+counted together, the local tasks together, and the sessions of no task on
+their own.
 _Avoid_: Analytics
 
 ### Tasks
