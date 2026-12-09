@@ -55,8 +55,7 @@ const qint64 Shortest = 60000, Longest = 180 * 60000;
 
 Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Clock awake, QObject *parent)
     : QObject(parent),
-      m_settingsFile(settingsFile.isEmpty()
-                         ? QDir::homePath() + "/.config/pomo/pomo.conf" : settingsFile),
+      m_settingsFile(settingsFile.isEmpty() ? defaultSettingsFile() : settingsFile),
       m_stateFile(stateFileFor(settingsFile)),
       m_clock(clock ? clock : [] { return QDateTime::currentMSecsSinceEpoch(); }),
       m_awake(awake ? awake : clock ? clock : awakeMs),
@@ -112,6 +111,10 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
 Backend::~Backend() {
     if (m_dismisser && !m_noted.isEmpty())
         m_dismisser(m_noted);
+}
+
+QString Backend::defaultSettingsFile() {
+    return QDir::homePath() + "/.config/pomo/pomo.conf";
 }
 
 QString Backend::historyFile() const {
@@ -247,7 +250,9 @@ void Backend::removeTask(const QString &id) {
 
 bool Backend::leftToGitHub(const QString &id) {
     const TaskList::Task task = m_tasks.task(id);
-    if (task.id.isEmpty() || task.state != TaskList::Open || task.source != TaskList::GitHub)
+    // An issue set aside with its source is as open on GitHub as it was.
+    const bool open = task.state == TaskList::Open || task.state == TaskList::Aside;
+    if (task.id.isEmpty() || !open || task.source != TaskList::GitHub)
         return false;
     emit announced(tr("Issues are changed on GitHub"));
     return true;
@@ -303,11 +308,30 @@ QString Backend::words(const Telling &telling) const {
         .arg(m_tasks.task(telling.id).name);
 }
 
-void Backend::takeIssues(const QVector<TaskList::Issue> &answer) {
-    // New rows are all there is to tell of: the timer and the current task
-    // are as they were, so nobody is told the timer was touched.
-    if (m_tasks.takeIssues(answer))
-        emit tasksChanged();
+void Backend::takeIssues(const QVector<TaskList::Issue> &answer, const QSet<QString> &unsure) {
+    const QString name = task();
+    if (m_tasks.takeIssues(answer, unsure))
+        issuesDiffer(name);
+}
+
+void Backend::switchGitHub(bool on) {
+    const QString name = task();
+    if (m_tasks.switchGitHub(on))
+        issuesDiffer(name);
+}
+
+void Backend::issuesDiffer(const QString &was) {
+    // The current task may be an issue that just left the task list: it is
+    // kept or let go of by the rule for a task that is no longer open.
+    letGoOfATaskNoLongerOpen();
+    // Mostly the rows change and nothing else, and then nobody is told the
+    // timer was touched. With no current task after it, or another title
+    // for the current task, what the timer says it is for has changed.
+    if (task() != was) {
+        saveState();
+        emit stateChanged();
+    }
+    emit tasksChanged();
 }
 
 Backend::Step Backend::stepOf(const TaskList::Change &change) const {
@@ -428,11 +452,13 @@ QVector<Backend::TaskRow> Backend::taskRows() const {
     return rowsOf(historyFile(), m_tasks, m_taskId);
 }
 
-QVector<Backend::TaskRow> Backend::taskRows(const QString &stateDirectory) {
+QVector<Backend::TaskRow> Backend::taskRows(const QString &stateDirectory, bool gitHub) {
     QFile saved(stateDirectory + "/timer.json");
     const QString currentId = saved.open(QIODevice::ReadOnly)
         ? QJsonDocument::fromJson(saved.readAll()).object().value("taskId").toString() : QString();
-    return rowsOf(stateDirectory + "/history.log", TaskList(stateDirectory), currentId);
+    TaskList tasks(stateDirectory);
+    tasks.switchGitHub(gitHub);
+    return rowsOf(stateDirectory + "/history.log", tasks, currentId);
 }
 
 Backend::Stats Backend::stats(const QString &historyFile, qint64 now) {

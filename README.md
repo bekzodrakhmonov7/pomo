@@ -335,12 +335,23 @@ enabled=true
 Switched on, Pomo asks GitHub each time the task list is shown for the open
 issues assigned to you, in any repository, and each one joins the task list
 as a task with the issue's title for its name. The window doesn't wait for
-the answer: the list is there at once, and the issues are in it when GitHub
-has answered. Pomo asks through [`gh`](https://cli.github.com), GitHub's own
-command, as whoever is signed in to it with `gh auth login`, and keeps no
-token of its own. With the setting left out, Pomo never runs `gh`; and when
-`gh` isn't installed, isn't signed in or can't reach GitHub, the task list
-stays as it was.
+the answer. Pomo keeps the last one, so the list is there at once with the
+issues from last time, also when Pomo is opened again, and is brought up to
+date when GitHub has answered. `F5` in the task list asks again there and
+then, for an issue you assigned to yourself a moment ago. GitHub is asked
+once at a time: `F5` while an answer is still on its way starts no second
+search. And it is asked nothing while the window is closed: a timer that
+runs in the background stays off the network.
+
+Pomo asks through [`gh`](https://cli.github.com), GitHub's own command, as
+whoever is signed in to it with `gh auth login`, and keeps no token of its
+own. With the setting left out, Pomo never runs `gh`.
+
+A refresh that fails gets in nobody's way. The task list keeps the issues of
+the last answer, local tasks and the timer work as ever, and a line at the
+bottom of the window says what is wrong: `gh` is not installed, `gh` is not
+signed in, or GitHub didn't answer, which is what a computer with no network
+gets. The line goes once a refresh works.
 
 Issues and local tasks, the ones made in Pomo itself, are one list, in the
 one order. An issue's row says where it is from under its name, its
@@ -348,6 +359,16 @@ repository and number, as in `acme/app#12`. Enter picks an issue like any
 task: it is the current task, its finished sessions are added to it, and
 they show in its row and in `pomo stats --by-task`. In the history an
 issue's id is that same `acme/app#12`.
+
+The task list follows GitHub: each answer is the whole of your issues, and
+replaces the ones the list had. An issue that is no longer in it, closed on
+GitHub or assigned to someone else, leaves the task list and keeps its
+sessions in `pomo stats --by-task`. As the current task it is treated as a
+done one is: it stays the current task until a focus phase that is running
+or paused partway is over, and stops being it at once when there is none.
+One that is opened again, or assigned to you again, is back with the next
+answer as the task it was, with the sessions it had. An issue given another
+title on GitHub shows the new title and keeps its sessions as well.
 
 Marking an issue done closes it on GitHub. `X` on an issue, in the task list
 or in the timer's view when it is the current task, has `gh` close the
@@ -367,7 +388,10 @@ there for `Ctrl+Z` to take back. While GitHub is being told, `Ctrl+Z` and
 says what is under way; pressed again once GitHub has answered, `Ctrl+Z`
 is for the issue. An issue marked done in Pomo stays done there whatever
 GitHub answers afterwards, since its search can go on naming an issue for
-a while after it was closed.
+a while after it was closed: only `Ctrl+Z` brings it back. And an answer
+that was on its way while GitHub was being told to close an issue or to open
+it again says nothing of that issue, which it may have seen as it was
+before.
 
 `pomo task --done` closes an issue that is the current task the same way.
 It waits for GitHub's answer, and exits 4 when the issue couldn't be
@@ -375,10 +399,18 @@ closed. `pomo undo` opens it again, and doesn't wait.
 
 Nothing else about an issue is changed from Pomo. `E` and `Delete` on an
 issue change nothing, and the bottom line says that issues are changed on
-GitHub; with the source switched off, it says the same of `X`, and no issue
-is closed. `A` and `pomo task <name>` only ever add local tasks. A name that
+GitHub. `A` and `pomo task <name>` only ever add local tasks. A name that
 is the title of an issue in the task list adds nothing: `A` takes the cursor
 to the issue, and `pomo task` picks it.
+
+With the source switched off again, the task list holds local tasks only,
+and `pomo tasks` prints no issue. The issues of the last answer are set
+aside, not forgotten: they keep their sessions in `pomo stats --by-task`,
+one that was the current task is let go the way one that left GitHub is, and
+they are all back as the tasks they were when the source is switched on
+again. No issue is closed meanwhile: `X` on one that its focus phase still
+keeps as the current task gets the line that issues are changed on GitHub,
+and `pomo task --done` exits 4.
 
 `pomo tasks` prints the open tasks, one a line, in the order the window has
 them: the current task first. An issue's line goes on after its name with a
@@ -416,6 +448,7 @@ In the task list:
 | A | Add a task |
 | E | Rename the task |
 | Delete | Remove the task |
+| F5 | Refresh the issues |
 
 In the timer's view:
 

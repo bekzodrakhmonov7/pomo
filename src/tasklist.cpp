@@ -26,7 +26,7 @@ TaskList::TaskList(const QString &directory, Clock clock)
         task.id = saved.value("id").toString();
         task.name = tidy(saved.value("name").toString());
         const QString state = saved.value("state").toString();
-        task.state = state == "done" ? Done : state == "removed" ? Removed : Open;
+        task.state = state == "done" ? Done : state == "removed" ? Removed : state == "gone" ? Gone : Open;
         task.addedAt = qint64(saved.value("addedAt").toDouble());
         task.doneAt = qint64(saved.value("doneAt").toDouble());
         if (saved.value("source").toString() == "github") {
@@ -92,33 +92,72 @@ QString TaskList::issueId(const QString &repository, int number) {
     return QString("%1#%2").arg(repository).arg(number);
 }
 
-bool TaskList::takeIssues(const QVector<Issue> &answer) {
+bool TaskList::takeIssues(const QVector<Issue> &answer, const QSet<QString> &unsure) {
     // A repository is an owner and a name, in the letters GitHub allows
     // them. Nothing else gets into an id, which is a field of a line of the
     // history.
     static const QRegularExpression ownerAndName("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
-    bool added = false;
+    // A source that is switched off has asked nothing, and has no answer.
+    if (!m_gitHub)
+        return false;
+    bool changed = false;
+    QSet<QString> given;
     for (const Issue &issue : answer) {
         const QString name = tidy(issue.title);
         if (issue.number <= 0 || name.isEmpty() || !ownerAndName.match(issue.repository).hasMatch())
             continue;
         const QString id = issueId(issue.repository, issue.number);
-        if (!task(id).id.isEmpty())
+        given.insert(id);
+        // What the answer has of an issue it may be behind on goes unheard.
+        if (unsure.contains(id))
             continue;
-        Task taken;
-        taken.id = id;
-        taken.name = name;
-        taken.source = GitHub;
-        taken.addedAt = m_clock();
-        taken.repository = issue.repository;
-        taken.number = issue.number;
-        taken.url = issue.url;
-        m_tasks.append(taken);
-        added = true;
+        const auto known = std::find_if(m_tasks.begin(), m_tasks.end(), [&](const Task &task) { return task.id == id; });
+        if (known == m_tasks.end()) {
+            Task taken;
+            taken.id = id;
+            taken.name = name;
+            taken.source = GitHub;
+            taken.addedAt = m_clock();
+            taken.repository = issue.repository;
+            taken.number = issue.number;
+            taken.url = issue.url;
+            m_tasks.append(taken);
+            changed = true;
+        } else if (known->source == GitHub && (known->state == Open || known->state == Gone)) {
+            // An issue the list has goes by the title GitHub has for it now.
+            // One that was gone is given again: opened again there, or
+            // assigned back.
+            changed = changed || known->state != Open || known->name != name || known->url != issue.url;
+            known->state = Open;
+            known->name = name;
+            known->url = issue.url;
+        }
     }
-    if (added)
+    // What GitHub no longer gives is closed there, or someone else's now.
+    // That it does not give an issue it may be behind on says nothing.
+    for (Task &task : m_tasks) {
+        if (task.source == GitHub && task.state == Open && !given.contains(task.id) && !unsure.contains(task.id)) {
+            task.state = Gone;
+            changed = true;
+        }
+    }
+    if (changed)
         save();
-    return added;
+    return changed;
+}
+
+bool TaskList::switchGitHub(bool on) {
+    m_gitHub = on;
+    // Nothing is saved: the file has these issues open either way, as the
+    // last answer left them.
+    bool changed = false;
+    for (Task &task : m_tasks) {
+        if (task.source == GitHub && task.state == (on ? Aside : Open)) {
+            task.state = on ? Open : Aside;
+            changed = true;
+        }
+    }
+    return changed;
 }
 
 TaskList::Change TaskList::markDone(const QString &id) {
@@ -212,7 +251,10 @@ void TaskList::save() const {
             {"id", task.id},
             {"name", task.name},
             {"source", task.source == GitHub ? "github" : "local"},
-            {"state", task.state == Done ? "done" : task.state == Removed ? "removed" : "open"},
+            // An issue that is set aside is written as the open one it is
+            // once the source is on again.
+            {"state", task.state == Done ? "done" : task.state == Removed ? "removed"
+                          : task.state == Gone ? "gone" : "open"},
             {"addedAt", double(task.addedAt)},
             {"doneAt", double(task.doneAt)},
         };

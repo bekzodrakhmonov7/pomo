@@ -152,9 +152,26 @@ public:
 
     // Takes in what GitHub answered when asked for the open issues assigned
     // to the user: the one way an answer reaches the task list, whoever did
-    // the asking. An issue the list has no task for becomes one. The timer
-    // is not touched by it, and nothing is said.
-    void takeIssues(const QVector<TaskList::Issue> &answer);
+    // the asking. The answer replaces the issues the list had: an issue it
+    // has no task for becomes one, one that is no longer in the answer
+    // leaves the list and keeps what it took in the stats, and one whose
+    // title changed has the new title. An issue that leaves as the current
+    // task is treated as a task marked done is: kept until a focus phase
+    // under way is over, and the current task no longer at once when there
+    // is none. The timer is not touched by any of it, and nothing is said.
+    //
+    // An issue that was marked done here stays done whatever the answer
+    // says of it. And the issues named in `unsure`, by id, are left as they
+    // are: those GitHub was told to close or to open again while it was
+    // being asked, which its answer may not know of yet.
+    void takeIssues(const QVector<TaskList::Issue> &answer, const QSet<QString> &unsure = {});
+    // Says whether the GitHub source is switched on, which the source does
+    // once it has read pomo.conf; until then the task list is as its file
+    // has it. Switched off, the list holds local tasks only: the issues of
+    // the last answer are set aside, to be back the moment the source is on
+    // again, and one that is the current task is treated as one that left
+    // the list is.
+    void switchGitHub(bool on);
 
     // The task list, for whoever shows it. It changes only through the
     // timer, which says so with tasksChanged().
@@ -165,6 +182,8 @@ public:
 
     int lengthMinutes(Phase phase) const { return m_lengths[phase] / 60000; }
     QString settingsFile() const { return m_settingsFile; }
+    // Where pomo.conf is when a Pomo is not told of another.
+    static QString defaultSettingsFile();
     QString stateFile() const { return m_stateFile; }
     // One line for every focus session that ran to its end.
     QString historyFile() const;
@@ -192,8 +211,9 @@ public:
     QVector<TaskRow> taskRows() const;
     // The same of a Pomo that need not be open, from what it saved in its
     // state directory: the task list, the history, and the current task as
-    // the saved timer has it. This is what `pomo tasks` prints.
-    static QVector<TaskRow> taskRows(const QString &stateDirectory);
+    // the saved timer has it; and with the issues among them only when the
+    // GitHub source is switched on. This is what `pomo tasks` prints.
+    static QVector<TaskRow> taskRows(const QString &stateDirectory, bool gitHub);
 
     // Sessions finished today, in the last seven days, and ever.
     struct Stats { int today = 0, week = 0, all = 0; int todayMinutes = 0, weekMinutes = 0, allMinutes = 0; };
@@ -301,9 +321,15 @@ private:
     // by its rule, the timer saved, and everyone told, the user in the
     // words given.
     void tasksDiffer(const QString &said);
+    // The issues in the task list are others than they were, and not by
+    // anything the user did: the current task, whose name was this before,
+    // is settled by its rule, and whoever shows the tasks is told. Nothing
+    // is said, and there is nothing for undo() to take back.
+    void issuesDiffer(const QString &was);
     // Whether the open task of an id is left to where it comes from, and is
-    // not Pomo's own to change: an issue. One that is has that said in the
-    // bottom line, to whoever just asked for the change.
+    // not Pomo's own to change: an issue, also one that is set aside while
+    // its source is switched off. One that is has that said in the bottom
+    // line, to whoever just asked for the change.
     bool leftToGitHub(const QString &id);
     // A done mark that GitHub is being told of and has not answered yet: on
     // which issue, and whether the issue is being closed or opened again.

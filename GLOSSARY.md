@@ -25,12 +25,15 @@ _Avoid_: Analytics
 
 **Task**:
 Something the user wants to get done: a line in the task list, with a name.
-It is open until the user marks it done or removes it.
+It is open until the user marks it done or removes it, or, for an issue,
+until it is gone.
 
 **Source**:
 Where a task comes from: made in Pomo itself (local), or an issue on GitHub
 that is open and assigned to the user, in any repository. Every task has
-exactly one source.
+exactly one source. The GitHub source can be switched off: its tasks are
+then set aside, out of the task list and neither done nor gone, until it is
+switched on again.
 
 **Task list**:
 The open tasks from every source, as one list. It is a standing list: it does
@@ -52,6 +55,13 @@ _Avoid_: Closed (closing is what happens to the window)
 What a local task is after the user has taken it off the task list without
 doing it. It is not done, and its finished focus sessions stay in the stats
 under its name.
+
+**Gone**:
+What an issue is once GitHub no longer gives it: closed there, or assigned to
+someone else. It leaves the task list without anyone having marked it done,
+its finished focus sessions stay in the stats, and it is open again, the same
+task, when GitHub gives it again. An issue the user marked done is done, not
+gone: it stays done whatever GitHub gives, until the mark is taken back.
 
 **No task**:
 Where a focus session is added when there is no current task.

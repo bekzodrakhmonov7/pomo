@@ -38,16 +38,22 @@ bool issuesIn(const QByteArray &printed, QVector<TaskList::Issue> *issues) {
 }  // namespace
 
 GitHub::GitHub(Backend *backend, const QString &gh, QObject *parent)
-    : QObject(parent), m_backend(backend), m_gh(gh) {
-    // Left out, the source is off. Pomo never writes this key itself.
-    m_enabled = QSettings(backend->settingsFile(), QSettings::IniFormat).value("github/enabled", false).toBool();
-    // Switched off, the source tells GitHub nothing: the timer is given
-    // nobody to ask, and leaves an issue as it is.
+    : QObject(parent), m_backend(backend), m_gh(gh), m_enabled(switchedOn(backend->settingsFile())) {
+    // Switched off, the source gives the task list nothing: the issues it
+    // gave when it was on are set aside for as long.
+    backend->switchGitHub(m_enabled);
+    // And it tells GitHub nothing: the timer is given nobody to ask, and
+    // leaves an issue as it is.
     if (m_enabled) {
         backend->setCloser([this](const TaskList::Task &issue, bool close, std::function<void(bool)> then) {
             tell(issue, close, std::move(then));
         });
     }
+}
+
+bool GitHub::switchedOn(const QString &settingsFile) {
+    // Left out, the source is off. Pomo never writes this key itself.
+    return QSettings(settingsFile, QSettings::IniFormat).value("github/enabled", false).toBool();
 }
 
 GitHub::~GitHub() {
@@ -66,9 +72,12 @@ GitHub::~GitHub() {
 }
 
 void GitHub::refresh() {
-    if (!m_enabled || m_refreshing)
+    if (!m_enabled || m_offline || m_refreshing)
         return;
     m_refreshing = true;
+    // An issue GitHub is being told of at this moment may be in the answer
+    // as it was or as it will be.
+    m_toldMeanwhile = m_telling;
     run(Search, [this](const Answer &answer) { refreshed(answer); });
 }
 
@@ -78,9 +87,27 @@ void GitHub::refreshed(Answer answer) {
     // A gh that says it is fine and prints something else has not answered.
     if (answer.kind == Answer::Fine && !issuesIn(answer.printed, &issues))
         answer.kind = Answer::Failed;
-    // Whatever went wrong, the task list stays as the last answer left it.
+    // Whatever went wrong, the task list stays as the last answer left it,
+    // and what went wrong is there to be said until a refresh works. An
+    // answer that came says nothing of the issues GitHub was told to close
+    // or to open again while it was on its way: it may be from before.
     if (answer.kind == Answer::Fine && m_backend)
-        m_backend->takeIssues(issues);
+        m_backend->takeIssues(issues, m_toldMeanwhile);
+    m_toldMeanwhile.clear();
+    if (answer.kind != m_ended) {
+        m_ended = answer.kind;
+        emit failureChanged();
+    }
+}
+
+QString GitHub::failure() const {
+    switch (m_ended) {
+    case Answer::NoGh: return "no gh";
+    case Answer::NotSignedIn: return "not signed in";
+    case Answer::Failed: return "no answer";
+    case Answer::Fine: break;
+    }
+    return {};
 }
 
 void GitHub::tell(const TaskList::Task &issue, bool close, std::function<void(bool worked)> then) {
@@ -93,12 +120,19 @@ void GitHub::tell(const TaskList::Task &issue, bool close, std::function<void(bo
         then(false);
         return;
     }
+    // A search that is under way, or is started before gh has answered,
+    // may see the issue as it was or as it will be.
+    m_telling.insert(issue.id);
+    if (m_refreshing)
+        m_toldMeanwhile.insert(issue.id);
     // gh says that it closed or reopened the issue by ending well, and that
     // is all that is asked of it: what it prints is for a person to read.
-    run({"issue", close ? "close" : "reopen", issue.url}, [this, then = std::move(then)](const Answer &answer) {
+    const auto told = [this, id = issue.id, then = std::move(then)](const Answer &answer) {
+        m_telling.remove(id);
         if (m_backend)
             then(answer.kind == Answer::Fine);
-    });
+    };
+    run({"issue", close ? "close" : "reopen", issue.url}, told);
 }
 
 void GitHub::run(const QStringList &arguments, std::function<void(const Answer &)> then) {

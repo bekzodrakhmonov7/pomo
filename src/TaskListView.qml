@@ -154,6 +154,10 @@ ColumnLayout {
         sequence: "Delete"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
         onActivated: backend.removeTask(tasks.idAt(view.cursor))
     }
+    // Asks GitHub for the issues now, for one that was assigned a moment
+    // ago; one answer is all a held key is after. With that source off, it
+    // asks nothing.
+    Shortcut { sequence: "F5"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: github.refresh() }
 
     // The same keys with what each does, as the shortcuts list them.
     readonly property var keys: [
@@ -164,6 +168,7 @@ ColumnLayout {
         ["A", qsTr("Add a task")],
         ["E", qsTr("Rename the task")],
         ["Delete", qsTr("Remove the task")],
+        ["F5", qsTr("Refresh the issues")],
     ]
 
     Label {

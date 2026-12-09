@@ -192,10 +192,12 @@ static int task(const QStringList &words) {
 // The open tasks, a name a line, in the order the task list shows them. An
 // issue's line goes on, after a tab, with its repository and number; a name
 // has no tab in it, so a script can tell the two apart. They are read from
-// what Pomo saved, so no Pomo needs to be open.
+// what Pomo saved, so no Pomo needs to be open; the issues are among them
+// only while pomo.conf has the GitHub source switched on.
 static int printTasks() {
     QTextStream out(stdout);
-    for (const Backend::TaskRow &row : Backend::taskRows(stateDirectory())) {
+    const bool gitHub = GitHub::switchedOn(Backend::defaultSettingsFile());
+    for (const Backend::TaskRow &row : Backend::taskRows(stateDirectory(), gitHub)) {
         const QString mark = row.task.mark();
         out << row.task.name << (mark.isEmpty() ? QString() : "\t" + mark) << "\n";
     }
@@ -466,9 +468,13 @@ int main(int argc, char *argv[]) {
         hooks = std::make_unique<Hooks>(&backend);
     // The task list, a row for each task, for the window to show.
     TaskModel tasks(&backend);
-    // A look goes nowhere near GitHub, whatever its pomo.conf says: `true`
-    // stands in for gh as well, and answers nothing.
+    // A look goes nowhere near GitHub, whatever its pomo.conf says: it shows
+    // the issues its files hold and asks for no others, and `true` stands in
+    // for gh, so that an issue marked done in a look is closed nowhere but
+    // in the look's own files.
     GitHub github(&backend, looking ? "true" : QString());
+    if (looking)
+        github.stayOffline();
     quitGracefully(&app);
 
     QQmlApplicationEngine engine;

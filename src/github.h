@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <functional>
@@ -22,9 +23,12 @@
 // it again: switched on, the source is whom the timer asks for both.
 //
 // Nothing waits for gh. It is started and left to answer, and the window and
-// the timer go on meanwhile.
+// the timer go on meanwhile. When no answer comes of it the task list keeps
+// the issues of the last one, and failure() says what was wrong until a
+// refresh works.
 class GitHub : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QString failure READ failure NOTIFY failureChanged)
 
 public:
     // gh is looked for on the PATH each time it is needed; tests pass their
@@ -33,17 +37,45 @@ public:
     ~GitHub() override;
 
     // Whether pomo.conf switches the source on, as it said when Pomo started.
+    // Off, the task list holds no issues, and is told so here.
     bool enabled() const { return m_enabled; }
+    // Whether a pomo.conf switches the source on, for whoever has no source
+    // to ask: `pomo tasks`, with Pomo closed.
+    static bool switchedOn(const QString &settingsFile);
 
     // Brings the issues in the task list up to date: one search for the open
     // issues assigned to whoever is signed in to gh, whose answer goes to
     // the task list when it comes. One that is under way is not started a
     // second time. With the source off, nothing is run.
+    //
+    // An answer says nothing of an issue that GitHub was told to close or
+    // to open again while the answer was on its way: it may be from before
+    // the change, and the task is left to the one who made it.
     Q_INVOKABLE void refresh();
+    // Whether a refresh is under way: GitHub was asked, and has not answered
+    // yet.
+    bool refreshing() const { return m_refreshing; }
+
+    // What was wrong when the issues were last to be refreshed, for the
+    // window to say in its notes: "no gh" when gh is not installed, "not
+    // signed in" when nobody is signed in to it, "no answer" for anything
+    // else, which as far as gh tells is no network. Empty once a refresh has
+    // worked, and before any was tried. It is a word and not a sentence, so
+    // that the sentence follows the language. The task list has the issues
+    // of the last answer meanwhile.
+    QString failure() const;
+
+    // From here on GitHub is asked for nothing: the task list keeps the
+    // issues it has, and there is no failure to tell of. A look at the
+    // window does this, which is to show what its files hold and go nowhere.
+    void stayOffline() { m_offline = true; }
 
     // How long gh is given to answer before it is given up on. Tests shorten
     // it.
     void setPatience(int ms) { m_patience = ms; }
+
+signals:
+    void failureChanged();
 
 private:
     // What came of running gh: it did what it was asked and printed this, or
@@ -70,7 +102,15 @@ private:
     QPointer<Backend> m_backend;
     QString m_gh;
     bool m_enabled = false;
+    bool m_offline = false;
     bool m_refreshing = false;
+    // The issues, by id, that GitHub is being told to close or to open
+    // again at this moment, and those it was told of since the search under
+    // way was started. That search may answer as things were before or
+    // after, so of these issues its answer is taken to say nothing.
+    QSet<QString> m_telling, m_toldMeanwhile;
+    // How the last refresh ended.
+    Answer::Kind m_ended = Answer::Fine;
     // A search took a second or so over a good network when this was written.
     int m_patience = 30000;
 };
