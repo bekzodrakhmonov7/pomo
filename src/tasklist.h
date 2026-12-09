@@ -5,14 +5,19 @@
 #include <QVector>
 #include <functional>
 
-// The task list: the tasks the focus sessions are spent on, and the file
-// they are kept in, in Pomo's state directory beside the saved timer and the
-// history. Nothing else reads or writes that file: the timer asks here for
-// its current task, the stats for what a task is called now, and
-// `pomo tasks` for what to print.
+// The task list, and the file it is kept in, in Pomo's state directory
+// beside the saved timer and the history.
 //
-// A task that is no longer open stays in the file, so the stats can still
-// name it and the change that took it off the list can be taken back.
+// The task list is the open tasks, the ones the focus sessions are spent
+// on: what open() gives, and what named() and findOrAdd() look among. This
+// class keeps more than the list. A task that is no longer open, because it
+// is done, removed, gone or set aside, has left the task list and stays
+// here and in the file, so the stats can still name it and the change that
+// took it off the list can be taken back. task() finds any of them.
+//
+// Nothing else reads or writes that file: the timer asks here for its
+// current task, the stats for what a task is called now, and `pomo tasks`
+// for what to print.
 class TaskList {
 public:
     // Where a task comes from. A local task is one made in Pomo itself. One
@@ -213,6 +218,7 @@ private:
     Clock m_clock;
     // Whether the GitHub source is switched on.
     bool m_gitHub = true;
-    // Every task there has been, in the order added.
+    // Every task there has been, in the order added: the task list, which
+    // is the open ones among them, and those that have left it.
     QVector<Task> m_tasks;
 };

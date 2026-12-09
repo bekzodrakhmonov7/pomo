@@ -308,7 +308,7 @@ void TaskList::makeAgain(const Change &change) {
     }
 }
 
-// The whole list, done tasks too, written in one piece.
+// Every task, those that have left the task list too, written in one piece.
 void TaskList::save() const {
     QDir().mkpath(QFileInfo(m_file).absolutePath());
     QJsonArray tasks;
