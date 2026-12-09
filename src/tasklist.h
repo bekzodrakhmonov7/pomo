@@ -116,6 +116,10 @@ public:
     // so the issue is the same task whenever GitHub names it again, and
     // whatever becomes of its title. No local task's id looks like one.
     static QString issueId(const QString &repository, int number);
+    // The repository in an issue's id, as owner/name: what still says where
+    // an issue is once the task list no longer knows the task. An id that
+    // is not an issue's, as no local task's is, has none.
+    static QString repositoryIn(const QString &id);
     // Takes in what GitHub answered: the open issues assigned to the user,
     // all of them. The answer replaces the issues the task list had. Each
     // one it has no task for becomes a task, whose source is GitHub and

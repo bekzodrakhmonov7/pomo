@@ -101,3 +101,33 @@ QVector<Stats::TaskTotal> Stats::byTask(const QString &stateDirectory, const Tas
                      [](const TaskTotal &a, const TaskTotal &b) { return a.minutes > b.minutes; });
     return totals;
 }
+
+QVector<Stats::Group> Stats::byRepository(const QString &stateDirectory) {
+    const TaskList tasks(stateDirectory);
+    QVector<Group> groups;
+    for (const TaskTotal &total : byTask(stateDirectory, tasks)) {
+        // An issue belongs to its repository: the one the task list has
+        // for it, and where the list no longer knows the task, the one its
+        // id is made of. Any other task belongs to the local tasks. The
+        // sessions of no task have neither an id nor a name.
+        const TaskList::Task task = tasks.task(total.id);
+        const QString repository = task.id.isEmpty() ? TaskList::repositoryIn(total.id) : task.repository;
+        Group group;
+        if (!repository.isEmpty()) {
+            group.kind = Group::Repository;
+            group.name = repository;
+        } else if (!total.id.isEmpty() || !total.task.isEmpty()) {
+            group.kind = Group::LocalTasks;
+        }
+        auto it = std::find_if(groups.begin(), groups.end(), [&](const Group &known) {
+            return known.kind == group.kind && known.name == group.name;
+        });
+        if (it == groups.end())
+            it = groups.insert(groups.end(), group);
+        it->sessions += total.sessions;
+        it->minutes += total.minutes;
+    }
+    std::stable_sort(groups.begin(), groups.end(),
+                     [](const Group &a, const Group &b) { return a.minutes > b.minutes; });
+    return groups;
+}

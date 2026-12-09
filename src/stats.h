@@ -48,4 +48,29 @@ QVector<TaskTotal> byTask(const QString &stateDirectory);
 // as a Pomo that is open does: the list is then not read a second time.
 QVector<TaskTotal> byTask(const QString &stateDirectory, const TaskList &tasks);
 
+// What the focus went to: the sessions and minutes of the history added up
+// by repository. The issues of one repository are a group, the local tasks
+// are one group together, and the sessions of no task are a group of their
+// own. Every session is in one group, a group is there only when it has a
+// session, and the most minutes come first.
+//
+// The group of a session follows from its task, as the stats by task have
+// it. An issue belongs to the repository the task list has for it, and one
+// the list no longer knows to the repository in its id. Every other task
+// belongs to the local tasks, and so does a session written before there
+// was a list, with a name and no id. What has become of a task changes
+// nothing: done, removed, gone or set aside, it is counted where it
+// belongs.
+//
+// This is what `pomo stats --by-repository` prints.
+struct Group {
+    enum Kind { Repository, LocalTasks, NoTask };
+    Kind kind = NoTask;
+    // A repository's owner and name, as in acme/app. The local tasks and no
+    // task have no name here: whoever shows them has words of its own.
+    QString name;
+    int sessions = 0, minutes = 0;
+};
+QVector<Group> byRepository(const QString &stateDirectory);
+
 }  // namespace Stats

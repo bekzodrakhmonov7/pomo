@@ -18,6 +18,7 @@ state it needs already is, and leaves what the next step expects.
 | --- | --- | --- |
 | `timer_tests` | Phases, sessions, the day's count, history, undo of the timer, restarts, sleep, the saved timer | `Rig` |
 | `tasklist_tests` | The task list without the window: `pomo task`, saving, stats by task, done and removed | `Rig` |
+| `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task | `Rig`; for issues, `Window` and its `gh` |
 | `alarm_tests` | The alarm and the notification at the end of a phase | `Bell` |
 | `quiet_tests` | Quiet focus (Do Not Disturb) | `Hush` |
 | `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, a `Control` made by hand |
@@ -79,6 +80,11 @@ focus sessions out, the breaks skipped; a window test calls it in `before`
 or on `w.rig`. By hand it is `rig.backend->toggle()` and
 `rig.pass(qint64(rig.backend->total()) * 1000)`, which leaves the break
 waiting to be started.
+
+Given an issue's title, `finish` spends the sessions on the issue, but only
+once the issue is in the task list: before GitHub's answer is in, the title
+adds a local task of that name. Wait for the issue's row first, as
+`anIssuesSessionsCountForItsRepository` does.
 
 The smoke script has no clock to move. It writes a `timer.json` that runs
 out in three seconds and starts `pomo resume &`, and where only the stats

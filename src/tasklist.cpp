@@ -109,15 +109,22 @@ QVector<TaskList::Task> TaskList::open() const {
     return open;
 }
 
+// A repository is an owner and a name, in the letters GitHub allows them.
+// Nothing else gets into an issue's id, which is a field of a line of the
+// history.
+static const char ownerAndName[] = "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+";
+
 QString TaskList::issueId(const QString &repository, int number) {
     return QString("%1#%2").arg(repository).arg(number);
 }
 
+QString TaskList::repositoryIn(const QString &id) {
+    static const QRegularExpression issue(QString("^(%1)#[1-9][0-9]*$").arg(ownerAndName));
+    return issue.match(id).captured(1);
+}
+
 bool TaskList::takeIssues(const QVector<Issue> &answer, const QSet<QString> &unsure) {
-    // A repository is an owner and a name, in the letters GitHub allows
-    // them. Nothing else gets into an id, which is a field of a line of the
-    // history.
-    static const QRegularExpression ownerAndName("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
+    static const QRegularExpression repository(QString("^%1$").arg(ownerAndName));
     // A source that is switched off has asked nothing, and has no answer.
     if (!m_gitHub)
         return false;
@@ -125,7 +132,7 @@ bool TaskList::takeIssues(const QVector<Issue> &answer, const QSet<QString> &uns
     QSet<QString> given;
     for (const Issue &issue : answer) {
         const QString name = tidy(issue.title);
-        if (issue.number <= 0 || name.isEmpty() || !ownerAndName.match(issue.repository).hasMatch())
+        if (issue.number <= 0 || name.isEmpty() || !repository.match(issue.repository).hasMatch())
             continue;
         const QString id = issueId(issue.repository, issue.number);
         given.insert(id);
