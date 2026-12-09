@@ -16,6 +16,11 @@ A focus phase. One that ran down to zero is finished, and is added to the
 day's count of sessions and to its task. One that was skipped or restarted is
 added to neither.
 
+**Stats**:
+The counts of finished focus sessions: for the day, the week, all time, and
+by task.
+_Avoid_: Analytics
+
 ### Tasks
 
 **Task**:
@@ -23,20 +28,24 @@ Something the user wants to get done: a line in the task list, with a name.
 It is open until the user marks it done.
 
 **Source**:
-Where a task comes from: made in Pomo itself (local), or taken from GitHub
-Issues. Every task has exactly one source.
+Where a task comes from: made in Pomo itself (local), or an issue on GitHub
+that is open and assigned to the user, in any repository. Every task has
+exactly one source.
 
 **Task list**:
-The open tasks the user picks from. It is a standing list: it does not start
-over with a new day.
+The open tasks from every source, as one list. It is a standing list: it does
+not start over with a new day.
 
 **Current task**:
-The one task from the task list that focus sessions are being added to. There
-may be none.
+The one task that focus sessions are being added to. There may be none. It is
+remembered until the user picks another, marks it done or clears it. A
+finished focus session is added to the task that is current when the session
+ends.
 
 **Done**:
 What a task is after the user has marked it. Only the user marks a task done;
-Pomo never does it for them.
+the end of a focus session marks nothing. Marking an issue done closes it on
+GitHub.
 _Avoid_: Closed (closing is what happens to the window)
 
 **No task**:
