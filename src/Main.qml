@@ -179,6 +179,7 @@ ApplicationWindow {
     // The window's own keys and what each does, as the shortcuts list them.
     readonly property var keys: [
         ["T", qsTr("Show the tasks or the timer")],
+        ["G", qsTr("Show or hide the stats")],
         ["N", qsTr("Clear the current task")],
         ["Ctrl+Z", qsTr("Undo")],
         ["Ctrl+Shift+Z", qsTr("Redo")],
@@ -190,14 +191,16 @@ ApplicationWindow {
     ]
 
     // What the shortcuts list, from the top: the keys of each view under the
-    // view's name, the view that is up first, then the window's own. A
-    // heading is a row with no key.
+    // view's name, the view that is up first and the others in the order
+    // they have here, then the window's own. A heading is a row with no key.
     readonly property var shortcuts: {
-        const views = [[qsTr("Tasks"), taskList.keys], [qsTr("Timer"), timer.keys]]
-        if (win.view === "timer")
-            views.reverse()
+        const views = [["tasks", qsTr("Tasks"), taskList.keys], ["timer", qsTr("Timer"), timer.keys],
+                       ["stats", qsTr("Stats"), statsView.keys]]
+        const sections = views.filter(([view]) => view === win.view)
+            .concat(views.filter(([view]) => view !== win.view))
+            .map(([view, heading, keys]) => [heading, keys])
         const rows = []
-        for (const [heading, keys] of views.concat([[qsTr("Everywhere"), win.keys]])) {
+        for (const [heading, keys] of sections.concat([[qsTr("Everywhere"), win.keys]])) {
             rows.push({ row: rows.length, key: "", text: heading })
             for (const [key, text] of keys)
                 rows.push({ row: rows.length, key: key, text: text })
@@ -374,6 +377,7 @@ ApplicationWindow {
                                 delegate: Label {
                                     required property var modelData
                                     readonly property bool heading: modelData.key === ""
+                                    objectName: heading ? "heading" : "description"
                                     Layout.row: modelData.row
                                     Layout.column: heading ? 0 : 1
                                     Layout.columnSpan: heading ? 2 : 1

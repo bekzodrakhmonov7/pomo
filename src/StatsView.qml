@@ -67,6 +67,12 @@ ColumnLayout {
     Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(1) }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.window.leaveStats() }
 
+    // The same keys with what each does, as the shortcuts list them.
+    readonly property var keys: [
+        ["↑ ↓ / K J", qsTr("Move the cursor")],
+        ["Esc", qsTr("Go back")],
+    ]
+
     // What the view is, and which days it is of.
     ColumnLayout {
         Layout.alignment: Qt.AlignHCenter

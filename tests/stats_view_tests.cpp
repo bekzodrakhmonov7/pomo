@@ -82,6 +82,46 @@ static qreal filled(QQuickItem *row)
     return bar && track && bar->isVisible() && track->width() > 0 ? bar->width() / track->width() : -1;
 }
 
+// What the shortcuts list, from the top down: each heading with the keys
+// under it, as in "Stats: ↑ ↓ / K J, Esc".
+static QStringList sections(const Window &w)
+{
+    QQuickItem *list = item(w.window->contentItem(), "shortcuts");
+    if (!list)
+        return {};
+    const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
+    const QList<QQuickItem *> headings = items(list, "heading"), keys = items(list, "key");
+    QStringList sections;
+    for (qsizetype i = 0; i < headings.size(); ++i) {
+        QStringList under;
+        for (QQuickItem *key : keys) {
+            if (top(key) > top(headings.at(i)) && (i + 1 == headings.size() || top(key) < top(headings.at(i + 1))))
+                under << key->property("text").toString();
+        }
+        sections << headings.at(i)->property("text").toString() + ": " + under.join(", ");
+    }
+    return sections;
+}
+
+// The keys the shortcuts list with what each does, from the top down, as
+// in "G: Show or hide the stats": a key and the words beside it.
+static QStringList described(const Window &w)
+{
+    QQuickItem *list = item(w.window->contentItem(), "shortcuts");
+    if (!list)
+        return {};
+    const auto middle = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height() / 2)).y(); };
+    const QList<QQuickItem *> descriptions = items(list, "description");
+    QStringList described;
+    for (QQuickItem *key : items(list, "key")) {
+        for (QQuickItem *description : descriptions) {
+            if (qAbs(middle(key) - middle(description)) <= description->height() / 2)
+                described << key->property("text").toString() + ": " + description->property("text").toString();
+        }
+    }
+    return described;
+}
+
 // Ten issues assigned to me, each in a repository of its own: "Issue 1" in
 // acme/app1 to "Issue 10" in acme/app10. Handed to a Window, to be done
 // before it opens.
@@ -504,6 +544,54 @@ private slots:
         const QSignalSpy quit(&w.engine, &QQmlEngine::quit);
         QTest::keyClick(w.window, Qt::Key_Q, Qt::ControlModifier);
         QTRY_COMPARE(quit.count(), 1);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theShortcutsListTheStatsViewsKeysUnderAHeadingOfTheirOwn()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+        // Over the stats, the keys of the stats come first, under their
+        // name; then those of the other two views, and the window's own,
+        // with G among them.
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        QTRY_COMPARE(sections(w), (QStringList{"Stats: ↑ ↓ / K J, Esc",
+                                               "Tasks: ↑ ↓ / K J, Enter, Esc, X, A, E, Delete, F5",
+                                               "Timer: Space, S, R, Shift+R, + / ↑, - / ↓, X",
+                                               "Everywhere: T, G, N, Ctrl+Z, Ctrl+Shift+Z, M, D, ?, Q, Ctrl+Q"}));
+        QCOMPARE(described(w).mid(0, 2), (QStringList{"↑ ↓ / K J: Move the cursor", "Esc: Go back"}));
+        QVERIFY(described(w).contains("G: Show or hide the stats"));
+
+        // Over the task list and over the timer the view that is up comes
+        // first as before, and the stats after the two.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("tasks"));
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTRY_COMPARE(sections(w).value(0), QString("Tasks: ↑ ↓ / K J, Enter, Esc, X, A, E, Delete, F5"));
+        QCOMPARE(sections(w).value(1), QString("Timer: Space, S, R, Shift+R, + / ↑, - / ↓, X"));
+        QCOMPARE(sections(w).value(2), QString("Stats: ↑ ↓ / K J, Esc"));
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("timer"));
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTRY_COMPARE(sections(w).value(0), QString("Timer: Space, S, R, Shift+R, + / ↑, - / ↓, X"));
+        QCOMPARE(sections(w).value(1), QString("Tasks: ↑ ↓ / K J, Enter, Esc, X, A, E, Delete, F5"));
+        QCOMPARE(sections(w).value(2), QString("Stats: ↑ ↓ / K J, Esc"));
+        QCOMPARE(sections(w).size(), 4);
+
+        // The heading and the words are in the language.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(sections(w).value(0), QString("Statistik: ↑ ↓ / K J, Esc"));
+        QCOMPARE(described(w).mid(0, 2), (QStringList{"↑ ↓ / K J: Cursor bewegen", "Esc: Zurück"}));
+        QVERIFY(described(w).contains("G: Statistik ein- oder ausblenden"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

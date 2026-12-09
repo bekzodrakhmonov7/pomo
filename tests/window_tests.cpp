@@ -372,7 +372,7 @@ private slots:
         // of the current task in the other.
         QCOMPARE(keys().count("X"), 2);
         // Undo and redo are keys of neither: they come with the window's.
-        QCOMPARE(keys().mid(keys().indexOf("T"), 4), (QStringList{"T", "N", "Ctrl+Z", "Ctrl+Shift+Z"}));
+        QCOMPARE(keys().mid(keys().indexOf("T"), 5), (QStringList{"T", "G", "N", "Ctrl+Z", "Ctrl+Shift+Z"}));
 
         // Over the timer, the timer's do.
         QTest::keyClick(w.window, Qt::Key_Question);
