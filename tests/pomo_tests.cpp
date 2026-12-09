@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "quiet.h"
+#include "tasklist.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -70,6 +71,15 @@ static bool writeFile(const QString &path, const QByteArray &contents) {
 static QString readFile(const QString &path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+// The names of the open tasks, read from Pomo's files the way `pomo tasks`
+// reads them, whether or not a Pomo is open on them.
+static QStringList openTasks(const QTemporaryDir &dir) {
+    QStringList names;
+    for (const TaskList::Task &task : TaskList(dir.path()).open())
+        names << task.name;
+    return names;
 }
 
 // A program for the tests to hand over in place of a real one.
@@ -608,6 +618,51 @@ private slots:
         QCOMPARE(again->task(), QString("Problem set 1"));
         again->setTask("");
         QCOMPARE(Rig::Reopen(rig)->task(), QString());
+    }
+
+    void aNamedTaskGoesOnTheTaskList()
+    {
+        Rig rig;
+        QCOMPARE(openTasks(rig.dir), QStringList());
+        rig.backend->setTask("Lecture 3");
+        QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
+
+        // It is a local task, open, and added at that moment.
+        const TaskList::Task task = TaskList(rig.dir.path()).open().first();
+        QVERIFY(!task.id.isEmpty());
+        QCOMPARE(task.source, TaskList::Local);
+        QCOMPARE(task.state, TaskList::Open);
+        QCOMPARE(task.addedAt, rig.now);
+
+        // Naming it again, however it is typed, picks it and makes no twin.
+        rig.backend->setTask("Problem set 1");
+        rig.backend->setTask("  Lecture 3\t\n");
+        QCOMPARE(rig.backend->task(), QString("Lecture 3"));
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1"}));
+        QCOMPARE(TaskList(rig.dir.path()).open().first().id, task.id);
+
+        // Clearing the current task takes nothing off the list.
+        rig.backend->setTask("");
+        QCOMPARE(rig.backend->task(), QString());
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1"}));
+    }
+
+    void theTaskListSurvivesARestartAndANewDay()
+    {
+        Rig rig;
+        rig.backend->setTask("Lecture 3");
+        rig.backend->setTask("Problem set 1");
+        rig.backend.reset();
+
+        // The next morning the current task is still the current task, and
+        // naming one of yesterday's picks it from the list.
+        rig.now += 20 * 3600000;
+        Rig::Reopen next(rig);
+        QCOMPARE(next->task(), QString("Problem set 1"));
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1"}));
+        next->setTask("Lecture 3");
+        next->setTask("Reading");
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1", "Reading"}));
     }
 
     void holdingMinusEndsThePhaseWithoutShrinkingTheNextOne()

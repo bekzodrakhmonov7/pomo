@@ -118,7 +118,7 @@ bool Control::handle(const QString &command) {
     else if (command == "longer") m_backend->adjust(1);
     else if (command == "shorter") m_backend->adjust(-1);
     else if (command == "show") emit showRequested();
-    // What the sessions are for; with nothing after it, for nothing.
+    // The current task, by its name; with nothing after it, there is none.
     else if (command == "task" || command.startsWith("task ")) m_backend->setTask(command.mid(5));
     // Asks only whether a Pomo is there.
     else if (command == "ping") {}

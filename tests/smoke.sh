@@ -49,7 +49,7 @@ until_true() {
 }
 alive() { kill -0 "$1" 2>/dev/null; }
 
-ok "--help lists the commands"            '"$P" --help | grep -q "widget install"'
+ok "--help lists the commands"            '"$P" --help | grep -q "widget install" && "$P" --help | grep -q "^  tasks "'
 ok "--version prints a version"           '"$P" --version | grep -Eq "^pomo [0-9]+\.[0-9]+\.[0-9]+$"'
 ok "an unknown command exits 1"           '! "$P" bogus 2>/dev/null'
 ok "alarm without on or off exits 1"      '! "$P" alarm 2>/dev/null'
@@ -59,6 +59,7 @@ ok "status with no Pomo exits 3"          '[ $rc -eq 3 ]'
 ok "pause with no Pomo exits 3"           '[ $rc -eq 3 ]'
 ok "quit with no Pomo is no error"        '"$P" quit'
 ok "stats count nothing yet"              '"$P" stats | grep -q "Today: *0 sessions"'
+ok "tasks lists nothing yet, and exits 0" '"$P" tasks && [ -z "$("$P" tasks)" ]'
 
 plugin="$XDG_CONFIG_HOME/omarchy/plugins/pomo.timer"
 mkdir -p "$HOME/.config"
@@ -77,12 +78,17 @@ ok "status says focus runs"               '"$P" status | grep -q "^focus running
 ok "status --json counts the time left"   '"$P" status --json | grep -q "\"remaining\":1[45][0-9][0-9]"'
 ok "focus turned Do Not Disturb on"       'until_true "grep -q \"setDnd on\" \"$log\""'
 ok "start leaves a running timer running" '"$P" start && "$P" status >/dev/null'
-ok "no task says nothing and exits 1"     '[ -z "$("$P" task)" ]'
-ok "task names what the sessions are for" '"$P" task Lecture 3:  inverses && [ "$("$P" task)" = "Lecture 3: inverses" ]'
+"$P" task; rc=$?
+ok "no current task says nothing, exits 1" '[ $rc -eq 1 ] && [ -z "$("$P" task)" ]'
+ok "task adds a task and makes it current" '"$P" task Lecture 3:  inverses && [ "$("$P" task)" = "Lecture 3: inverses" ]'
 ok "status ends with the task"            '"$P" status | grep -q "session 1/4 Lecture 3: inverses$"'
 ok "status --json carries the task"       '"$P" status --json | grep -q "\"task\":\"Lecture 3: inverses\""'
-ok "task --clear names nothing"           '"$P" task --clear && ! "$P" task'
+ok "task --clear clears the current task" '"$P" task --clear && ! "$P" task'
+ok "and leaves it in the task list"       '[ "$("$P" tasks)" = "Lecture 3: inverses" ]'
 ok "task with an unknown switch exits 1"  '! "$P" task --bogus 2>/dev/null'
+"$P" task Lecture 3
+ok "tasks lists the open tasks as added"  '[ "$("$P" tasks)" = "$(printf "Lecture 3: inverses\nLecture 3")" ]'
+ok "naming a task again makes no second"  '"$P" task Lecture   3: inverses && [ "$("$P" task)" = "Lecture 3: inverses" ] && [ "$("$P" tasks | wc -l)" -eq 2 ]'
 "$P" task Lecture 3
 "$P" pause; "$P" pause; "$P" status >/dev/null; rc=$?
 ok "pause pauses, once"                   '[ $rc -eq 1 ]'
@@ -93,6 +99,7 @@ ok "quitting lifts Do Not Disturb"        '[ "$(cat "$box/dnd")" = off ]'
 ok "quitting removes state.json"          '[ ! -e "$state" ]'
 ok "the running timer was saved"          'grep -q "\"running\":true" "$XDG_STATE_HOME/pomo/timer.json"'
 ok "a closed Pomo still knows its task"   '[ "$("$P" task)" = "Lecture 3" ]'
+ok "and tasks still lists them"           '[ "$("$P" tasks)" = "$(printf "Lecture 3: inverses\nLecture 3")" ]'
 ok "stats --by-task lists nothing yet"    '[ -z "$("$P" stats --by-task)" ]'
 
 # A login after a phase was cut short.

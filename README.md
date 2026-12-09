@@ -150,7 +150,8 @@ For scripts and keybindings:
 | `pomo status [--json]` | What the timer is doing |
 | `pomo stats` | Focus sessions finished today, this week, and ever |
 | `pomo stats --by-task` | The sessions and the time each task took |
-| `pomo task [<name>]` | What the focus sessions are for: says it, or names it; `--clear` names nothing |
+| `pomo task [<name>]` | The current task: prints it, or picks the task of that name, adding it when it's new; `--clear` clears it |
+| `pomo tasks` | The open tasks, one a line |
 | `pomo resume` | Carry on in the background if a phase was running |
 | `pomo quit` | Quit Pomo, even while a phase runs |
 
@@ -184,7 +185,7 @@ for anything that wants to show it:
 | `endsAt` | When a running phase ends, in milliseconds since 1970; 0 when paused |
 | `waitingSince` | When the phase before this one ran out, if nobody has touched the timer since; else 0 |
 | `completed` | Focus sessions finished today |
-| `task` | What the sessions are for, as `pomo task` named it; empty when nothing is |
+| `task` | The current task's name; empty when there is none |
 | `cyclePosition`, `cycleLength` | Session 2 of 4 |
 | `alarm`, `quiet` | Whether each is switched on |
 | `silenced` | Whether Pomo is holding Do Not Disturb right now |
@@ -220,15 +221,25 @@ was, and the task it was for, when it had one. `pomo stats` counts them.
 
 ## Tasks
 
+Pomo keeps a task list: what there is to do, a name for each task. One of
+them can be the current task, the one your focus sessions are added to.
+
 ```sh
 pomo task Lecture 3: Multiplication and inverses
 ```
 
-says what the focus sessions are for. The window shows it under the phase,
-and every session finished from then on is written down with it, until
-another task is named or `pomo task --clear` names none. Pomo has to be open
-to be told; `pomo task` alone prints the task, and exits 1 when there is
-none. `pomo stats --by-task` adds the sessions up:
+makes the open task of that name the current task, and adds it to the task
+list first when there is none: naming the same task twice makes one task. A
+name is kept to one line of at most 120 characters. The window shows the
+current task under the phase, and every session finished from then on is
+written down with it, until another task is picked or `pomo task --clear`
+leaves none. The current task is remembered when Pomo is closed and when a
+new day begins. Pomo has to be open to be told; `pomo task` alone prints the
+current task, and exits 1 when there is none.
+
+`pomo tasks` prints the open tasks, one a line, in the order they were
+added. It reads the task list as it was saved, so it works with Pomo closed.
+`pomo stats --by-task` adds the sessions up:
 
 ```
    6 sessions    2 h 30 min  Lecture 3: Multiplication and inverses

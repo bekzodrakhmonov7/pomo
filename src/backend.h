@@ -7,6 +7,8 @@
 #include <QVector>
 #include <functional>
 
+#include "tasklist.h"
+
 // The timer itself: which phase it is in, how long is left, and what comes
 // next. Time comes from an injected clock and notifications go through an
 // injected notifier, so tests can run a whole cycle without waiting.
@@ -66,13 +68,13 @@ public:
     bool waiting() const { return m_waitingSince > 0; }
     qint64 waitingSince() const { return m_waitingSince; }
 
-    // What the focus sessions are for, in the user's words, or empty. It is
-    // kept until it is changed, and written beside every session finished
-    // under it. Naming a task doesn't count as touching the timer.
+    // The current task's name, or empty when there is none. The current
+    // task is kept until it is changed, and every focus session finished
+    // under it is written down with it. Setting it picks the open task of
+    // that name from the task list, adding one when there is none; an empty
+    // name clears it. Neither counts as touching the timer.
     QString task() const { return m_task; }
-    void setTask(const QString &task);
-    // A task as Pomo keeps it: one line, and not a long one.
-    static QString tidyTask(const QString &task);
+    void setTask(const QString &name);
 
     // Clock time the phase ends while running, or 0 while paused.
     qint64 endsAt() const { return m_running ? m_endMs : 0; }
@@ -161,6 +163,7 @@ private:
     Clock m_clock;
     Clock m_awake;
     Notifier m_notifier;
+    TaskList m_tasks;
     Gate m_gate;
     Dismisser m_dismisser;
     QString m_noted;           // The notification still on the screen.

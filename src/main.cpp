@@ -32,6 +32,7 @@
 #include "control.h"
 #include "hooks.h"
 #include "quiet.h"
+#include "tasklist.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -126,7 +127,7 @@ static int printStatus(bool json) {
             << clockText(state.value("remaining").toInt()) << " session "
             << state.value("cyclePosition").toInt() << "/" << state.value("cycleLength").toInt();
         // The task, when there is one, is the rest of the line.
-        const QString name = Backend::tidyTask(state.value("task").toString());
+        const QString name = TaskList::tidy(state.value("task").toString());
         out << (name.isEmpty() ? QString() : " " + name) << "\n";
     }
     return running ? 0 : 1;
@@ -140,8 +141,10 @@ static QString stateDirectory() {
     return base + "/pomo";
 }
 
-// Says what the sessions are for, or sets it: `pomo task`, `pomo task write
-// chapter 3`, `pomo task --clear`. Setting it needs a Pomo that is open.
+// Says what the current task is, or changes it: `pomo task` prints its name,
+// `pomo task write chapter 3` picks the open task of that name, adding it to
+// the task list when there is none, and `pomo task --clear` leaves no current
+// task. Changing it needs a Pomo that is open.
 static int task(const QStringList &words) {
     if (words.isEmpty()) {
         // The open Pomo knows best; a closed one left it in the saved timer.
@@ -151,7 +154,7 @@ static int task(const QStringList &words) {
             if (saved.open(QIODevice::ReadOnly))
                 state = QJsonDocument::fromJson(saved.read(65536)).object();
         }
-        const QString name = Backend::tidyTask(state.value("task").toString());
+        const QString name = TaskList::tidy(state.value("task").toString());
         if (name.isEmpty())
             return 1;
         QTextStream(stdout) << name << "\n";
@@ -159,12 +162,21 @@ static int task(const QStringList &words) {
     }
     if (words == QStringList{"--clear"})
         return runCommand("task");
-    const QString name = Backend::tidyTask(words.join(' '));
+    const QString name = TaskList::tidy(words.join(' '));
     if (name.isEmpty() || name.startsWith("--")) {
-        QTextStream(stderr) << "Usage: pomo task [<what the sessions are for> | --clear]\n";
+        QTextStream(stderr) << "Usage: pomo task [<the task's name> | --clear]\n";
         return 1;
     }
     return runCommand("task " + name);
+}
+
+// The open tasks, a name a line. The task list is read from its file, so no
+// Pomo needs to be open.
+static int printTasks() {
+    QTextStream out(stdout);
+    for (const TaskList::Task &task : TaskList(stateDirectory()).open())
+        out << task.name << "\n";
+    return 0;
 }
 
 static int printTaskStats() {
@@ -298,6 +310,8 @@ int main(int argc, char *argv[]) {
             words << QString::fromLocal8Bit(argv[i]);
         return task(words);
     }
+    if (command == "tasks")
+        return printTasks();
     if (command == "--version" || command == "-v" || command == "version") {
         QTextStream(stdout) << "pomo " << POMO_VERSION << "\n";
         return 0;
@@ -326,7 +340,8 @@ int main(int argc, char *argv[]) {
                                "  status [--json] Say what the timer is doing; exits 0 running, 1 paused, 3 not open\n"
                                "  stats           Count the focus sessions finished today, this week, and ever\n"
                                "  stats --by-task Count the sessions and the time each task took\n"
-                               "  task [<name>]   Say what the focus sessions are for, or name it; --clear names nothing\n"
+                               "  task [<name>]   Print the current task, or pick one by name, adding it when it's new; --clear picks none\n"
+                               "  tasks           Print the open tasks, one a line\n"
                                "  resume          Open Pomo out of sight if a phase was running when it last quit\n"
                                "  quit            Quit Pomo, even while a phase runs\n"
                                "  widget install  Add the Pomo timer to the Omarchy bar\n"

@@ -62,7 +62,8 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
       m_awake(awake ? awake : clock ? clock : awakeMs),
       m_notifier(notifier ? notifier : [](const QString &title, const QString &body) {
           return sendNotification(title, body, tr("Start"));
-      }) {
+      }),
+      m_tasks(QFileInfo(m_stateFile).absolutePath(), m_clock) {
     // Only the real notification is one to take down again.
     if (!notifier)
         m_dismisser = [](const QString &title) {
@@ -146,16 +147,12 @@ void Backend::record(qint64 endedMs, qint64 lengthMs) {
     file.write(line + '\n');
 }
 
-QString Backend::tidyTask(const QString &task) {
-    // One line with no tabs, so it stays one field of the history.
-    return task.simplified().left(120).trimmed();
-}
-
-void Backend::setTask(const QString &task) {
-    const QString tidy = tidyTask(task);
-    if (tidy == m_task)
+void Backend::setTask(const QString &name) {
+    // A name with nothing in it finds no task, which clears the current one.
+    const QString task = m_tasks.findOrAdd(name).name;
+    if (task == m_task)
         return;
-    m_task = tidy;
+    m_task = task;
     saveState();
     emit stateChanged();
 }
@@ -169,7 +166,7 @@ QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile) {
         const QList<QByteArray> fields = file.readLine(1024).trimmed().split('\t');
         if (!QDateTime::fromString(QString::fromUtf8(fields.value(0)), Qt::ISODate).isValid())
             continue;
-        const QString task = tidyTask(QString::fromUtf8(fields.value(2)));
+        const QString task = TaskList::tidy(QString::fromUtf8(fields.value(2)));
         auto it = std::find_if(totals.begin(), totals.end(), [&](const TaskTotal &t) { return t.task == task; });
         if (it == totals.end())
             it = totals.insert(totals.end(), TaskTotal{task, 0, 0});
@@ -218,7 +215,7 @@ void Backend::loadState() {
     if (state.isEmpty())
         return;
     // The task outlives a timer that can't be read, and a new day.
-    m_task = tidyTask(state.value("task").toString());
+    m_task = TaskList::tidy(state.value("task").toString());
 
     const int phase = state.value("phase").toInt(-1);
     const qint64 totalMs = qint64(state.value("totalMs").toDouble());
