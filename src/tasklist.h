@@ -59,6 +59,18 @@ public:
         // an issue's repository and number, as GitHub writes them,
         // owner/name#12. A local task has no mark.
         QString mark() const;
+
+        // What others ask of a task, so that nobody but the task list has
+        // to read its state and source. Whether it is on the task list, an
+        // open task; whether it was marked done; and whether it is an
+        // issue, which comes from GitHub and is changed there.
+        bool isOpen() const { return state == Open; }
+        bool isDone() const { return state == Done; }
+        bool isIssue() const { return source == GitHub; }
+        // Whether it is an issue that GitHub has open, as far as the last
+        // answer says: one on the task list, or one set aside while its
+        // source is switched off.
+        bool isOpenOnGitHub() const { return isIssue() && (state == Open || state == Aside); }
     };
 
     // An issue as GitHub gives it: where it is, and what it is called there.

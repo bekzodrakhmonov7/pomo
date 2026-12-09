@@ -166,7 +166,7 @@ void Backend::setTask(const QString &name) {
 
 void Backend::pickTask(const QString &id) {
     const TaskList::Task task = m_tasks.task(id);
-    if (!task.id.isEmpty() && task.state == TaskList::Open)
+    if (!task.id.isEmpty() && task.isOpen())
         makeCurrent(task.id);
 }
 
@@ -194,7 +194,7 @@ void Backend::markDone(const QString &id, std::function<void(bool done)> then) {
     // An issue marked done is an issue closed on GitHub: the mark is made
     // when GitHub has been told, and not before.
     const TaskList::Task task = m_tasks.task(id);
-    if (m_teller && task.state == TaskList::Open && task.source == TaskList::GitHub) {
+    if (m_teller && task.isOpen() && task.isIssue()) {
         m_teller(task, Telling::Close, mark, std::move(then));
         return;
     }
@@ -249,10 +249,8 @@ void Backend::removeTask(const QString &id) {
 }
 
 bool Backend::leftToGitHub(const QString &id) {
-    const TaskList::Task task = m_tasks.task(id);
     // An issue set aside with its source is as open on GitHub as it was.
-    const bool open = task.state == TaskList::Open || task.state == TaskList::Aside;
-    if (task.id.isEmpty() || !open || task.source != TaskList::GitHub)
+    if (!m_tasks.task(id).isOpenOnGitHub())
         return false;
     emit announced(tr("Issues are changed on GitHub"));
     return true;
@@ -267,14 +265,14 @@ void Backend::takeIssues(const QVector<TaskList::Issue> &answer, const QSet<QStr
     // now, or one that is there to make again, of an issue that has left
     // the task list since. Neither is Ctrl+Z's any more: taken back or made
     // again, it would have GitHub told what GitHub told Pomo.
-    const auto forgetMarksNotLeft = [this](QVector<Step> &steps, TaskList::State left) {
+    const auto forgetMarks = [this](QVector<Step> &steps, bool (*overtaken)(const TaskList::Task &)) {
         steps.erase(std::remove_if(steps.begin(), steps.end(), [&](const Step &step) {
             return !step.ofTheTimer && step.change.kind == TaskList::Change::MarkedDone
-                   && m_tasks.task(step.change.id).state != left;
+                   && overtaken(m_tasks.task(step.change.id));
         }), steps.end());
     };
-    forgetMarksNotLeft(m_undo, TaskList::Done);
-    forgetMarksNotLeft(m_redo, TaskList::Open);
+    forgetMarks(m_undo, [](const TaskList::Task &marked) { return !marked.isDone(); });
+    forgetMarks(m_redo, [](const TaskList::Task &unmarked) { return !unmarked.isOpen(); });
     issuesDiffer(name);
 }
 
@@ -302,7 +300,7 @@ Backend::Step Backend::stepOf(const TaskList::Change &change) const {
     Step step;
     step.ofTheTimer = false;
     step.change = change;
-    step.wasCurrent = change.id == m_taskId && m_tasks.task(change.id).state != TaskList::Open;
+    step.wasCurrent = change.id == m_taskId && !m_tasks.task(change.id).isOpen();
     return step;
 }
 
@@ -345,7 +343,7 @@ bool Backend::focusUnderWay() const {
 }
 
 bool Backend::letGoOfATaskNoLongerOpen() {
-    if (m_taskId.isEmpty() || m_tasks.task(m_taskId).state == TaskList::Open || focusUnderWay())
+    if (m_taskId.isEmpty() || m_tasks.task(m_taskId).isOpen() || focusUnderWay())
         return false;
     m_taskId.clear();
     return true;
@@ -839,7 +837,7 @@ void Backend::noteIdle() {
 Backend::Snapshot Backend::snapshot() const {
     Snapshot s{m_phase, m_endMs, remainingMs(), m_totalMs, m_completed, m_running, {}, idle(), true, {}};
     std::copy(std::begin(m_lengths), std::end(m_lengths), s.lengths);
-    if (m_tasks.task(m_taskId).state != TaskList::Open)
+    if (!m_tasks.task(m_taskId).isOpen())
         s.keptTask = m_taskId;
     return s;
 }
@@ -869,7 +867,7 @@ void Backend::restore(const Snapshot &s) {
     // The task the phase had kept is let go of again by changed() where the
     // timer that comes back is not that phase under way.
     const bool regained = !s.keptTask.isEmpty() && m_taskId.isEmpty()
-                          && m_tasks.task(s.keptTask).state != TaskList::Open;
+                          && !m_tasks.task(s.keptTask).isOpen();
     if (regained)
         m_taskId = s.keptTask;
     changed();
@@ -898,7 +896,7 @@ void Backend::forgetTheTimers(QVector<Step> &steps) {
 
 bool Backend::isGitHubs(const Step &step) const {
     return m_teller && !step.ofTheTimer && step.change.kind == TaskList::Change::MarkedDone
-           && m_tasks.task(step.change.id).source == TaskList::GitHub;
+           && m_tasks.task(step.change.id).isIssue();
 }
 
 int Backend::placeOf(const QVector<Step> &steps, const TaskList::Change &change) {
