@@ -22,9 +22,24 @@ ColumnLayout {
     // As far apart as the window keeps the view from what is under it.
     spacing: 18
 
+    // The cursor: the row it is on. Each time the stats come up it is on the
+    // first row, with the list at its top.
+    property int cursor: 0
+    onUpChanged: if (up) {
+        cursor = 0
+        list.reveal()
+    }
+    onCursorChanged: list.reveal()
+
+    function move(rows) {
+        cursor = Math.max(0, Math.min(list.count - 1, cursor + rows))
+    }
+
     // The stats view's shortcuts. They are off while the shortcuts are over
-    // the view: Esc closes those then.
+    // the view: the arrows scroll those then, and Esc closes them.
     readonly property bool listening: up && !window.helpVisible
+    Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(-1) }
+    Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.move(1) }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.window.leaveStats() }
 
     // What the view is, and which days it is of.
@@ -80,11 +95,33 @@ ColumnLayout {
 
         ListView {
             id: list
+            objectName: "groups"
             anchors.fill: parent
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             spacing: 2
             model: stats
+            // Rows are made as they come into sight, none ahead of it, as
+            // in the task list.
+            cacheBuffer: 0
+
+            // Brings the cursor's row in sight, moving the list no further
+            // than that takes: a list longer than the window scrolls with
+            // the cursor. A list that has no room yet has nothing in sight;
+            // it does this once it has, and again in a window made smaller.
+            // The rows are laid out first: asked for a row before it has
+            // any, a list starts from that row instead of the top.
+            function reveal() {
+                if (height > 0) {
+                    forceLayout()
+                    positionViewAtIndex(view.cursor, ListView.Contain)
+                }
+            }
+            onHeightChanged: reveal()
+
+            // A language read from the other side turns the list around,
+            // which makes its rows anew.
+            onEffectiveLayoutDirectionChanged: Qt.callLater(list.reveal)
 
             delegate: Item {
                 id: row
@@ -97,6 +134,14 @@ ColumnLayout {
                 required property real length
                 width: ListView.view.width
                 height: 48
+
+                Rectangle {
+                    objectName: "cursor"
+                    anchors.fill: parent
+                    radius: theme.radius
+                    color: view.window.ink(0.08)
+                    visible: row.index === view.cursor
+                }
 
                 ColumnLayout {
                     anchors.fill: parent

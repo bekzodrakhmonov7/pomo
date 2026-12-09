@@ -44,6 +44,18 @@ static QStringList rows(const Window &w, const QString &showing = {})
     return rows;
 }
 
+// The row the cursor is on; null when it is on none, or on more than one.
+static QQuickItem *underTheCursor(const Window &w)
+{
+    QList<QQuickItem *> under;
+    for (QQuickItem *row : groups(w)) {
+        const QQuickItem *cursor = item(row, "cursor");
+        if (cursor && cursor->isVisible())
+            under << row;
+    }
+    return under.size() == 1 ? under.first() : nullptr;
+}
+
 // Everything a row says, in no order: the text of each part of it that has
 // one and is in sight.
 static QStringList texts(QQuickItem *row)
@@ -280,6 +292,88 @@ private slots:
             QVERIFY(track->mapToScene(QPointF()).x() >= 28);
             QVERIFY(track->mapToScene(QPointF(track->width(), 0)).x() <= w.window->width() - 28);
         }
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theCursorMovesOverTheRowsAndALongListScrollsWithIt()
+    {
+        // Ten repositories, an issue in each: more groups than the window
+        // has room for.
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            QList<QJsonObject> issues;
+            for (int n = 1; n <= 10; ++n)
+                issues << Gh::issue(QString("acme/app%1").arg(n), n, QString("Issue %1").arg(n));
+            Gh(rig.dir).assign(issues);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.tasks.rowCount(), 10);
+
+        // Focus sessions of five minutes: one for the first repository's
+        // issue, two for the second's, and so on to ten for the tenth's.
+        w.rig.backend->adjust(-20);
+        for (int n = 1; n <= 10; ++n)
+            finish(w.rig, QString("Issue %1").arg(n), n);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("stats"));
+        QCOMPARE(says(w, "total"), QString("4 h 35 min"));
+        QCOMPARE(says(w, "count"), QString("55 sessions"));
+
+        // Every group has a row of its own, down to the smallest: none of
+        // them is lumped with the rest. They don't all fit.
+        const QStringList all{"acme/app10 · 50 min · 18%", "acme/app9 · 45 min · 16%", "acme/app8 · 40 min · 15%",
+                              "acme/app7 · 35 min · 13%",  "acme/app6 · 30 min · 11%", "acme/app5 · 25 min · 9%",
+                              "acme/app4 · 20 min · 7%",   "acme/app3 · 15 min · 5%",  "acme/app2 · 10 min · 4%",
+                              "acme/app1 · 5 min · 2%"};
+        QQuickItem *list = part(w, "groups");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 10);
+        QTRY_VERIFY(list->height() > 0);
+        QVERIFY(list->property("contentHeight").toReal() > list->height());
+
+        // The cursor is on the first row. Down and J move it a row down,
+        // and the list scrolls to keep its row in sight, all the way to the
+        // last row, where it stays.
+        for (int row = 0; row < 10; ++row) {
+            QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(row)});
+            QVERIFY(underTheCursor(w));
+            QTRY_VERIFY(inSight(underTheCursor(w), list));
+            QTest::keyClick(w.window, row % 2 ? Qt::Key_J : Qt::Key_Down);
+        }
+        QCOMPARE(rows(w, "cursor"), QStringList{all.last()});
+        QVERIFY(list->property("contentY").toReal() > 0);
+
+        // Up and K move it back up, to the first row and no further.
+        for (int row = 9; row >= 0; --row) {
+            QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(row)});
+            QVERIFY(underTheCursor(w));
+            QTRY_VERIFY(inSight(underTheCursor(w), list));
+            QTest::keyClick(w.window, row % 2 ? Qt::Key_K : Qt::Key_Up);
+        }
+        QCOMPARE(rows(w, "cursor"), QStringList{all.first()});
+        QCOMPARE(list->property("contentY").toReal(), 0.0);
+
+        // While the shortcuts are over the view the arrows are theirs.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(1)});
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(!w.window->property("helpVisible").toBool());
+        QCOMPARE(rows(w, "cursor"), QStringList{all.at(1)});
+
+        // Each time the stats come up the cursor is on the first row, and
+        // the list at its top.
+        for (int row = 0; row < 8; ++row)
+            QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(9)});
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("stats"));
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{all.first()});
+        QTRY_COMPARE(list->property("contentY").toReal(), 0.0);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
