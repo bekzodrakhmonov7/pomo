@@ -212,6 +212,14 @@ QString Backend::renameTask(const QString &id, const QString &name) {
     return twin.id;
 }
 
+void Backend::removeTask(const QString &id) {
+    const TaskList::Change change = m_tasks.remove(id);
+    if (change.kind == TaskList::Change::Nothing)
+        return;
+    remember(stepOf(change));
+    tasksDiffer(words(change, false));
+}
+
 Backend::Step Backend::stepOf(const TaskList::Change &change) const {
     Step step;
     step.ofTheTimer = false;
@@ -240,6 +248,7 @@ QString Backend::words(const TaskList::Change &change, bool takenBack) const {
     switch (change.kind) {
     case TaskList::Change::MarkedDone: return (takenBack ? tr("Open again: %1") : tr("Done: %1")).arg(name);
     case TaskList::Change::Renamed: return (takenBack ? tr("Renamed back: %1") : tr("Renamed: %1")).arg(name);
+    case TaskList::Change::Removed: return (takenBack ? tr("Back in the task list: %1") : tr("Removed: %1")).arg(name);
     case TaskList::Change::Nothing: break;
     }
     return {};

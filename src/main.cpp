@@ -348,7 +348,7 @@ int main(int argc, char *argv[]) {
                                "  new             Start the session count over\n"
                                "  longer          Make the current phase a minute longer\n"
                                "  shorter         Make the current phase a minute shorter\n"
-                               "  undo, redo      Take back a skip, a restart, a change of length, a done mark or a rename, or put it back\n"
+                               "  undo, redo      Take back a skip, a restart, a change of length, or a task's done mark, removal or rename, or put it back\n"
                                "  alarm on|off    Ring when a phase runs out, or stay silent\n"
                                "  quiet on|off    Silence notifications while focus runs, or leave them on\n"
                                "  status [--json] Say what the timer is doing; exits 0 running, 1 paused, 3 not open\n"

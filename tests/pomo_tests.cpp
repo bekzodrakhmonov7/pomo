@@ -906,6 +906,43 @@ private slots:
         QCOMPARE(totals[0].sessions, 1);
     }
 
+    void aRemovedTaskIsKeptOffTheTaskListAndIsNotDone()
+    {
+        Rig rig;
+        rig.backend->setTask("Lecture 3");
+        rig.backend->setTask("Problem set 1");
+        const QString id = rig.backend->taskId();
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        rig.backend->removeTask(id);
+        QCOMPARE(rig.backend->task(), QString());
+        QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
+        // Only an open task can be removed, renamed, marked done or picked.
+        rig.pass(60000);
+        rig.backend->removeTask(id);
+        QCOMPARE(rig.backend->renameTask(id, "Problem set 2"), QString());
+        rig.backend->markDone(id);
+        rig.backend->pickTask(id);
+        QCOMPARE(rig.backend->task(), QString());
+        rig.backend.reset();
+
+        // The next day it is still off the task list and still in the task
+        // list's file, under the name it had: removed, which is not done,
+        // and in the stats with the session it took.
+        rig.now += 20 * 3600000;
+        Rig::Reopen next(rig);
+        QCOMPARE(next->task(), QString());
+        QCOMPARE(openTasks(rig.dir), QStringList{"Lecture 3"});
+        const TaskList::Task kept = TaskList(rig.dir.path()).task(id);
+        QCOMPARE(kept.name, QString("Problem set 1"));
+        QCOMPARE(kept.state, TaskList::Removed);
+        QCOMPARE(kept.doneAt, qint64(0));
+        const QVector<Backend::TaskTotal> totals = Backend::taskTotals(next->historyFile(), TaskList(rig.dir.path()));
+        QCOMPARE(totals.size(), 1);
+        QCOMPARE(totals[0].task, QString("Problem set 1"));
+        QCOMPARE(totals[0].sessions, 1);
+    }
+
     void aDoneTaskStaysCurrentThroughARestartUntilItsPhaseIsOver()
     {
         Rig rig;
@@ -2603,7 +2640,7 @@ private slots:
     void aHeldKeyActsOnce()
     {
         Window w([](Rig &rig) {
-            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", ""})
+            for (const char *name : {"Essay outline", "Lecture 3", "Problem set 2", "Read chapter 4", ""})
                 rig.backend->setTask(name);
         });
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
@@ -2618,6 +2655,9 @@ private slots:
         // X held marks the task under the cursor done, and not the ones
         // that come under the cursor after it.
         hold(Qt::Key_X, "x");
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Problem set 2", "Read chapter 4"}));
+        // Delete held takes one task off the task list, the same way.
+        hold(Qt::Key_Delete, "");
         QCOMPARE(openTasks(w.rig.dir), (QStringList{"Problem set 2", "Read chapter 4"}));
         // A held opens the line for a name, and is not the name's first
         // letters. Once it is let go, the key is a letter like any other.
@@ -4122,6 +4162,251 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void deleteTakesTheTaskUnderTheCursorOffTheTaskList()
+    {
+        // Three tasks, a finished focus session of the second, and no
+        // current task.
+        Window w([](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("Problem set 2");
+            rig.backend->toggle();
+            rig.pass(25 * 60000);
+            rig.backend->skip();
+            rig.backend->setTask("Read chapter 4");
+            rig.backend->setTask("");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2", "Read chapter 4"}));
+
+        // Delete on the second row: the task is off the task list, the
+        // cursor is on the task that came after it, and the bottom line
+        // says what was done, which is not marking it done.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.status(), QString("Removed: Problem set 2"));
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QCOMPARE(w.view(), QString("tasks"));
+        // `pomo tasks` lists it no longer, and the stats still have what it
+        // took, under its name.
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Read chapter 4"}));
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Problem set 2: 1"});
+
+        // Under the shortcuts the task list's keys are off, Delete too.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Read chapter 4"}));
+
+        // Its name is free again: a task added by that name is a new one,
+        // and the sessions of the removed one are not its own.
+        QTest::keyClick(w.window, Qt::Key_A);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type("Problem set 2");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4", "Problem set 2"}));
+        QCOMPARE(w.status(), QString("Added: Problem set 2"));
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"Problem set 2: 1", "Problem set 2: 1"}));
+
+        // On the last row, the cursor goes up to the row that is the last
+        // one now. After the only row the task list is empty, and there is
+        // nothing for Delete to take off it.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTRY_COMPARE(w.names(), QStringList());
+        QCOMPARE(w.status(), QString("Removed: Lecture 3"));
+        QVERIFY(item(w.window->contentItem(), "empty")->isVisible());
+        QTest::keyClick(w.window, Qt::Key_M);
+        QCOMPARE(w.status(), QString("Alarm off"));
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QCOMPARE(w.status(), QString("Alarm off"));
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"Problem set 2: 1", "Problem set 2: 1"}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aRemovedTaskThatIsTheCurrentOneIsTreatedAsADoneOneIs()
+    {
+        // Three tasks, the last the current one, and a focus phase that has
+        // run for ten minutes.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Read chapter 4", "Problem set 2"})
+                rig.backend->setTask(name);
+            rig.backend->toggle();
+            rig.pass(10 * 60000);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.view(), QString("timer"));
+        QQuickItem *task = item(w.window->contentItem(), "task");
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+
+        // Removed while the phase runs, it is off the task list and still
+        // what the session under way is for.
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QCOMPARE(w.status(), QString("Removed: Problem set 2"));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.names("current"), QStringList());
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_VERIFY(task->isVisible());
+        QCOMPARE(task->property("text").toString(), QString("Problem set 2"));
+
+        // The phase runs out: the session is added to the task, and after
+        // that there is no current task.
+        w.rig.pass(15 * 60000);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Problem set 2: 1"});
+        QCOMPARE(w.rig.backend->task(), QString());
+        QVERIFY(!task->isVisible());
+
+        // With no focus phase under way, here a break that waits, a current
+        // task that is removed stops being the current task at once.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.rig.backend->task(), QString("Lecture 3"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Lecture 3"});
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QCOMPARE(w.status(), QString("Removed: Lecture 3"));
+        QCOMPARE(w.rig.backend->task(), QString());
+        QTRY_COMPARE(w.names(), QStringList{"Read chapter 4"});
+
+        // A focus phase paused partway is under way as well, and a skip is
+        // the other way for it to be over. A skipped session is added
+        // nowhere.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.view(), QString("timer"));
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::Focus));
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(5 * 60000);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QVERIFY(!w.rig.backend->running());
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QCOMPARE(openTasks(w.rig.dir), QStringList());
+        QCOMPARE(w.rig.backend->task(), QString("Read chapter 4"));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QCOMPARE(w.rig.backend->task(), QString());
+        QCOMPARE(sessionsByTask(w.rig), QStringList{"Problem set 2: 1"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void ctrlZBringsARemovedTaskBack()
+    {
+        // Three tasks, the second the current one, and nothing under way.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4", "Problem set 2"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList all{"Lecture 3", "Problem set 2", "Read chapter 4"};
+        const auto undo = [&] { QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier); };
+        const auto redo = [&] { QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier); };
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.rig.backend->task(), QString());
+
+        // Ctrl+Z: the task is back in the task list, in the row it had, and
+        // the current task again, and the bottom line says so.
+        undo();
+        QTRY_COMPARE(w.names(), all);
+        QCOMPARE(w.names("current"), QStringList{"Problem set 2"});
+        QCOMPARE(w.status(), QString("Back in the task list: Problem set 2"));
+        QCOMPARE(openTasks(w.rig.dir), all);
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+
+        // Ctrl+Shift+Z removes it once more, and Ctrl+Z brings it back.
+        redo();
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4"}));
+        QCOMPARE(w.status(), QString("Removed: Problem set 2"));
+        QCOMPARE(w.rig.backend->task(), QString());
+        undo();
+        QTRY_COMPARE(w.names(), all);
+        QCOMPARE(w.rig.backend->task(), QString("Problem set 2"));
+
+        // A task picked since the removal keeps its place as the current
+        // one when the removed task comes back.
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Problem set 2"});
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QCOMPARE(w.rig.backend->task(), QString("Read chapter 4"));
+        undo();
+        QCOMPARE(openTasks(w.rig.dir), all);
+        QCOMPARE(w.rig.backend->task(), QString("Read chapter 4"));
+
+        // Everything Ctrl+Z takes back is in one order. Four actions here,
+        // the task list's and the timer's: the first task renamed, a minute
+        // more, the second task removed, the third marked done.
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_E);
+        QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
+        w.type(": inverses");
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3: inverses", "Problem set 2", "Read chapter 4"}));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_Up);
+        QTest::keyClick(w.window, Qt::Key_Delete);
+        QTRY_COMPARE(w.names("cursor"), QStringList{"Read chapter 4"});
+        QTest::keyClick(w.window, Qt::Key_X);
+        QTRY_COMPARE(w.names(), QStringList{"Lecture 3: inverses"});
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+
+        // They come back the last one first, each said in the bottom line.
+        undo();
+        QCOMPARE(w.status(), QString("Open again: Read chapter 4"));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3: inverses", "Read chapter 4"}));
+        undo();
+        QCOMPARE(w.status(), QString("Back in the task list: Problem set 2"));
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3: inverses", "Problem set 2", "Read chapter 4"}));
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        undo();
+        QCOMPARE(w.rig.backend->total(), 25 * 60);
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3: inverses", "Problem set 2", "Read chapter 4"}));
+        undo();
+        QCOMPARE(w.status(), QString("Renamed back: Lecture 3"));
+        QCOMPARE(openTasks(w.rig.dir), all);
+
+        // And are put back in the order they happened in.
+        redo();
+        QCOMPARE(w.status(), QString("Renamed: Lecture 3: inverses"));
+        redo();
+        QCOMPARE(w.rig.backend->total(), 26 * 60);
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3: inverses", "Problem set 2", "Read chapter 4"}));
+        redo();
+        QCOMPARE(w.status(), QString("Removed: Problem set 2"));
+        redo();
+        QCOMPARE(w.status(), QString("Done: Read chapter 4"));
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3: inverses"});
+        QTRY_COMPARE(w.names(), QStringList{"Lecture 3: inverses"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theTaskListFollowsTheThemeTheLayoutAndTheLanguage()
     {
         Window w([](Rig &rig) { rig.backend->setTask("Lecture 3"); });
@@ -4179,7 +4464,7 @@ private slots:
 
         // Over the task list, the task list's keys come first.
         QTest::keyClick(w.window, Qt::Key_Question);
-        QTRY_COMPARE(keys().mid(0, 6), (QStringList{"↑ ↓ / K J", "Enter", "Esc", "X", "A", "E"}));
+        QTRY_COMPARE(keys().mid(0, 7), (QStringList{"↑ ↓ / K J", "Enter", "Esc", "X", "A", "E", "Delete"}));
         for (const char *key : {"Space", "S", "T", "N", "M", "?", "Q", "Ctrl+Q"})
             QVERIFY2(keys().contains(key), key);
         // X is a key of each view: of the task under the cursor in the one,

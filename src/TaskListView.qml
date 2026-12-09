@@ -109,6 +109,12 @@ ColumnLayout {
     }
     Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.ask("", "") }
     Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.rename() }
+    // Takes the task under the cursor off the task list, and like X not the
+    // tasks that come under the cursor while the key is held.
+    Shortcut {
+        sequence: "Delete"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
+        onActivated: backend.removeTask(tasks.idAt(view.cursor))
+    }
 
     // The same keys with what each does, as the shortcuts list them.
     readonly property var keys: [
@@ -118,6 +124,7 @@ ColumnLayout {
         ["X", qsTr("Mark the task done")],
         ["A", qsTr("Add a task")],
         ["E", qsTr("Rename the task")],
+        ["Delete", qsTr("Remove the task")],
     ]
 
     Label {
