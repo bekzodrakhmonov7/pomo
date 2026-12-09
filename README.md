@@ -334,10 +334,13 @@ enabled=true
 Switched on, Pomo asks GitHub each time the task list is shown for the open
 issues assigned to you, in any repository, and each one joins the task list
 as a task with the issue's title for its name. The window doesn't wait for
-the answer: the list is there at once, and the issues are in it when GitHub
-has answered. `F5` in the task list asks again there and then, for an issue
-you assigned to yourself a moment ago. GitHub is asked once at a time: `F5`
-while an answer is still on its way starts no second search.
+the answer. Pomo keeps the last one, so the list is there at once with the
+issues from last time, also when Pomo is opened again, and is brought up to
+date when GitHub has answered. `F5` in the task list asks again there and
+then, for an issue you assigned to yourself a moment ago. GitHub is asked
+once at a time: `F5` while an answer is still on its way starts no second
+search. And it is asked nothing while the window is closed: a timer that
+runs in the background stays off the network.
 
 Pomo asks through [`gh`](https://cli.github.com), GitHub's own command, as
 whoever is signed in to it with `gh auth login`, and keeps no token of its

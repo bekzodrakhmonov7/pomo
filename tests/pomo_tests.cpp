@@ -43,7 +43,19 @@ struct Rig {
     bool notifierWorks = true;
     std::function<void()> onNote;
     std::unique_ptr<Backend> backend;
-    Rig() {
+    // A Pomo that starts from nothing. Handed the rig of another, it is a
+    // Pomo opened after that one on the same computer: it finds what that
+    // one saved, its pomo.conf, timer, task list and history, and the time
+    // is the time it was there. What a stand-in for gh keeps is not taken
+    // along: every Pomo in a test has its own.
+    explicit Rig(const Rig *left = nullptr) {
+        if (left) {
+            now = left->now;
+            awake = left->awake;
+            for (const QString &file : QDir(left->dir.path()).entryList(QDir::Files))
+                if (!file.startsWith("gh"))
+                    QFile::copy(left->dir.filePath(file), dir.filePath(file));
+        }
         backend = std::make_unique<Backend>(dir.filePath("pomo.conf"), [this] { return now; },
             [this](const QString &title, const QString &) {
                 if (onNote)
@@ -266,7 +278,8 @@ static bool inSight(QQuickItem *row, QQuickItem *scrolled) {
 // A new timer has nothing under way, so the window opens on the task list;
 // T shows the timer. What a test hands over is done to the rig before the
 // window opens: the timer and the tasks a Pomo finds when it is opened, and
-// what its pomo.conf says.
+// what its pomo.conf says. Handed the rig of another Pomo as well, it opens
+// on what that one saved, as the next Pomo on the same computer does.
 //
 // Its GitHub source is always handed the stand-in for gh, and is off like
 // anyone's until the test switches it on.
@@ -283,7 +296,7 @@ struct Window {
     QStringList warnings;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
-    explicit Window(const std::function<void(Rig &)> &before = {}) {
+    explicit Window(const std::function<void(Rig &)> &before = {}, const Rig *left = nullptr) : rig(left) {
         if (before)
             before(rig);
         // The source reads pomo.conf as it is made, so it is made after the
@@ -6062,6 +6075,135 @@ private slots:
         QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
         QCOMPARE(w.status(), QString("Press ? for shortcuts"));
         QCOMPARE(w.gh.said().size(), 1);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theTaskListOpensWithTheIssuesFromLastTime()
+    {
+        // A Pomo that has GitHub's answer: two issues, beside a local task.
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        const QJsonObject settings = Gh::issue("acme/app", 20, "Tidy the settings");
+        auto first = std::make_unique<Window>([&](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash, meeting});
+        });
+        QVERIFY(first->window);
+        QVERIFY(QTest::qWaitForWindowExposed(first->window));
+        const QStringList lastTime{"Lecture 3", "Fix the crash on resume", "Write up the meeting"};
+        QTRY_COMPARE(first->names(), lastTime);
+        QVERIFY(first->answered());
+
+        // Pomo is opened again later, on what that one saved. gh is slow
+        // this time: asked, it says nothing yet. What it will say is another
+        // list, with the first issue closed and a new one assigned.
+        auto second = std::make_unique<Window>([&](Rig &rig) {
+            const Gh gh(rig.dir);
+            gh.assign({meeting, settings});
+            writeFile(gh.held, "");
+        }, &first->rig);
+        first.reset();
+        {
+            Window &w = *second;
+            QVERIFY(w.window);
+            QVERIFY(QTest::qWaitForWindowExposed(w.window));
+
+            // The task list is there at once, with the issues from last
+            // time, while GitHub is being asked and has not answered.
+            QCOMPARE(w.view(), QString("tasks"));
+            QCOMPARE(w.names(), lastTime);
+            QCOMPARE(w.marks(), (QStringList{"", "acme/app#12", "beka/notes#3"}));
+            QVERIFY(w.github->refreshing());
+            QTRY_COMPARE(w.gh.said().size(), 1);
+            QCOMPARE(w.names(), lastTime);
+            // They are tasks to move among meanwhile, like any.
+            QTest::keyClick(w.window, Qt::Key_Down);
+            QTest::keyClick(w.window, Qt::Key_Down);
+            QCOMPARE(w.names("cursor"), QStringList{"Write up the meeting"});
+
+            // When the answer comes, the list is brought up to date under
+            // the cursor, which stays on its task.
+            QVERIFY(QFile::remove(w.gh.held));
+            QVERIFY(w.answered());
+            QCOMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting", "Tidy the settings"}));
+            QCOMPARE(w.names("cursor"), QStringList{"Write up the meeting"});
+            QCOMPARE(w.gh.said().size(), 1);
+            QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+        }
+
+        // Opened once more, with no network: the issues from last time are
+        // in the list all the same, and stay, with a line saying why they
+        // are not up to date.
+        Window w([&](Rig &rig) {
+            const Gh gh(rig.dir);
+            gh.assign({});
+            writeFile(gh.broken, "1");
+        }, &second->rig);
+        second.reset();
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const QStringList upToDate{"Lecture 3", "Write up the meeting", "Tidy the settings"};
+        QCOMPARE(w.names(), upToDate);
+        QVERIFY(w.answered());
+        QCOMPARE(w.gh.said().size(), 1);
+        QCOMPARE(w.names(), upToDate);
+        QCOMPARE(w.status(), QString("Couldn't refresh the issues: GitHub didn't answer."));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void gitHubIsAskedNothingWhileTheWindowIsClosed()
+    {
+        const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
+        const QJsonObject meeting = Gh::issue("beka/notes", 3, "Write up the meeting");
+        Window w([&](Rig &rig) {
+            rig.backend->setTask("Lecture 3");
+            rig.backend->setTask("");
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({crash});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume"}));
+        QVERIFY(w.answered());
+        QCOMPARE(w.gh.said().size(), 1);
+
+        // A focus session is started, and the window closed with the task
+        // list up: Pomo goes on in the background. The list shown again was
+        // the second time GitHub was asked.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("tasks"));
+        QVERIFY(w.answered());
+        QCOMPARE(w.gh.said().size(), 2);
+        QTest::keyClick(w.window, Qt::Key_Q);
+        QTRY_VERIFY(!w.window->isVisible());
+        QVERIFY(w.rig.backend->running());
+
+        // With the window closed an issue is assigned to me on GitHub, the
+        // session runs out, and commands come from a terminal: a task is
+        // named and cleared, the break skipped. None of it asks GitHub.
+        w.gh.assign({crash, meeting});
+        w.rig.pass(25 * 60000);
+        QCOMPARE(w.rig.backend->phase(), int(Backend::ShortBreak));
+        QVERIFY(w.control.handle("task Read chapter 4"));
+        QVERIFY(w.control.handle("task"));
+        QVERIFY(w.control.handle("skip"));
+        QVERIFY(!w.window->isVisible());
+        QVERIFY(!w.github->refreshing());
+        QCOMPARE(w.gh.said().size(), 2);
+
+        // Brought back, the window opens on the task list, which asks: the
+        // new issue is in it. That was the third call and no more, and one
+        // started behind the closed window would have been noted by now.
+        w.window->show();
+        QTRY_COMPARE(w.view(), QString("tasks"));
+        QTRY_COMPARE(w.gh.said().size(), 3);
+        QVERIFY(w.answered());
+        QCOMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Read chapter 4", "Write up the meeting"}));
+        QCOMPARE(w.gh.said().size(), 3);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
