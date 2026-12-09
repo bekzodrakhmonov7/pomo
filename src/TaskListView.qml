@@ -8,7 +8,8 @@ ColumnLayout {
     id: view
 
     // The window the view is in (Main.qml): its colours for text and
-    // surfaces, the view it has up, and whether the shortcuts are over it.
+    // surfaces, its words for numbers and times, the view it has up, and
+    // whether the shortcuts are over it.
     required property var window
 
     // Whether this is the view that is up. One that is not is out of sight,
@@ -120,17 +121,10 @@ ColumnLayout {
     // What a task has taken, as its row says it: its finished focus sessions
     // and their time, in the language's digits. A narrow window has the count
     // without its word, which leaves the task's name the larger part of the
-    // row. Reads translator.language so it is written again on a language
-    // switch.
+    // row.
     readonly property bool narrow: width < 360
     function taken(sessions, minutes) {
-        translator.language
-        const loc = Qt.locale()
-        const digits = number => number.toLocaleString(loc, 'f', 0)
-        const h = Math.floor(minutes / 60), m = minutes % 60
-        const time = h === 0 ? qsTr("%1 min").arg(digits(m))
-            : m === 0 ? qsTr("%1 h").arg(digits(h)) : qsTr("%1 h %2 min").arg(digits(h)).arg(digits(m))
-        return (narrow ? digits(sessions) : qsTr("%Ln sessions", "", sessions)) + " · " + time
+        return (narrow ? window.digits(sessions) : window.sessions(sessions)) + " · " + window.span(minutes)
     }
 
     // The task list's shortcuts. They are off while the shortcuts are over

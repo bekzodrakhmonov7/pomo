@@ -105,6 +105,24 @@ ApplicationWindow {
         return ink(1)
     }
 
+    // A whole number in the language's digits. Reads translator.language, so
+    // that what is written with it is written again on a language switch.
+    function digits(number) {
+        translator.language
+        return number.toLocaleString(Qt.locale(), 'f', 0)
+    }
+    // A count of finished focus sessions with its word, and a time in hours
+    // and minutes, as the views write them: "6 sessions", "2 h 30 min".
+    function sessions(count) {
+        translator.language
+        return qsTr("%Ln sessions", "", count)
+    }
+    function span(minutes) {
+        const h = Math.floor(minutes / 60), m = minutes % 60
+        return h === 0 ? qsTr("%1 min").arg(digits(m))
+            : m === 0 ? qsTr("%1 h").arg(digits(h)) : qsTr("%1 h %2 min").arg(digits(h)).arg(digits(m))
+    }
+
     // Whether the name of a task is being typed. Every key is the name's
     // then: all of the window's shortcuts are off, but for Ctrl+Q.
     readonly property bool typing: taskList.typing
