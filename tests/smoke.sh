@@ -50,6 +50,7 @@ until_true() {
 alive() { kill -0 "$1" 2>/dev/null; }
 
 ok "--help lists the commands"            '"$P" --help | grep -q "widget install" && "$P" --help | grep -q "^  tasks "'
+ok "--help lists task --done"             '"$P" --help | grep -q "^  task --done "'
 ok "--version prints a version"           '"$P" --version | grep -Eq "^pomo [0-9]+\.[0-9]+\.[0-9]+$"'
 ok "an unknown command exits 1"           '! "$P" bogus 2>/dev/null'
 ok "alarm without on or off exits 1"      '! "$P" alarm 2>/dev/null'
@@ -119,7 +120,17 @@ until_true "grep -qs '\"phase\":\"short_break\"' \"$state\""
 ok "a finished session is counted for its task" '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 25 min  Lecture 3$"'
 ok "and an older one under its name"      '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 50 min  Problem set 1$"'
 ok "which puts no task on the list"       '[ "$("$P" tasks | wc -l)" -eq 2 ]'
+
+# The current task is marked done from a terminal, with a break waiting.
+ok "task --done marks the current task done" '"$P" task --done && ! "$P" task'
+ok "which takes it off the task list"     '[ "$("$P" tasks)" = "Lecture 3: inverses" ]'
+ok "and leaves its session in the stats"  '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 25 min  Lecture 3$"'
+"$P" task --done 2>/dev/null; rc=$?
+ok "task --done with no current task exits 1" '[ $rc -eq 1 ] && [ "$("$P" tasks)" = "Lecture 3: inverses" ]'
+ok "undo takes the mark back"             '"$P" undo && [ "$("$P" task)" = "Lecture 3" ] && [ "$("$P" tasks | wc -l)" -eq 2 ]'
 "$P" quit; until_true "[ ! -e \"$state\" ]"
+"$P" task --done 2>/dev/null; rc=$?
+ok "task --done with no Pomo exits 3"     '[ $rc -eq 3 ] && [ "$("$P" tasks | wc -l)" -eq 2 ]'
 
 # Two launches in the same moment.
 "$P" & one=$!

@@ -156,6 +156,7 @@ For scripts and keybindings:
 | `pomo stats` | Focus sessions finished today, this week, and ever |
 | `pomo stats --by-task` | The sessions and the time each task took |
 | `pomo task [<name>]` | The current task: prints it, or picks the task of that name, adding it when it's new; `--clear` clears it |
+| `pomo task --done` | Mark the current task done; exits 1 when there is none |
 | `pomo tasks` | The open tasks, one a line |
 | `pomo resume` | Carry on in the background if a phase was running |
 | `pomo quit` | Quit Pomo, even while a phase runs |
@@ -264,6 +265,10 @@ is running or paused partway stays the current task until that phase is
 over, whether it runs out or is skipped or restarted, so a session that
 finishes is still added to it; after that there is no current task. Marked
 done at any other time, it stops being the current task at once.
+
+`pomo task --done` marks the current task done from a terminal, as `X` does
+in the timer's view, and `pomo undo` takes the mark back. It needs Pomo
+open, and exits 1 when there is no current task.
 
 `Ctrl+Z`, in either view, takes the mark back: the task is open again, back
 in the task list, and the current task again if it was and no other has been

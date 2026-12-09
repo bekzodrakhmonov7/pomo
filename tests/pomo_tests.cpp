@@ -1897,6 +1897,46 @@ private slots:
         QVERIFY(!control.handle("quiet on please"));
     }
 
+    void controlMarksTheCurrentTaskDone()
+    {
+        Rig rig;
+        QTemporaryDir runtime;
+        Control control(rig.backend.get(), runtime.path());
+        const auto published = [&] {
+            return QJsonDocument::fromJson(readFile(control.statePath()).toUtf8()).object().value("task").toString();
+        };
+        QVERIFY(control.handle("task Problem set 2"));
+        QVERIFY(control.handle("task Lecture 3"));
+
+        // `pomo task --done`: the current task is done, and with nothing
+        // under way the state file names no task any more.
+        QVERIFY(control.handle("task --done"));
+        QCOMPARE(openTasks(rig.dir), QStringList{"Problem set 2"});
+        QCOMPARE(rig.backend->task(), QString());
+        QCOMPARE(published(), QString());
+
+        // With no current task it marks nothing, and it is not a task's
+        // name either.
+        QVERIFY(control.handle("task --done"));
+        QCOMPARE(openTasks(rig.dir), QStringList{"Problem set 2"});
+        QCOMPARE(rig.backend->task(), QString());
+
+        // `pomo undo` takes the mark back.
+        QVERIFY(control.handle("undo"));
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Problem set 2", "Lecture 3"}));
+        QCOMPARE(published(), QString("Lecture 3"));
+
+        // Marked while focus runs, the task is the state file's until the
+        // phase is over.
+        rig.backend->toggle();
+        rig.pass(60000);
+        QVERIFY(control.handle("task --done"));
+        QCOMPARE(openTasks(rig.dir), QStringList{"Problem set 2"});
+        QCOMPARE(published(), QString("Lecture 3"));
+        rig.pass(24 * 60000);
+        QCOMPARE(published(), QString());
+    }
+
     void controlPublishesTheSwitchesAndWhatWentWrong()
     {
         Rig rig;
