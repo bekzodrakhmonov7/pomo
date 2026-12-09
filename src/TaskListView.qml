@@ -43,6 +43,22 @@ ColumnLayout {
         view.window.view = "timer"
     }
 
+    // What a task has taken, as its row says it: its finished focus sessions
+    // and their time, in the language's digits. A narrow window has the count
+    // without its word, which leaves the task's name the larger part of the
+    // row. Reads translator.language so it is written again on a language
+    // switch.
+    readonly property bool narrow: width < 360
+    function taken(sessions, minutes) {
+        translator.language
+        const loc = Qt.locale()
+        const digits = number => number.toLocaleString(loc, 'f', 0)
+        const h = Math.floor(minutes / 60), m = minutes % 60
+        const time = h === 0 ? qsTr("%1 min").arg(digits(m))
+            : m === 0 ? qsTr("%1 h").arg(digits(h)) : qsTr("%1 h %2 min").arg(digits(h)).arg(digits(m))
+        return (narrow ? digits(sessions) : qsTr("%Ln sessions", "", sessions)) + " · " + time
+    }
+
     // The task list's shortcuts. They are off while the shortcuts are over
     // the view: the arrows scroll those then, and Esc closes them.
     readonly property bool listening: up && !window.helpVisible
@@ -119,6 +135,8 @@ ColumnLayout {
                 required property int index
                 required property string name
                 required property bool current
+                required property int sessions
+                required property int minutes
                 width: ListView.view.width
                 height: 40
 
@@ -167,6 +185,18 @@ ColumnLayout {
                         font.pixelSize: 15
                         font.weight: row.current ? Font.DemiBold : Font.Normal
                         color: row.current ? theme.accent : view.window.ink(0.85)
+                    }
+
+                    // What the task has taken: its finished focus sessions
+                    // and their time. A task with none says nothing.
+                    Label {
+                        objectName: "sessions"
+                        visible: row.sessions > 0
+                        textFormat: Text.PlainText
+                        text: view.taken(row.sessions, row.minutes)
+                        font.pixelSize: 12
+                        font.features: { "tnum": 1 }
+                        color: view.window.soft(0.65)
                     }
                 }
             }

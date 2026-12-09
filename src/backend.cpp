@@ -148,6 +148,10 @@ void Backend::record(qint64 endedMs, qint64 lengthMs) {
     if (!task.id.isEmpty())
         line += '\t' + task.name.toUtf8() + '\t' + task.id.toUtf8();
     file.write(line + '\n');
+    // The line is in the file before anyone is told: what a row of the task
+    // list says its task has taken is read from there.
+    file.close();
+    emit tasksChanged();
 }
 
 void Backend::setTask(const QString &name) {
@@ -202,6 +206,28 @@ QVector<Backend::TaskTotal> Backend::taskTotals(const QString &historyFile, cons
     std::stable_sort(totals.begin(), totals.end(),
                      [](const TaskTotal &a, const TaskTotal &b) { return a.minutes > b.minutes; });
     return totals;
+}
+
+// The rows of a task list, given the history its sessions are in and the id
+// of the current task.
+static QVector<Backend::TaskRow> rowsOf(const QString &historyFile, const TaskList &tasks, const QString &currentId) {
+    const QVector<Backend::TaskTotal> totals = Backend::taskTotals(historyFile, tasks);
+    QVector<Backend::TaskRow> rows;
+    for (const TaskList::Task &task : tasks.open()) {
+        Backend::TaskRow row{task, 0, 0, task.id == currentId};
+        const auto total = std::find_if(totals.begin(), totals.end(),
+                                        [&](const Backend::TaskTotal &total) { return total.id == task.id; });
+        if (total != totals.end()) {
+            row.sessions = total->sessions;
+            row.minutes = total->minutes;
+        }
+        rows.append(row);
+    }
+    return rows;
+}
+
+QVector<Backend::TaskRow> Backend::taskRows() const {
+    return rowsOf(historyFile(), m_tasks, m_taskId);
 }
 
 Backend::Stats Backend::stats(const QString &historyFile, qint64 now) {

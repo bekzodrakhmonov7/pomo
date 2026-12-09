@@ -94,6 +94,18 @@ static QStringList sessionsByTask(const Rig &rig) {
     return lines;
 }
 
+// Finishes focus sessions for a task the way its user would: the task is
+// made the current task, and each session is started and runs out, the break
+// after it skipped. The timer is left on a focus phase that hasn't begun.
+static void finish(Rig &rig, const QString &task, int sessions = 1) {
+    rig.backend->setTask(task);
+    for (int session = 0; session < sessions; ++session) {
+        rig.backend->toggle();
+        rig.pass(qint64(rig.backend->total()) * 1000);
+        rig.backend->skip();
+    }
+}
+
 // A program for the tests to hand over in place of a real one.
 static QString script(const QString &path, const QByteArray &body) {
     writeFile(path, "#!/bin/sh\n" + body);
@@ -260,6 +272,17 @@ struct Window {
                 names << name->property("text").toString();
         }
         return names;
+    }
+
+    // What each row says its task has taken, from the top down: its finished
+    // focus sessions and their time, and nothing for a row that says none.
+    QStringList taken() const {
+        QStringList taken;
+        for (QQuickItem *row : rows()) {
+            const QQuickItem *sessions = item(row, "sessions");
+            taken << (sessions && sessions->isVisible() ? sessions->property("text").toString() : QString());
+        }
+        return taken;
     }
 };
 
@@ -2887,6 +2910,133 @@ private slots:
         QCOMPARE(w.rig.backend->task(), QString("Read chapter 4"));
         QVERIFY(!w.rig.backend->running());
         QCOMPARE(w.rig.backend->remaining(), 25 * 60);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aRowSaysWhatItsTaskHasTaken()
+    {
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Lecture 3"})
+                rig.backend->setTask(name);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        // No focus session has finished yet, so no row has anything to say.
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2"}));
+        QCOMPARE(w.taken(), (QStringList{"", ""}));
+
+        // One runs out with the task list in sight: the current task's row
+        // says so at once.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("tasks"));
+        w.rig.pass(25 * 60000);
+        QTRY_COMPARE(w.taken(), (QStringList{"1 session · 25 min", ""}));
+
+        // A longer one after the break: the sessions are counted and their
+        // minutes added up, the hours apart.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_S);
+        for (int minute = 0; minute < 15; ++minute)
+            QTest::keyClick(w.window, Qt::Key_Plus);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_T);
+        w.rig.pass(40 * 60000);
+        QTRY_COMPARE(w.taken(), (QStringList{"2 sessions · 1 h 5 min", ""}));
+
+        // A session that was skipped is added to no task, and neither is one
+        // that finished with no current task.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(10 * 60000);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QTest::keyClick(w.window, Qt::Key_S);
+        QTest::keyClick(w.window, Qt::Key_N);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_T);
+        w.rig.pass(40 * 60000);
+        QCOMPARE(sessionsByTask(w.rig), (QStringList{"(no task): 1", "Lecture 3: 2"}));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2"}));
+        QCOMPARE(w.taken(), (QStringList{"2 sessions · 1 h 5 min", ""}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aSmallWindowLeavesATasksNameItsRoom()
+    {
+        // A name as long as a name gets, with twelve sessions of 25 minutes.
+        const QString longest = QString("Write the chapter on the history of timekeeping ").repeated(3).left(120);
+        Window w([&](Rig &rig) { finish(rig, longest, 12); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QQuickItem *list = item(w.window->contentItem(), "tasks");
+        QVERIFY(list);
+        const auto name = [&] { return item(w.rows().first(), "name"); };
+        const auto sessions = [&] { return item(w.rows().first(), "sessions"); };
+        const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+
+        // At its usual size the window spells out what the task has taken,
+        // after the name, which is cut short to leave it the room.
+        QTRY_COMPARE(w.taken(), QStringList{"12 sessions · 5 h"});
+        QTRY_VERIFY(name()->property("truncated").toBool());
+        QVERIFY(!sessions()->property("truncated").toBool());
+        QVERIFY(right(name()) <= left(sessions()) && right(sessions()) <= 460);
+
+        // In the smallest window the count goes without its word, in German
+        // as well, and the larger part of the row is still the name's.
+        for (const char *language : {"en", "de"}) {
+            write(w.rig.dir.filePath("language"), QByteArray(language) + "\n");
+            QTRY_COMPARE(w.translator.language(), QString(language));
+            w.window->resize(460, 600);
+            QTRY_COMPARE(list->mapToScene(QPointF(list->width(), 0)).x(), 460.0 - 28);
+            QTRY_COMPARE(w.taken(), QStringList{language == QByteArray("de") ? "12 Einheiten · 5 Std." : "12 sessions · 5 h"});
+            w.window->resize(360, 480);
+            QTRY_COMPARE(list->mapToScene(QPointF(list->width(), 0)).x(), 360.0 - 28);
+            QTRY_COMPARE(w.taken(), QStringList{language == QByteArray("de") ? "12 · 5 Std." : "12 · 5 h"});
+            QTRY_VERIFY(name()->property("truncated").toBool());
+            QCOMPARE(name()->property("lineCount").toInt(), 1);
+            QVERIFY(!sessions()->property("truncated").toBool());
+            QVERIFY(left(name()) >= 0 && right(name()) <= left(sessions()) && right(sessions()) <= 360);
+            QVERIFY(name()->width() > 2 * sessions()->width());
+        }
+
+        // Read from the right, the numbers are on the left of the name.
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_VERIFY(w.rows().size() == 1 && right(sessions()) <= left(name()));
+        QCOMPARE(w.taken(), QStringList{"۱۲ · ۵ h"});
+        QVERIFY(left(sessions()) >= 0 && right(name()) <= 360);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void whatATaskHasTakenIsWrittenInTheLanguage()
+    {
+        // One session of 25 minutes, two of 30 and five of 30.
+        Window w([](Rig &rig) {
+            for (const char *name : {"Lecture 3", "Problem set 2", "Read chapter 4"})
+                rig.backend->setTask(name);
+            rig.backend->adjust(5);
+            finish(rig, "Read chapter 4", 5);
+            finish(rig, "Problem set 2", 2);
+            rig.backend->adjust(-5);
+            finish(rig, "Lecture 3");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.names(), (QStringList{"Lecture 3", "Problem set 2", "Read chapter 4"}));
+        QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "2 sessions · 1 h", "5 sessions · 2 h 30 min"}));
+
+        // In German, with its word for one and for more than one.
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(w.taken(), (QStringList{"1 Einheit · 25 Min.", "2 Einheiten · 1 Std.", "5 Einheiten · 2 Std. 30 Min."}));
+        // Russian has a third word, for two to four.
+        write(w.rig.dir.filePath("language"), "ru\n");
+        QTRY_COMPARE(w.taken(), (QStringList{"1 сессия · 25 мин", "2 сессии · 1 ч", "5 сессий · 2 ч 30 мин"}));
+        // And Persian, which Pomo has no words for, has digits of its own,
+        // as the timer's are written.
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_COMPARE(w.taken(), (QStringList{"۱ session · ۲۵ min", "۲ sessions · ۱ h", "۵ sessions · ۲ h ۳۰ min"}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

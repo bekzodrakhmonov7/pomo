@@ -106,6 +106,13 @@ public:
     struct TaskTotal { QString id, task; int sessions = 0, minutes = 0; };
     static QVector<TaskTotal> taskTotals(const QString &historyFile, const TaskList &tasks);
 
+    // A row of the task list: an open task, the finished focus sessions the
+    // history has for it with the minutes they add up to, and whether it is
+    // the current task.
+    struct TaskRow { TaskList::Task task; int sessions = 0, minutes = 0; bool current = false; };
+    // The task list as it is shown, a row for each open task.
+    QVector<TaskRow> taskRows() const;
+
     // Sessions finished today, in the last seven days, and ever.
     struct Stats { int today = 0, week = 0, all = 0; int todayMinutes = 0, weekMinutes = 0, allMinutes = 0; };
     static Stats stats(const QString &historyFile, qint64 now);
@@ -135,7 +142,7 @@ signals:
     void remainingChanged();
     void errorChanged();
     // The task list is no longer what it was, or another of its tasks is the
-    // current one, or none is.
+    // current one, or none is, or a focus session was just written down.
     void tasksChanged();
     // A phase just ran out: the moment to ring. Not sent for one that ended
     // while Pomo was closed or the computer was asleep.

@@ -256,6 +256,13 @@ nothing. `N`, in either view, clears the current task as `pomo task --clear`
 does: the task stays in the task list, and the sessions finished from then
 on are added to no task.
 
+A row also says what its task has taken: its finished focus sessions and the
+time they add up to, as in `6 sessions · 2 h 30 min`, and nothing for a task
+that has none yet. They are the numbers `pomo stats --by-task` prints, read
+from the history, and they change the moment a session finishes. In a narrow
+window the count stands without its word, `6 · 2 h 30 min`, which leaves the
+name more of the row.
+
 `pomo tasks` prints the open tasks, one a line, in the order they were
 added. It reads the task list as it was saved, so it works with Pomo closed.
 The list is kept in `~/.local/state/pomo/tasks.json`, beside the history; it
