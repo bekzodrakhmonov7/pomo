@@ -45,15 +45,6 @@ static qint64 march(int day, int hour, int minute = 0)
     return QDateTime(QDate(2026, 3, day), QTime(hour, minute)).toMSecsSinceEpoch();
 }
 
-// Days go by with Pomo left open and its timer, used before, standing still.
-// The first press of a new day only brings up the day's timer, so it is
-// pressed here, and the next one starts a focus session.
-static void daysLater(Rig &rig, int days)
-{
-    rig.sleep(days * 24 * 3600000LL);
-    rig.backend->toggle();
-}
-
 // The stats, asked of their module the way the commands and the window ask:
 // given the files a Pomo saved, what its finished focus sessions add up to.
 class StatsTests : public PomoTest {

@@ -32,6 +32,7 @@
   "Timer": "Таймер",
   "Tasks": "Задачи",
   "Stats": "Статистика",
+  "Last %1 days": "Последние %1 дней",
   "Everywhere": "Везде",
   "No tasks yet. Press A to add one.": "Задач пока нет. Нажмите A, чтобы добавить.",
   "%Ln sessions": { "one": "%Ln сессия", "few": "%Ln сессии", "many": "%Ln сессий", "other": "%Ln сессии" },

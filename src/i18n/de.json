@@ -32,6 +32,7 @@
   "Timer": "Timer",
   "Tasks": "Aufgaben",
   "Stats": "Statistik",
+  "Last %1 days": "Letzte %1 Tage",
   "Everywhere": "Überall",
   "No tasks yet. Press A to add one.": "Noch keine Aufgaben. Drück A, um eine hinzuzufügen.",
   "%Ln sessions": { "one": "%Ln Einheit", "other": "%Ln Einheiten" },

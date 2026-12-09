@@ -30,6 +30,7 @@
 #include <QJsonObject>
 #include "quiet.h"
 #include "stats.h"
+#include "statsmodel.h"
 #include "taskmodel.h"
 #include "theme.h"
 #include "translator.h"
@@ -134,6 +135,15 @@ inline void finish(Rig &rig, const QString &task, int sessions = 1) {
         rig.pass(qint64(rig.backend->total()) * 1000);
         rig.backend->skip();
     }
+}
+
+// Days go by with Pomo left open and its timer, used before, standing still.
+// The first press of a new day only brings up the day's timer, so it is
+// pressed here, and the next one starts a focus session: finish() works as
+// on the first day.
+inline void daysLater(Rig &rig, int days) {
+    rig.sleep(days * 24 * 3600000LL);
+    rig.backend->toggle();
 }
 
 // A program for the tests to hand over in place of a real one.
@@ -320,6 +330,7 @@ struct Window {
     Quiet quiet{rig.backend.get(), "true"};
     Control control{rig.backend.get(), rig.dir.filePath("run")};
     TaskModel tasks{rig.backend.get()};
+    StatsModel stats{rig.backend.get()};
     Gh gh{rig.dir};
     std::unique_ptr<GitHub> github;
     QStringList warnings;
@@ -343,6 +354,7 @@ struct Window {
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", rig.backend.get());
         engine.rootContext()->setContextProperty("tasks", &tasks);
+        engine.rootContext()->setContextProperty("stats", &stats);
         engine.rootContext()->setContextProperty("alarm", &alarm);
         engine.rootContext()->setContextProperty("quiet", &quiet);
         engine.rootContext()->setContextProperty("control", &control);

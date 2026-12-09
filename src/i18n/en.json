@@ -22,6 +22,7 @@
   "Timer": "Timer",
   "Tasks": "Tasks",
   "Stats": "Stats",
+  "Last %1 days": "Last %1 days",
   "Everywhere": "Everywhere",
   "No tasks yet. Press A to add one.": "No tasks yet. Press A to add one.",
   "%Ln sessions": { "one": "%Ln session", "other": "%Ln sessions" },

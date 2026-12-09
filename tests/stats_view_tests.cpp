@@ -1,5 +1,20 @@
 #include "rig.h"
 
+// A part of the stats view, by its objectName: "period", "total", "count".
+// Null when the view has no such part.
+static QQuickItem *part(const Window &w, const QString &name)
+{
+    QQuickItem *view = item(w.window->contentItem(), "stats");
+    return view ? item(view, name) : nullptr;
+}
+
+// What a part of the stats view says, and nothing when it is out of sight.
+static QString says(const Window &w, const QString &name)
+{
+    const QQuickItem *label = part(w, name);
+    return label && label->isVisible() ? label->property("text").toString() : QString();
+}
+
 // The stats view in the window: G and the way back, the total of the last
 // seven days, the rows of what the focus went to, the cursor, and how it
 // looks.
@@ -118,6 +133,42 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_G);
         QTest::keyClick(w.window, Qt::Key_G);
         QCOMPARE(w.view(), QString("tasks"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theStatsShowTheTotalOfTheLastSevenDays()
+    {
+        // Two focus sessions on the 10th of March, one on the 16th, and a
+        // longer one, of no task, on the 17th, which is today.
+        Window w([](Rig &rig) {
+            finish(rig, "Lecture 3", 2);
+            daysLater(rig, 6);
+            finish(rig, "Problem set 1");
+            daysLater(rig, 1);
+            rig.backend->setTask("");
+            rig.backend->adjust(15);
+            rig.backend->toggle();
+            rig.pass(40 * 60000);
+            rig.backend->skip();
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(readFile(w.rig.backend->historyFile()).count('\n'), 4);
+
+        // The view says which days it is of, and what the sessions of those
+        // days add up to, as time and as sessions. The two of the 10th are
+        // a day too old for it.
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("stats"));
+        QCOMPARE(says(w, "period"), QString("Last 7 days"));
+        QCOMPARE(says(w, "total"), QString("1 h 5 min"));
+        QCOMPARE(says(w, "count"), QString("2 sessions"));
+
+        // It is what `pomo stats` prints for the last seven days.
+        const Stats::Counts counts = Stats::counts(w.rig.dir.path(), w.rig.now);
+        QCOMPARE(counts.week, 2);
+        QCOMPARE(counts.weekMinutes, 65);
+        QCOMPARE(counts.all, 4);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 };

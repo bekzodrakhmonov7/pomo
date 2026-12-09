@@ -35,6 +35,7 @@
 #include "quiet.h"
 #include "stats.h"
 #include "tasklist.h"
+#include "statsmodel.h"
 #include "taskmodel.h"
 #include "theme.h"
 #include "translator.h"
@@ -487,6 +488,8 @@ int main(int argc, char *argv[]) {
         hooks = std::make_unique<Hooks>(&backend);
     // The task list, a row for each task, for the window to show.
     TaskModel tasks(&backend);
+    // And the stats, for its stats view.
+    StatsModel stats(&backend);
     // A look goes nowhere near GitHub, whatever its pomo.conf says: it runs
     // no gh. It shows the issues its files hold and asks for no others, and
     // with nobody to close an issue, none is marked done in it.
@@ -507,6 +510,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("tasks", &tasks);
+    engine.rootContext()->setContextProperty("stats", &stats);
     engine.rootContext()->setContextProperty("alarm", &alarm);
     engine.rootContext()->setContextProperty("quiet", &quiet);
     engine.rootContext()->setContextProperty("control", &control);

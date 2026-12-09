@@ -6,6 +6,7 @@
 #include <QVector>
 #include <functional>
 
+#include "stats.h"
 #include "tasklist.h"
 
 class QJsonObject;
@@ -213,6 +214,13 @@ public:
     // the saved timer has it; and with the issues among them only when the
     // GitHub source is switched on. This is what `pomo tasks` prints.
     static QVector<TaskRow> taskRows(const QString &stateDirectory, bool gitHub);
+
+    // The stats of a period up to the present moment, for whoever shows
+    // them: added up from the history beside the saved timer, with the task
+    // list as the timer has it. A focus session that was just written down
+    // is in them, and so is a change to the task list, both of which
+    // tasksChanged() says.
+    Stats::Summary stats(Stats::Period period) const;
 
     void setNotificationGate(Gate gate) { m_gate = std::move(gate); }
     // Takes a notification down again once it has been answered.

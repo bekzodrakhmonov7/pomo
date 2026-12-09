@@ -32,6 +32,7 @@
   "Timer": "Timer",
   "Tasks": "Opgaver",
   "Stats": "Statistik",
+  "Last %1 days": "Seneste %1 dage",
   "Everywhere": "Overalt",
   "No tasks yet. Press A to add one.": "Ingen opgaver endnu. Tryk A for at tilføje en.",
   "%Ln sessions": { "one": "%Ln periode", "other": "%Ln perioder" },
