@@ -648,6 +648,71 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theStatsStayReadableInTheSmallestWindow()
+    {
+        // Four focus sessions for the issue of a repository with a long
+        // name and one for a local task, in German, whose times are the
+        // longest to write.
+        const QString longest = "international-timekeeping-society/history-of-timekeeping-handbook";
+        Window w([&](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue(longest, 7, "Write the chapter on water clocks")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks().size(), 1);
+        finish(w.rig, "Write the chapter on water clocks", 4);
+        finish(w.rig, "Lecture 3");
+        write(w.rig.dir.filePath("language"), "de\n");
+        w.window->resize(360, 480);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QQuickItem *list = part(w, "groups");
+        QVERIFY(list);
+        QTRY_COMPARE(list->mapToScene(QPointF(list->width(), 0)).x(), 360.0 - 28);
+        QTRY_COMPARE(rows(w), (QStringList{longest + " · 1 Std. 40 Min. · 80 %", "Lokale Aufgaben · 25 Min. · 20 %"}));
+        const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+        const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
+        const auto bottom = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height())).y(); };
+
+        // The long name is cut short in its one line, and what is left of
+        // it is still a good part of the row.
+        QQuickItem *first = groups(w).first();
+        QQuickItem *name = item(first, "name");
+        QTRY_VERIFY(name->property("truncated").toBool());
+        QCOMPARE(name->property("lineCount").toInt(), 1);
+        QVERIFY(left(name) >= 28 && name->width() >= 100);
+
+        // The time and the share are there whole, after the name and inside
+        // the window, and the track is as long as the row.
+        for (const char *whole : {"time", "share"}) {
+            QQuickItem *label = item(first, whole);
+            QVERIFY2(label->isVisible() && !label->property("truncated").toBool(), whole);
+            QVERIFY2(label->width() >= label->property("implicitWidth").toReal(), whole);
+            QVERIFY2(left(label) >= right(name) && right(label) <= 360 - 28, whole);
+        }
+        QVERIFY(right(item(first, "time")) <= left(item(first, "share")));
+        QQuickItem *track = item(first, "track");
+        QVERIFY(left(track) >= 28 && right(track) <= 360 - 28);
+        QCOMPARE(left(track), left(name));
+        QCOMPARE(right(track), right(item(first, "share")));
+        // The rows are one under the other, in the list.
+        QVERIFY(top(groups(w).at(1)) >= bottom(first));
+        QVERIFY(inSight(first, list) && inSight(groups(w).at(1), list));
+
+        // What is over the rows and under them is whole and in the window.
+        for (const char *whole : {"heading", "period", "total", "count"}) {
+            QQuickItem *label = part(w, whole);
+            QVERIFY2(label && label->isVisible() && !label->property("truncated").toBool(), whole);
+            QVERIFY2(left(label) >= 28 && right(label) <= 360 - 28 && top(label) >= 28, whole);
+        }
+        QCOMPARE(says(w, "total"), QString("2 Std. 5 Min."));
+        QVERIFY(top(list) >= bottom(part(w, "count")));
+        QQuickItem *status = item(w.window->contentItem(), "status");
+        QVERIFY(top(status) >= bottom(list) && bottom(status) <= 480 - 28 + 0.5);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theStatsAreOfTheDayItIsWhenTheyComeUp()
     {
         // Two focus sessions at noon on the 10th of March. Then the lid is
