@@ -32,6 +32,12 @@ public:
     int sessions() const { return m_stats.sessions; }
     int minutes() const { return m_stats.minutes; }
 
+    // What the group of a row is known by while the rows change places: its
+    // kind and, for a repository, its owner and name. Empty for a row there
+    // isn't. And the row a group is in, -1 for one that has none.
+    Q_INVOKABLE QString groupAt(int row) const;
+    Q_INVOKABLE int rowOf(const QString &group) const;
+
 signals:
     void changed();
 

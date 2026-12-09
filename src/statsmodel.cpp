@@ -1,5 +1,19 @@
 #include "statsmodel.h"
 
+namespace {
+
+// A group's kind as its row says it, and what the group is known by.
+QString kindOf(const Stats::Group &group) {
+    return group.kind == Stats::Group::Repository ? QStringLiteral("repository")
+           : group.kind == Stats::Group::LocalTasks ? QStringLiteral("localTasks") : QStringLiteral("noTask");
+}
+
+QString keyOf(const Stats::Group &group) {
+    return kindOf(group) + ':' + group.name;
+}
+
+}  // namespace
+
 StatsModel::StatsModel(Backend *backend, QObject *parent) : QAbstractListModel(parent), m_backend(backend) {
     connect(backend, &Backend::tasksChanged, this, &StatsModel::refresh);
     connect(backend, &Backend::dayTurned, this, &StatsModel::refresh);
@@ -15,9 +29,7 @@ QVariant StatsModel::data(const QModelIndex &index, int role) const {
         return {};
     const Stats::Group &group = m_stats.groups.at(index.row());
     switch (role) {
-    case KindRole:
-        return group.kind == Stats::Group::Repository ? QStringLiteral("repository")
-               : group.kind == Stats::Group::LocalTasks ? QStringLiteral("localTasks") : QStringLiteral("noTask");
+    case KindRole: return kindOf(group);
     case NameRole: return group.name;
     case MinutesRole: return group.minutes;
     case ShareRole: return m_stats.share(group.minutes);
@@ -34,6 +46,17 @@ QVariant StatsModel::data(const QModelIndex &index, int role) const {
 QHash<int, QByteArray> StatsModel::roleNames() const {
     return {{KindRole, "kind"}, {NameRole, "name"}, {MinutesRole, "minutes"}, {ShareRole, "share"},
             {LengthRole, "length"}};
+}
+
+QString StatsModel::groupAt(int row) const {
+    return row >= 0 && row < m_stats.groups.size() ? keyOf(m_stats.groups.at(row)) : QString();
+}
+
+int StatsModel::rowOf(const QString &group) const {
+    for (int row = 0; row < m_stats.groups.size(); ++row)
+        if (keyOf(m_stats.groups.at(row)) == group)
+            return row;
+    return -1;
 }
 
 void StatsModel::refresh() {

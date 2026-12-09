@@ -31,6 +31,28 @@ ColumnLayout {
     }
     onCursorChanged: list.reveal()
 
+    // The stats order their rows themselves, and may do so under the cursor,
+    // when a focus session finishes while they are up: the cursor is on a
+    // group, and goes where the group's row goes. The group is noted before
+    // the rows change and found again right after. One that has no session
+    // any more, on a new day, leaves the cursor in its row, for the group
+    // that comes up into it. The list notes its place at the same moment,
+    // and settles there once the rows are made.
+    property string cursorGroup: ""
+    Connections {
+        target: stats
+        function onModelAboutToBeReset() {
+            view.cursorGroup = stats.groupAt(view.cursor)
+            list.place = list.contentY
+        }
+        function onModelReset() {
+            const row = stats.rowOf(view.cursorGroup)
+            if (row >= 0)
+                view.cursor = row
+            Qt.callLater(list.settle)
+        }
+    }
+
     function move(rows) {
         cursor = Math.max(0, Math.min(list.count - 1, cursor + rows))
     }
@@ -104,6 +126,18 @@ ColumnLayout {
             // Rows are made as they come into sight, none ahead of it, as
             // in the task list.
             cacheBuffer: 0
+
+            // New stats have the rows made anew, and a list shows new rows
+            // from the top. It is put back where it was, with the cursor's
+            // row in sight: the row its group is in now or, when that group
+            // has gone, the row the cursor was on, or the last one where
+            // the list has become shorter than that.
+            property real place: 0
+            function settle() {
+                view.cursor = Math.max(0, Math.min(view.cursor, count - 1))
+                contentY = Math.max(0, Math.min(place, contentHeight - height))
+                reveal()
+            }
 
             // Brings the cursor's row in sight, moving the list no further
             // than that takes: a list longer than the window scrolls with

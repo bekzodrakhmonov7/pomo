@@ -82,6 +82,18 @@ static qreal filled(QQuickItem *row)
     return bar && track && bar->isVisible() && track->width() > 0 ? bar->width() / track->width() : -1;
 }
 
+// Ten issues assigned to me, each in a repository of its own: "Issue 1" in
+// acme/app1 to "Issue 10" in acme/app10. Handed to a Window, to be done
+// before it opens.
+static void assignTenIssues(Rig &rig)
+{
+    switchGitHubOn(rig);
+    QList<QJsonObject> issues;
+    for (int n = 1; n <= 10; ++n)
+        issues << Gh::issue(QString("acme/app%1").arg(n), n, QString("Issue %1").arg(n));
+    Gh(rig.dir).assign(issues);
+}
+
 // The stats view in the window: G and the way back, the total of the last
 // seven days, the rows of what the focus went to, the cursor, and how it
 // looks.
@@ -299,13 +311,7 @@ private slots:
     {
         // Ten repositories, an issue in each: more groups than the window
         // has room for.
-        Window w([](Rig &rig) {
-            switchGitHubOn(rig);
-            QList<QJsonObject> issues;
-            for (int n = 1; n <= 10; ++n)
-                issues << Gh::issue(QString("acme/app%1").arg(n), n, QString("Issue %1").arg(n));
-            Gh(rig.dir).assign(issues);
-        });
+        Window w(assignTenIssues);
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTRY_COMPARE(w.tasks.rowCount(), 10);
@@ -543,6 +549,121 @@ private slots:
         QCOMPARE(says(w, "empty"), QString());
         QCOMPARE(says(w, "total"), QString("25 min"));
         QCOMPARE(says(w, "count"), QString("1 session"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aSessionThatFinishesWhileTheStatsAreUpIsCountedAtOnce()
+    {
+        // Two focus sessions for an issue and one for a local task.
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), QStringList{"acme/app#12"});
+        finish(w.rig, "Fix the crash on resume", 2);
+        finish(w.rig, "Lecture 3");
+
+        // The stats are up, and the cursor on the second of their two rows.
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(rows(w), (QStringList{"acme/app · 50 min · 67%", "Local tasks · 25 min · 33%"}));
+        QCOMPARE(says(w, "total"), QString("1 h 15 min"));
+        QCOMPARE(says(w, "count"), QString("3 sessions"));
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(rows(w, "cursor"), QStringList{"Local tasks · 25 min · 33%"});
+
+        // Nothing is pressed from here on. A focus session finishes for the
+        // local task, and is in the total and in its row at once.
+        finish(w.rig, "Lecture 3");
+        QTRY_COMPARE(rows(w), (QStringList{"acme/app · 50 min · 50%", "Local tasks · 50 min · 50%"}));
+        QCOMPARE(says(w, "total"), QString("1 h 40 min"));
+        QCOMPARE(says(w, "count"), QString("4 sessions"));
+        QCOMPARE(rows(w, "cursor"), QStringList{"Local tasks · 50 min · 50%"});
+
+        // With one more the local tasks have the most minutes: their row is
+        // the first now and its bar the full one, and the cursor has gone
+        // with its group.
+        finish(w.rig, "Lecture 3");
+        QTRY_COMPARE(rows(w), (QStringList{"Local tasks · 1 h 15 min · 60%", "acme/app · 50 min · 40%"}));
+        QCOMPARE(says(w, "total"), QString("2 h 5 min"));
+        QCOMPARE(says(w, "count"), QString("5 sessions"));
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"Local tasks · 1 h 15 min · 60%"});
+        QCOMPARE(filled(groups(w).at(0)), 1.0);
+        QCOMPARE(filled(groups(w).at(1)), 2.0 / 3);
+
+        // A session of no task makes a row where there was none.
+        finish(w.rig, "");
+        QTRY_COMPARE(rows(w), (QStringList{"Local tasks · 1 h 15 min · 50%", "acme/app · 50 min · 33%",
+                                           "No task · 25 min · 17%"}));
+        QCOMPARE(says(w, "total"), QString("2 h 30 min"));
+        QCOMPARE(says(w, "count"), QString("6 sessions"));
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"Local tasks · 1 h 15 min · 50%"});
+        QCOMPARE(w.view(), QString("stats"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aLongListStaysWhereItIsWhenASessionFinishes()
+    {
+        // Ten groups, of five minutes for the first repository to fifty for
+        // the tenth, and the cursor on the eighth row, which has scrolled
+        // the list.
+        Window w(assignTenIssues);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.tasks.rowCount(), 10);
+        w.rig.backend->adjust(-20);
+        for (int n = 1; n <= 10; ++n)
+            finish(w.rig, QString("Issue %1").arg(n), n);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QQuickItem *list = part(w, "groups");
+        QVERIFY(list);
+        for (int press = 0; press < 7; ++press)
+            QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app3 · 15 min · 5%"});
+        QTRY_VERIFY(inSight(underTheCursor(w), list));
+        const qreal scrolled = list->property("contentY").toReal();
+        const qreal place = underTheCursor(w)->mapToScene(QPointF()).y();
+        QVERIFY(scrolled > 0);
+
+        // A focus session finishes for the issue of the last row, which
+        // puts that row before the one above it. The list is where it was,
+        // and the cursor's row in its place.
+        finish(w.rig, "Issue 1");
+        QTRY_COMPARE(says(w, "total"), QString("4 h 40 min"));
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app3 · 15 min · 5%"});
+        QTRY_COMPARE(underTheCursor(w)->mapToScene(QPointF()).y(), place);
+        QCOMPARE(list->property("contentY").toReal(), scrolled);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app1 · 10 min · 4%"});
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app2 · 10 min · 4%"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theCursorIsOnARowStillWhenItsGroupHasGone()
+    {
+        // A focus session of no task on the 10th of March and two for a
+        // local task on the 11th, and the cursor on the second of the two
+        // rows.
+        Window w([](Rig &rig) {
+            finish(rig, "");
+            daysLater(rig, 1);
+            finish(rig, "Lecture 3", 2);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(rows(w), (QStringList{"Local tasks · 50 min · 67%", "No task · 25 min · 33%"}));
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QCOMPARE(rows(w, "cursor"), QStringList{"No task · 25 min · 33%"});
+
+        // The day turns to the 17th, whose seven days no longer have the
+        // 10th: the cursor's group has gone, and the cursor is on the row
+        // that is left.
+        w.rig.sleep(march(17, 4, 1) - w.rig.now);
+        QTRY_COMPARE(rows(w), QStringList{"Local tasks · 50 min · 100%"});
+        QTRY_COMPARE(rows(w, "cursor"), QStringList{"Local tasks · 50 min · 100%"});
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
