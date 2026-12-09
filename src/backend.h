@@ -119,6 +119,10 @@ public:
     // were added. The order is worked out from the history each time it is
     // asked for, and kept nowhere.
     QVector<TaskRow> taskRows() const;
+    // The same of a Pomo that need not be open, from what it saved in its
+    // state directory: the task list, the history, and the current task as
+    // the saved timer has it. This is what `pomo tasks` prints.
+    static QVector<TaskRow> taskRows(const QString &stateDirectory);
 
     // Sessions finished today, in the last seven days, and ever.
     struct Stats { int today = 0, week = 0, all = 0; int todayMinutes = 0, weekMinutes = 0, allMinutes = 0; };

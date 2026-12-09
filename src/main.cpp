@@ -171,12 +171,12 @@ static int task(const QStringList &words) {
     return runCommand("task " + name);
 }
 
-// The open tasks, a name a line. The task list is read from its file, so no
-// Pomo needs to be open.
+// The open tasks, a name a line, in the order the task list shows them. They
+// are read from what Pomo saved, so no Pomo needs to be open.
 static int printTasks() {
     QTextStream out(stdout);
-    for (const TaskList::Task &task : TaskList(stateDirectory()).open())
-        out << task.name << "\n";
+    for (const Backend::TaskRow &row : Backend::taskRows(stateDirectory()))
+        out << row.task.name << "\n";
     return 0;
 }
 

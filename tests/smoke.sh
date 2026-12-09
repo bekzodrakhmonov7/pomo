@@ -87,7 +87,7 @@ ok "task --clear clears the current task" '"$P" task --clear && ! "$P" task'
 ok "and leaves it in the task list"       '[ "$("$P" tasks)" = "Lecture 3: inverses" ]'
 ok "task with an unknown switch exits 1"  '! "$P" task --bogus 2>/dev/null'
 "$P" task Lecture 3
-ok "tasks lists the open tasks as added"  '[ "$("$P" tasks)" = "$(printf "Lecture 3: inverses\nLecture 3")" ]'
+ok "tasks lists the current task first"   '[ "$("$P" tasks)" = "$(printf "Lecture 3\nLecture 3: inverses")" ]'
 ok "naming a task again makes no second"  '"$P" task Lecture   3: inverses && [ "$("$P" task)" = "Lecture 3: inverses" ] && [ "$("$P" tasks | wc -l)" -eq 2 ]'
 "$P" task Lecture 3
 "$P" pause; "$P" pause; "$P" status >/dev/null; rc=$?
@@ -99,7 +99,7 @@ ok "quitting lifts Do Not Disturb"        '[ "$(cat "$box/dnd")" = off ]'
 ok "quitting removes state.json"          '[ ! -e "$state" ]'
 ok "the running timer was saved"          'grep -q "\"running\":true" "$XDG_STATE_HOME/pomo/timer.json"'
 ok "a closed Pomo still knows its task"   '[ "$("$P" task)" = "Lecture 3" ]'
-ok "and tasks still lists them"           '[ "$("$P" tasks)" = "$(printf "Lecture 3: inverses\nLecture 3")" ]'
+ok "and tasks still lists it first"       '[ "$("$P" tasks)" = "$(printf "Lecture 3\nLecture 3: inverses")" ]'
 ok "stats --by-task lists nothing yet"    '[ -z "$("$P" stats --by-task)" ]'
 
 # A login after a phase was cut short.
@@ -119,7 +119,13 @@ until_true "grep -qs '\"phase\":\"short_break\"' \"$state\""
 ok "a finished session is counted for its task" '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 25 min  Lecture 3$"'
 ok "and an older one under its name"      '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 50 min  Problem set 1$"'
 ok "which puts no task on the list"       '[ "$("$P" tasks | wc -l)" -eq 2 ]'
+# The order of the task list: the session above was for the task added second.
+"$P" task Reading
+ok "tasks lists a task just named first"  '[ "$("$P" tasks)" = "$(printf "Reading\nLecture 3\nLecture 3: inverses")" ]'
+"$P" task --clear
+ok "then the one worked on, then as added" '[ "$("$P" tasks)" = "$(printf "Lecture 3\nLecture 3: inverses\nReading")" ]'
 "$P" quit; until_true "[ ! -e \"$state\" ]"
+ok "and so does a closed Pomo"            '[ "$("$P" tasks)" = "$(printf "Lecture 3\nLecture 3: inverses\nReading")" ]'
 
 # Two launches in the same moment.
 "$P" & one=$!

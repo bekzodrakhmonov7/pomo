@@ -271,10 +271,11 @@ history each time and kept nowhere, and there is no moving a row by hand.
 When it changes while you look at the list, as it does when `N` clears the
 current task, the cursor stays on the task it was on.
 
-`pomo tasks` prints the open tasks, one a line, in the order they were
-added. It reads the task list as it was saved, so it works with Pomo closed.
-The list is kept in `~/.local/state/pomo/tasks.json`, beside the history; it
-is not meant for editing by hand.
+`pomo tasks` prints the open tasks, one a line, in the order the window has
+them: the current task first. It reads what Pomo saved, so it works with
+Pomo closed. The list is kept in `~/.local/state/pomo/tasks.json`, beside
+the history; it is not meant for editing by hand, and has nothing of the
+order in it.
 
 `pomo stats --by-task` adds the sessions up:
 

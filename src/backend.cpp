@@ -239,6 +239,13 @@ QVector<Backend::TaskRow> Backend::taskRows() const {
     return rowsOf(historyFile(), m_tasks, m_taskId);
 }
 
+QVector<Backend::TaskRow> Backend::taskRows(const QString &stateDirectory) {
+    QFile saved(stateDirectory + "/timer.json");
+    const QString currentId = saved.open(QIODevice::ReadOnly)
+        ? QJsonDocument::fromJson(saved.readAll()).object().value("taskId").toString() : QString();
+    return rowsOf(stateDirectory + "/history.log", TaskList(stateDirectory), currentId);
+}
+
 Backend::Stats Backend::stats(const QString &historyFile, qint64 now) {
     Stats stats;
     QFile file(historyFile);

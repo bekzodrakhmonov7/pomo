@@ -74,12 +74,13 @@ static QString readFile(const QString &path) {
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
 }
 
-// The names of the open tasks, read from Pomo's files the way `pomo tasks`
-// reads them, whether or not a Pomo is open on them.
+// The names of the open tasks as `pomo tasks` prints them: in the task
+// list's order, read from what Pomo saved, whether or not a Pomo is open on
+// those files.
 static QStringList openTasks(const QTemporaryDir &dir) {
     QStringList names;
-    for (const TaskList::Task &task : TaskList(dir.path()).open())
-        names << task.name;
+    for (const Backend::TaskRow &row : Backend::taskRows(dir.path()))
+        names << row.task.name;
     return names;
 }
 
@@ -804,12 +805,13 @@ private slots:
         QVERIFY(readFile(rig.backend->stateFile()).contains(id));
         rig.backend.reset();
 
-        // The next morning the current task is still the current task: a
-        // session finished then is written down for the same task.
+        // The next morning the current task is still the current task, the
+        // first of the list: a session finished then is written down for
+        // the same task.
         rig.now += 20 * 3600000;
         Rig::Reopen next(rig);
         QCOMPARE(next->task(), QString("Problem set 1"));
-        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1"}));
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Problem set 1", "Lecture 3"}));
         // The first press on a timer left from yesterday brings up today's.
         next->toggle();
         next->toggle();
@@ -819,10 +821,22 @@ private slots:
         next->tick();
         QCOMPARE(readFile(next->historyFile()).trimmed().section('\t', 2), "Problem set 1\t" + id);
 
-        // Naming one of yesterday's picks it from the list.
+        // Naming one of yesterday's picks it from the list. With one more
+        // named after it, the list is that one, the current task; then the
+        // task that was worked on; then the one that wasn't.
         next->setTask("Lecture 3");
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1"}));
         next->setTask("Reading");
-        QCOMPARE(openTasks(rig.dir), (QStringList{"Lecture 3", "Problem set 1", "Reading"}));
+        QCOMPARE(openTasks(rig.dir), (QStringList{"Reading", "Problem set 1", "Lecture 3"}));
+
+        // The order is worked out from the history and the current task, so
+        // the Pomo opened on these files after this one has the same rows.
+        next.reset();
+        Rig::Reopen later(rig);
+        QStringList rows;
+        for (const Backend::TaskRow &row : later->taskRows())
+            rows << QString("%1: %2").arg(row.task.name).arg(row.sessions);
+        QCOMPARE(rows, (QStringList{"Reading: 0", "Problem set 1: 1", "Lecture 3: 0"}));
     }
 
     void aTaskNamedBeforeTheTaskListIsTakenIntoIt()
@@ -3003,6 +3017,8 @@ private slots:
         QTRY_COMPARE(w.names(), (QStringList{"Problem set 2", "Read chapter 4", "Write the report", "Lecture 3", "Buy a notebook"}));
         QCOMPARE(w.taken(), (QStringList{"", "2 sessions · 50 min", "1 session · 25 min", "2 sessions · 50 min", ""}));
         QCOMPARE(w.names("current"), QStringList{"Problem set 2"});
+        // It is the order `pomo tasks` prints them in.
+        QCOMPARE(openTasks(w.rig.dir), w.names());
 
         // A task named from a terminal is the current task, so it is first.
         // The one that was goes back among those not started, which are in
@@ -3037,6 +3053,7 @@ private slots:
         QCOMPARE(w.names(), (QStringList{"Lecture 3", "Read chapter 4", "Write the report", "Problem set 2",
                                          "Buy a notebook", "Email the registrar"}));
         QCOMPARE(w.taken(), (QStringList{"3 sessions · 1 h 15 min", "2 sessions · 50 min", "1 session · 25 min", "", "", ""}));
+        QCOMPARE(openTasks(w.rig.dir), w.names());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
