@@ -203,6 +203,19 @@ the row the cursor is on, a task's too, and `everyRow(w)` the items, to
 measure or to click by their place. A task's row has the objectName
 `groupTask`: `task` is the timer's line of the current task.
 
+These tests run seven hours behind UTC, in `America/Phoenix`, which has no
+daylight saving: ctest sets `TZ` for them beside the offscreen platform,
+and for no other program. A day that slips by one then fails them on any
+computer, in the bars' names and the dates at the ends. A day handed to
+QML as midnight in UTC, as a `QDate` is, is the evening before west of
+UTC, but the right day east of it, where the slip would pass.
+`bin/test -R stats_view_tests` runs them in that zone, and so does this,
+by hand, with a function's name after it for that one alone:
+
+```sh
+bin/build && TZ=America/Phoenix QT_QPA_PLATFORM=offscreen prlimit --core=1:1 build/stats_view_tests
+```
+
 - Only an issue's sessions make a repository's row, so a test of several
   rows switches GitHub on and waits for the issues before `finish()`, as
   above. The sessions of every local task are one row. Ten rows, more
