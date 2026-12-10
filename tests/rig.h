@@ -642,9 +642,32 @@ inline QMap<QString, bool> translatables(const QString &folder, QStringList *pro
     return found;
 }
 
+// What every test program runs in. The one guard is made in rig.cpp before
+// main(), so no test class can leave it out: a stand-in for each of
+// Desktop::programs comes first on the PATH, and the program has a home, a
+// config folder, a state folder and a runtime folder of its own, all in a
+// throwaway folder under TMPDIR, the runtime folder of mode 700. A stand-in
+// notes in `reached` what it was asked, a line each, and exits with 1. Of
+// the desktop's own config folder only qtengine's folder is copied in, so
+// that the window keeps the session's font.
+//
+// A test that forgets to hand a part its program reaches a stand-in, and one
+// that forgets a file or a folder writes into the throwaway folder: neither
+// gets anywhere near the desktop's own. PomoTest's cleanup() fails the test
+// that reached a stand-in, and when the program exits, a stand-in reached
+// that no cleanup() reported fails the program.
+struct Guard {
+    QString folder, standIns, reached, home, config, state, runtime;
+    Guard();
+    ~Guard();
+    QString standIn(const char *program) const { return standIns + '/' + program; }
+};
+extern const Guard guard;
+
 // What the test class of every test program is: each file of tests is a
-// program of its own, named for the part of Pomo it tests. It keeps the
-// real gh out of reach of them all.
+// program of its own, named for the part of Pomo it tests. Its set-up checks
+// that the guard is in place, and its clean-up fails the test that reached a
+// stand-in of the guard.
 class PomoTest : public QObject {
     Q_OBJECT
 
@@ -654,8 +677,4 @@ private slots:
 
 protected:
     static void write(const QString &path, const QByteArray &contents);
-
-private:
-    // Where a gh that Pomo finds by itself is found, in place of the real one.
-    QTemporaryDir m_guard;
 };

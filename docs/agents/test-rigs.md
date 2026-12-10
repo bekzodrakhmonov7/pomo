@@ -273,6 +273,51 @@ file `w.gh.held`, or `searchHeld` and `tellingHeld` for one kind of call.
 In the smoke script the stand-ins are in `$box/bin`, and each call is a
 line of `$log`.
 
+## The guard
+
+Every test program runs under the guard, the static `Guard` of
+`tests/rig.cpp`, which is set up before `main()` so that no test class can
+leave it out. It puts a stand-in for each of `Desktop::programs` first on
+the `PATH`, and gives the program a `HOME`, `XDG_CONFIG_HOME`,
+`XDG_STATE_HOME` and `XDG_RUNTIME_DIR` of its own (`guard.home`,
+`guard.config`, `guard.state` and `guard.runtime`, the last of mode 700),
+in a throwaway folder under `TMPDIR` that goes when the program exits. The
+one thing it takes from the desktop is qtengine's folder, which it copies
+from the desktop's config folder and only reads, so that the window keeps
+the session's font. `PomoTest::initTestCase()` checks that each program is
+found as its stand-in, `guard.standIn("gh")`, and that the four folders
+are the guard's.
+
+What it catches:
+
+- A test that runs one of the nine programs, by its name or through a part
+  made without it: quiet focus with no shell, an alarm with no player, a
+  `Backend` with no notifier, which sends through
+  `omarchy-notification-send` and takes the notification down through
+  `omarchy-shell`, a `Theme` with no folder in a Hyprland session, which
+  asks `hyprctl`. The stand-in notes the call and exits with 1, and
+  `cleanup()` fails the test: "Reached the guard's stand-in for a program
+  of the desktop, where a test hands Pomo one of its own: omarchy-shell
+  notifications isDnd".
+- A stand-in reached where no `cleanup()` of `PomoTest`'s looks after it:
+  in `initTestCase()` or `cleanupTestCase()`, or in a class with a
+  `cleanup()` of its own. The program fails as it exits, after QtTest's
+  totals, with "FAIL!  : Reached the guard's stand-in for a program of the
+  desktop, which no cleanup() reported: ..." and the exit code 1. A program
+  Pomo starts detached (a notification, the hooks, the on-screen display,
+  the bar's refresh) may note its call after its test's `cleanup()` has
+  looked: the next test fails for it, or the program as it exits.
+- A test that forgets a file or a folder: `pomo.conf`, the timer, the task
+  list, the history, the language, the theme, the hooks' folder, the lock
+  and the socket are then found in the throwaway folder, and none of the
+  maintainer's is.
+
+It doesn't catch a program run by a path of its own, one that is not in
+`Desktop::programs`, or what a path names that the four variables don't
+make, such as `XDG_DATA_HOME`, `XDG_CACHE_HOME` or the D-Bus session bus.
+In `desktop_tests` a `StandIns` makes its folder the whole `PATH` while it
+lasts, and the guard's stand-ins are off it then.
+
 ## Waiting on real things
 
 The clock is fake, but programs, file watchers and the window's own timers

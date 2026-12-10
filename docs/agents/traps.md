@@ -44,28 +44,45 @@ the shell's plugins and enables one. Run neither unless asked.
 ## An empty program path means the real program
 
 `GitHub`, `Quiet`, `Alarm` and `Hooks` each take the path of the program
-they run, and an empty path means the real one on the `PATH`: `gh` signed
-in as whoever runs the tests, `omarchy-shell` switching the real Do Not
-Disturb, `pw-play` ringing aloud, the user's own hooks. A `Backend` made
-without a notifier sends real notifications, and a `Theme` made without a
-directory asks the running Hyprland.
+they run, and an empty path means the one on the `PATH`. On the desktop
+that is the real one: `gh` signed in as its user, `omarchy-shell`
+switching the real Do Not Disturb, `pw-play` ringing aloud, the user's own
+hooks. A `Backend` made without a notifier sends real notifications, and a
+`Theme` made without a directory asks the running Hyprland.
 
-Only `gh` is guarded. `PomoTest` in `tests/rig.h` puts a `gh` that fails
-first on the `PATH`, and its `cleanup()` fails the test that reached it,
-with "Pomo was left to find gh by itself". Nothing notices the others, so
-hand each of them a path: a rig does, and a class made by hand gets
-`"true"` or a `script()`. In the smoke script a program gets a stand-in in
-`$box/bin`. A new class that runs a program takes its path the same way,
-from a field of `Desktop` in `src/desktop.h` that `Pomo` hands it, the
-program's name goes in `Desktop::programs`, and the class gets a stand-in
-in the rigs: in the `Window` rig's `Desktop` too, as `gh` gets its `Gh`
-there. For a look `Desktop::forALook()` fills the field with `true`, or
-keeps the class offline, as `githubOffline` keeps the GitHub source.
+In a test program it is the guard's stand-in. Before `main()`, the static
+`Guard` of `tests/rig.cpp` puts a stand-in for each of `Desktop::programs`
+first on the `PATH`, and gives the program a `HOME`, `XDG_CONFIG_HOME`,
+`XDG_STATE_HOME` and `XDG_RUNTIME_DIR` of its own, in a throwaway folder
+under `TMPDIR`. A stand-in notes what it was asked and exits with 1, and
+`PomoTest::cleanup()` fails the test that reached one, naming the program
+and its arguments. Of the desktop's config folder (`XDG_CONFIG_HOME`, else
+`~/.config`) the guard copies qtengine's folder alone, which it only
+reads: an Omarchy session has Qt load the qtengine platform theme, which
+takes the window's font from there. Without it the window falls back to
+Sans Serif, which lays it out otherwise, and three tests of the stats view
+in the smallest window fail now and then. [test-rigs.md](test-rigs.md)
+says what the guard catches.
+
+So hand each part a path, as before: a rig does, and a class made by hand
+gets `"true"` or a `script()`. In the smoke script a program gets a
+stand-in in `$box/bin`; the guard is in the test programs alone. A new
+class that runs a program takes its path the same way, from a field of
+`Desktop` in `src/desktop.h` that `Pomo` hands it, the program's name goes
+in `Desktop::programs`, which gives it a stand-in of the guard's, and the
+class gets a stand-in in the rigs: in the `Window` rig's `Desktop` too, as
+`gh` gets its `Gh` there. For a look `Desktop::forALook()` fills the field
+with `true`, or keeps the class offline, as `githubOffline` keeps the
+GitHub source.
 
 `PomoTest::initTestCase()` and `cleanup()` are private slots. A test class
-that declares either one replaces it and cannot call it, and the guard is
-gone without a word. A class's own set-up goes in `init()` and
-`cleanupTestCase()`.
+that declares either one replaces it and cannot call it. The guard stays,
+set up before `main()`, but what the slot did is gone: `initTestCase()`
+sets the Material style and checks that the guard is in place, and
+`cleanup()` fails the test that reached a stand-in. Under a class's own
+`cleanup()`, a stand-in reached fails the program as it exits, naming the
+program and what it was asked but not the test. A class's own set-up goes
+in `init()` and `cleanupTestCase()`.
 
 ## A crash is announced on the user's screen
 

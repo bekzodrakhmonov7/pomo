@@ -37,7 +37,8 @@ struct Desktop {
     // on the PATH: gh, the Omarchy shell, the alarm's two players and its
     // on-screen display, the hooks' runner, the two senders of a
     // notification, and hyprctl. One with no field above is found by the part
-    // that runs it, as one whose field is left alone is.
+    // that runs it, as one whose field is left alone is. In every test
+    // program the tests' guard puts a stand-in for each first on the PATH.
     static constexpr const char *programs[] = {"gh", "omarchy-shell", "pw-play", "paplay", "omarchy-osd",
                                                "omarchy-hook", "omarchy-notification-send", "notify-send",
                                                "hyprctl"};
