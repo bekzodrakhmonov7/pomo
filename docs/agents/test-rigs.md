@@ -18,7 +18,7 @@ state it needs already is, and leaves what the next step expects.
 | --- | --- | --- |
 | `timer_tests` | Phases, sessions, the day's count, history, undo of the timer, restarts, sleep, the saved timer | `Rig` |
 | `tasklist_tests` | The task list without the window: `pomo task`, saving, stats by task, done and removed | `Rig` |
-| `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, and what each period takes in: the last seven days, the last thirty and all time, with the turn of the day at four | `Rig`; for issues, `Window` and its `gh` |
+| `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, and what each period takes in: the last seven days, the last thirty and all time, with the turn of the day at four; the tasks inside each group, under the names they have now | `Rig`; for issues, `Window` and its `gh` |
 | `alarm_tests` | The alarm and the notification at the end of a phase | `Bell` |
 | `quiet_tests` | Quiet focus (Do Not Disturb) | `Hush` |
 | `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, a `Control` made by hand |
@@ -29,7 +29,7 @@ state it needs already is, and leaves what the next step expects.
 | `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
 | `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |
 | `tasklist_edit_tests` | `A`, `E`, `Delete` and taking them back | `Window` |
-| `stats_view_tests` | The stats view in the window: `G` and the way back, the periods, the total, the rows, the cursor, keeping up with the timer and the day, its keys in the shortcuts, how it looks | `Window`; for repositories, its `gh` |
+| `stats_view_tests` | The stats view in the window: `G` and the way back, the periods, the total, the rows, the cursor, keeping up with the timer and the day, its keys in the shortcuts, how it looks; a row opened into its tasks | `Window`; for repositories, its `gh` |
 | `github_issues_tests` | Issues in the task list: the search, refresh, failures, the source switched off | `Window` and its `gh` |
 | `github_close_tests` | Closing and reopening an issue from Pomo | `Window` and its `gh` |
 | `smoke.sh` | All of `src/main.cpp`: commands, exit codes, a second Pomo, `widget install` | the built `pomo` in a sandbox |
@@ -176,6 +176,13 @@ and `described(w)` read the shortcuts. `periods(w)` is what the three
 periods say, `periods(w, "chosen")` the one that is marked, and
 `named(w)` the three items, to measure or to click.
 
+`rows(w)` and `groups(w)` are the groups' rows alone. With a row opened,
+`listed(w)` is every row from the top, a task's indented by two spaces, as
+in `"  Fix the crash on resume · 50 min · 20%"`; `listed(w, "cursor")` is
+the row the cursor is on, a task's too, and `everyRow(w)` the items, to
+measure or to click by their place. A task's row has the objectName
+`groupTask`: `task` is the timer's line of the current task.
+
 - Only an issue's sessions make a repository's row, so a test of several
   rows switches GitHub on and waits for the issues before `finish()`, as
   above. The sessions of every local task are one row. Ten rows, more
@@ -199,6 +206,13 @@ periods say, `periods(w, "chosen")` the one that is marked, and
 - One `Window` at a time. Two that are alive tie every key, as in
   [traps.md](traps.md): a second one goes in a block of its own, or the
   first is closed before it gets a key.
+- A row of each kind, each with tasks to open, is `assignThreeIssues`
+  handed to the `Window` and `finishTenSessions(w.rig)` once its issues are
+  in. A list with rows opened soon has more than the window has room for,
+  and only the rows in sight are made: a test that reads all of them gives
+  the window room first, `w.window->resize(460, 900)`.
+- A task's row is lower than a group's. With rows of two heights the top
+  of the list can be a pixel off `contentY` 0: ask `atYBeginning`.
 
 ## Stand-in programs
 
@@ -286,7 +300,8 @@ the size, `-t nord -l de` picks one of Omarchy's themes and languages, and
   to today: write them with `date -d '2 days ago' +%Y-%m-%dT10:00:00`, then
   a tab, the minutes, the task's name and its id. A line whose id is an
   issue's, `acme/app#12`, makes a repository's row with no `tasks.json` and
-  no GitHub.
+  no GitHub. `-k "G Return"` opens the first row into its tasks, and
+  `-k "G J Return"` the second.
 - **A state the keys can't reach is drawn from a test.** Write a throwaway
   `tests/zz_look_tests.cpp` (CMake picks it up by its name) that brings a
   `Window` rig to the state with `QTest::keyClick`, waits with `QTest::qWait`,
