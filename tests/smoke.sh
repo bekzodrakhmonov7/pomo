@@ -338,4 +338,11 @@ ok "L in a look shows the last thirty days" '[ -s "$box/thirty.png" ] && ! cmp -
 looks_at_the_stats "T G L L"
 ok "and L again all time"                 '[ -s "$stats/o.png" ] && ! cmp -s "$stats/o.png" "$box/thirty.png" && ! cmp -s "$stats/o.png" "$box/seven.png"'
 
+# A row of the stats opened into its tasks, in a look: Return opens the row
+# under the cursor, the first, which for all time is the local tasks'.
+cp "$stats/o.png" "$box/all.png"
+looks_at_the_stats "T G L L Return"
+ok "Return in a look opens a row of the stats" '[ -s "$stats/o.png" ] && ! cmp -s "$stats/o.png" "$box/all.png"'
+ok "and Pomo has its tasks to show"       '! grep -q "qrc:" "$stats/said"'
+
 exit $fail

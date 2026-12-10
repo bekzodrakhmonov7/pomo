@@ -15,6 +15,9 @@ usage: bin/look [-k keys] [-s WxH] [-f files] [-t theme] [-l language] [-w ms] o
                                     of files/history.log
   bin/look -k "G L" -f files out.png
                                     its last thirty days; "G L L" is all time
+  bin/look -k "G Return" -f files out.png
+                                    its first row opened into its tasks;
+                                    "G J Return" opens the second
   bin/look -s 360x480 out.png       at this size rather than the usual one
   bin/look -f files out.png         opened on what a Pomo saved in files/:
                                     pomo.conf, timer.json, tasks.json, history.log
