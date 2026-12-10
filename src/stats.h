@@ -140,6 +140,20 @@ double lengthOf(double minutes, double most);
 // they have, as Summary::inSight() works it out: whoever draws them is left
 // with the pixels.
 struct InSight {
+    // A bar of the chart, one of the period's: how long it is, its minutes
+    // against the most minutes one of the chart's bars has, and whether it
+    // is the tallest of them, the latest of those with that most. None is
+    // the tallest where no bar has any minutes.
+    struct Bar : Stats::Bar {
+        double length = 0;
+        bool tallest = false;
+    };
+    // The chart's bars: the latest of the period's, as many as it has room
+    // for, the earliest first.
+    QVector<Bar> bars;
+    // What those bars have on average, as a length against the same most:
+    // where the line across them stands.
+    double averageLength = 0;
     // How many bars a spark has, the latest of the period's: as many as it
     // has room for, and never more than the chart. And the most minutes a
     // group has in one of those bars.
@@ -155,6 +169,9 @@ struct InSight {
 struct Summary {
     int sessions = 0, minutes = 0;
     QVector<Bar> bars;
+    // Whether each bar has the name of its day under it: the last seven
+    // days' bars do, and the others are too many for that.
+    bool barsNamed = false;
     // How many of the period's bars had any focus, and how many bars the
     // period has. Both count every bar of the period, however many of them
     // a chart has room for: they are what the line over the chart says.

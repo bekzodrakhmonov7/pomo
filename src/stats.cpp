@@ -328,6 +328,24 @@ Stats::InSight Stats::Summary::inSight(int room, int sparkRoom) const {
     // of the chart's.
     const int chart = latest(int(bars.size()), room);
     InSight sight;
+    // The chart's bars are measured against the most minutes one of them
+    // has, and so is what they have on average.
+    const QVector<Bar> shown = bars.mid(bars.size() - chart);
+    int most = 0, sum = 0;
+    for (const Bar &bar : shown) {
+        most = std::max(most, bar.minutes);
+        sum += bar.minutes;
+    }
+    for (const Bar &bar : shown)
+        sight.bars.append(InSight::Bar{bar, lengthOf(bar.minutes, most), false});
+    // The tallest is the latest of those with the most, and none is where
+    // no bar has any minutes.
+    const auto tallest = std::find_if(sight.bars.rbegin(), sight.bars.rend(),
+                                      [&](const InSight::Bar &bar) { return bar.minutes == most; });
+    if (most > 0 && tallest != sight.bars.rend())
+        tallest->tallest = true;
+    if (chart > 0)
+        sight.averageLength = lengthOf(double(sum) / chart, most);
     sight.sparkBars = latest(chart, sparkRoom);
     // The most a group has in one of the spark's bars, which no task of it
     // has more than.
@@ -356,6 +374,7 @@ Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint
     summary.minutes = minutesOf(sessions);
     const Bars bars = barsOf(period, sessions, today);
     summary.bars = bars.bars;
+    summary.barsNamed = period == LastSevenDays;
     summary.barsInPeriod = summary.bars.size();
     summary.barsWithFocus = int(std::count_if(summary.bars.begin(), summary.bars.end(),
                                               [](const Bar &bar) { return bar.minutes > 0; }));

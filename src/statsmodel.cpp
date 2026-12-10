@@ -40,6 +40,21 @@ QVariantList barsOf(const Stats::Summary &stats) {
     return bars;
 }
 
+// The bars in sight as the window is handed them: of every bar of the
+// period, as barsOf() made them with the stats, the latest, as many as the
+// stats have in sight, each with its length and whether it is the tallest.
+QVariantList barsInSight(const QVariantList &everyBar, const Stats::InSight &sight) {
+    const qsizetype first = everyBar.size() - sight.bars.size();
+    QVariantList bars;
+    for (qsizetype bar = 0; bar < sight.bars.size(); ++bar) {
+        QVariantMap shown = everyBar.at(first + bar).toMap();
+        shown.insert("length", sight.bars.at(bar).length);
+        shown.insert("tallest", sight.bars.at(bar).tallest);
+        bars << shown;
+    }
+    return bars;
+}
+
 }  // namespace
 
 StatsModel::StatsModel(Backend *backend, QObject *parent) : QAbstractListModel(parent), m_backend(backend) {
@@ -117,6 +132,9 @@ void StatsModel::setRoom(int room) {
         return;
     m_room = room;
     cut();
+    // The chart's bars are cut from those made with the stats.
+    m_bars = barsInSight(m_everyBar, m_inSight);
+    emit barsChanged();
     emit roomChanged();
 }
 
@@ -198,9 +216,11 @@ void StatsModel::refresh() {
     beginResetModel();
     m_stats = m_backend->stats(Periods.at(m_period));
     m_inSight = m_stats.inSight(m_room, m_sparkRoom);
-    m_bars = barsOf(m_stats);
+    m_everyBar = barsOf(m_stats);
+    m_bars = barsInSight(m_everyBar, m_inSight);
     m_first = noonOf(m_stats.first);
     m_rows = rows();
     endResetModel();
     emit changed();
+    emit barsChanged();
 }

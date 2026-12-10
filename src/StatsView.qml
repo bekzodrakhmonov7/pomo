@@ -528,38 +528,25 @@ Item {
                         width: parent.width
                         height: plot.height + 1 + 6 + small.height
 
-                        // The bars there is room for. All time can have more
-                        // sevens than can be told apart, at four pixels each:
-                        // then it has the latest of them, as many as there is
-                        // room for, and its first date says where they begin.
-                        // The stats are given that room, as a number of bars:
-                        // a spark has no more than the chart.
+                        // The bars there is room for, at four pixels each,
+                        // which the stats are given as a number of bars. All
+                        // time can have more sevens than can be told apart:
+                        // the stats then keep the latest of them, as many as
+                        // there is room for, and its first date says where
+                        // they begin. A spark has no more than the chart.
                         readonly property int fit: Math.max(1, Math.floor(plot.width / 4))
                         Binding { target: stats; property: "room"; value: chart.fit }
-                        readonly property var bars: stats.bars.length > fit ? stats.bars.slice(stats.bars.length - fit) : stats.bars
-                        // Whether each bar has a day of the week under it:
-                        // those of the last seven days do.
-                        readonly property bool daily: view.days === 7
-                        // The most minutes a bar has, which the tallest stand
-                        // for, and the tallest bar, the latest of those as
-                        // tall; -1 where no bar has any minutes.
-                        readonly property int most: bars.reduce((most, bar) => Math.max(most, bar.minutes), 0)
-                        readonly property int tallest: {
-                            let tallest = -1
-                            for (let i = 0; i < bars.length; ++i) {
-                                if (most > 0 && bars[i].minutes === most)
-                                    tallest = i
-                            }
-                            return tallest
-                        }
-                        // What the bars have on average, which the line
-                        // across them stands at.
-                        readonly property real average: bars.length > 0 ? bars.reduce((sum, bar) => sum + bar.minutes, 0) / bars.length : 0
-                        // How high a time stands over the ground: the tallest
-                        // bar takes most of the plot, which leaves room for
-                        // its time over it.
-                        function heightOf(minutes) {
-                            return most > 0 ? plot.height * 0.86 * minutes / most : 0
+                        // The bars in sight, as the stats cut them for that
+                        // room: each has its length against the most minutes
+                        // one of them has, and says whether it is the
+                        // tallest, the latest of those as tall. They are read
+                        // here once, for every bar reads them.
+                        readonly property var bars: stats.bars
+                        // How high a length stands over the ground: the
+                        // tallest bar takes most of the plot, which leaves
+                        // room for its time over it.
+                        function heightOf(length) {
+                            return plot.height * 0.86 * length
                         }
                         // Whether the first day and today are of different
                         // years, which their dates then say.
@@ -620,7 +607,7 @@ Item {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             y: plot.height - height
                                             width: Math.max(1, Math.min(24, day.width * 0.62))
-                                            height: day.modelData.minutes > 0 ? Math.max(2, chart.heightOf(day.modelData.minutes)) : 0
+                                            height: day.modelData.minutes > 0 ? Math.max(2, chart.heightOf(day.modelData.length)) : 0
                                             topLeftRadius: Math.min(4, width / 2)
                                             topRightRadius: Math.min(4, width / 2)
                                             color: theme.accent
@@ -637,7 +624,7 @@ Item {
                                             anchors.bottom: bar.top
                                             anchors.bottomMargin: 3
                                             textFormat: Text.PlainText
-                                            text: day.index === chart.tallest ? view.window.span(day.modelData.minutes) : ""
+                                            text: day.modelData.tallest ? view.window.span(day.modelData.minutes) : ""
                                             font.pixelSize: 11
                                             font.features: { "tnum": 1 }
                                             color: view.window.soft(0.65)
@@ -650,7 +637,7 @@ Item {
                                             textFormat: Text.PlainText
                                             text: {
                                                 translator.language
-                                                return chart.daily ? Qt.locale().dayName(day.modelData.begins.getDay(), chart.dayFormat) : ""
+                                                return stats.barsNamed ? Qt.locale().dayName(day.modelData.begins.getDay(), chart.dayFormat) : ""
                                             }
                                             font.pixelSize: 11
                                             font.weight: day.today ? Font.DemiBold : Font.Normal
@@ -674,9 +661,9 @@ Item {
                         Rectangle {
                             id: average
                             objectName: "average"
-                            visible: chart.most > 0
+                            visible: stats.averageLength > 0
                             anchors.left: parent.left
-                            y: Math.round(plot.height - chart.heightOf(chart.average))
+                            y: Math.round(plot.height - chart.heightOf(stats.averageLength))
                             width: plot.width
                             height: 1
                             color: view.window.ink(0.45)
@@ -700,7 +687,7 @@ Item {
                             anchors.left: parent.left
                             y: plot.height + 1 + 6
                             textFormat: Text.PlainText
-                            text: !chart.daily && chart.bars.length > 0 ? view.dateOf(chart.bars[0].begins, false, chart.yearsDiffer) : ""
+                            text: !stats.barsNamed && chart.bars.length > 0 ? view.dateOf(chart.bars[0].begins, false, chart.yearsDiffer) : ""
                             font.pixelSize: 11
                             color: view.window.soft(0.65)
                         }
@@ -710,7 +697,7 @@ Item {
                             anchors.right: plot.right
                             y: plot.height + 1 + 6
                             textFormat: Text.PlainText
-                            text: !chart.daily && chart.bars.length > 0 ? view.dateOf(chart.bars[chart.bars.length - 1].ends, false, chart.yearsDiffer) : ""
+                            text: !stats.barsNamed && chart.bars.length > 0 ? view.dateOf(chart.bars[chart.bars.length - 1].ends, false, chart.yearsDiffer) : ""
                             font.pixelSize: 11
                             color: view.window.soft(0.65)
                         }

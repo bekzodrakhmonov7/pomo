@@ -87,19 +87,21 @@ static QStringList allTime(const QTemporaryDir &dir, qint64 now)
     return statsOf(Stats::AllTime, dir, now);
 }
 
+// The days of a bar: the one it is of, as in "2026-03-10", or the first and
+// the last of a bar of more days than one, "2026-03-04 to 2026-03-10".
+static QString daysIn(const Stats::Bar &bar)
+{
+    return bar.begins.toString(Qt::ISODate) + (bar.ends == bar.begins ? QString() : " to " + bar.ends.toString(Qt::ISODate));
+}
+
 // The bars of a period of what a Pomo saved in that directory, asked at that
-// moment: a line for each bar in the order the stats give them, with the day
-// the bar begins on and its minutes, as in "2026-03-10: 50". A bar of more
-// days than one says the day it ends on as well: "2026-03-04 to 2026-03-10:
-// 50".
+// moment: a line for each bar in the order the stats give them, with its days
+// and its minutes, as in "2026-03-10: 50" or "2026-03-04 to 2026-03-10: 50".
 static QStringList barsOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
 {
     QStringList lines;
-    for (const Stats::Bar &bar : Stats::summary(dir.path(), period, now).bars) {
-        const QString days = bar.begins.toString(Qt::ISODate)
-                             + (bar.ends == bar.begins ? QString() : " to " + bar.ends.toString(Qt::ISODate));
-        lines << QString("%1: %2").arg(days).arg(bar.minutes);
-    }
+    for (const Stats::Bar &bar : Stats::summary(dir.path(), period, now).bars)
+        lines << QString("%1: %2").arg(daysIn(bar)).arg(bar.minutes);
     return lines;
 }
 
@@ -143,28 +145,57 @@ static QStringList barsByGroupOf(Stats::Period period, const QTemporaryDir &dir,
     return lines;
 }
 
+// The lengths of some bars in hundredths, the earliest first. Bars of one
+// length side by side are written once, with how many of them there are:
+// "0×13 100×60".
+static QString inRuns(const QVector<double> &lengths)
+{
+    QList<int> hundredths;
+    for (const double length : lengths)
+        hundredths << qRound(100 * length);
+    QStringList runs;
+    for (qsizetype bar = 0, next = 0; bar < hundredths.size(); bar = next) {
+        for (next = bar + 1; next < hundredths.size() && hundredths.at(next) == hundredths.at(bar); ++next) {}
+        runs << QString::number(hundredths.at(bar)) + (next - bar > 1 ? QString("×%1").arg(next - bar) : QString());
+    }
+    return runs.join(' ');
+}
+
+// What the chart of a period shows of what a Pomo saved in that directory,
+// asked at that moment, where it has room for `room` bars: how many bars are
+// in sight and the days they run over, the length of each as inRuns() writes
+// them, the tallest with its days and its minutes, and the length the line
+// across them stands at, in hundredths: {"7 bars, 2026-03-10 to 2026-03-16",
+// "100 0 50 0 100 0×2", "tallest 2026-03-14: 50", "average 36"}. Where no bar
+// is the tallest, "no tallest".
+static QStringList chartOf(Stats::Period period, const QTemporaryDir &dir, qint64 now, int room)
+{
+    const Stats::InSight sight = Stats::summary(dir.path(), period, now).inSight(room, 0);
+    QString bars = QString("%1 %2").arg(sight.bars.size()).arg(sight.bars.size() == 1 ? "bar" : "bars");
+    if (!sight.bars.isEmpty())
+        bars += QString(", %1 to %2").arg(sight.bars.first().begins.toString(Qt::ISODate),
+                                          sight.bars.last().ends.toString(Qt::ISODate));
+    QVector<double> lengths;
+    QStringList tallest;
+    for (const Stats::InSight::Bar &bar : sight.bars) {
+        lengths << bar.length;
+        if (bar.tallest)
+            tallest << QString("%1: %2").arg(daysIn(bar)).arg(bar.minutes);
+    }
+    return {bars, inRuns(lengths), tallest.isEmpty() ? QString("no tallest") : "tallest " + tallest.join(", "),
+            QString("average %1").arg(qRound(100 * sight.averageLength))};
+}
+
 // The sparks of a period, of what a Pomo saved in that directory, asked at
 // that moment, where a chart has room for `room` bars and a spark for
 // `sparkRoom`: a line for each group and each of its tasks in the order the
-// stats give them, a task's indented, with the length of each bar of its
-// spark in hundredths, the earliest first. Bars of one length side by side
-// are written once, with how many of them there are: "  Lecture 3: 0×13
-// 100×60".
+// stats give them, a task's indented, with the lengths of the bars of its
+// spark as inRuns() writes them: "  Lecture 3: 0×13 100×60".
 static QStringList sparksOf(Stats::Period period, const QTemporaryDir &dir, qint64 now, int room, int sparkRoom)
 {
     const Stats::Summary stats = Stats::summary(dir.path(), period, now);
     const Stats::InSight sight = stats.inSight(room, sparkRoom);
-    const auto lengths = [&](const QVector<int> &minutes) {
-        QList<int> hundredths;
-        for (const double length : sight.spark(minutes))
-            hundredths << qRound(100 * length);
-        QStringList runs;
-        for (qsizetype bar = 0, next = 0; bar < hundredths.size(); bar = next) {
-            for (next = bar + 1; next < hundredths.size() && hundredths.at(next) == hundredths.at(bar); ++next) {}
-            runs << QString::number(hundredths.at(bar)) + (next - bar > 1 ? QString("×%1").arg(next - bar) : QString());
-        }
-        return runs.join(' ');
-    };
+    const auto lengths = [&](const QVector<int> &minutes) { return inRuns(sight.spark(minutes)); };
     QStringList lines;
     for (const Stats::Group &group : stats.groups) {
         lines << tally(group).section(':', 0, 0) + ": " + lengths(group.bars);
@@ -988,6 +1019,116 @@ private slots:
                  (QStringList{"(local tasks): 0 0 75 0 0 0 0", "  Lecture 3: 0 0 75 0 0 0 0"}));
     }
 
+    void allTimeHasTheLatestSevensThereIsRoomForAndTheTallestOfThose()
+    {
+        // Twenty-five minutes every seven days for a hundred and twenty
+        // sevens, up to today, the 10th of March 2026, and none in the twenty
+        // from sixty sevens ago to seventy-nine. And more on two days: the
+        // seven of a hundred and ten sevens ago has a hundred minutes, the
+        // most of any, and the seven of thirty sevens ago has fifty.
+        Rig rig;
+        aHundredAndTwentySevens(rig);
+        writeHistory(rig, "2024-01-30T13:00:00\t75\tLecture 3\n"
+                          "2025-08-12T13:00:00\t25\tLecture 3\n");
+
+        // A chart with room for a hundred and one has the latest hundred and
+        // one sevens, from the one of a hundred sevens ago to the one that
+        // ends today. The tallest of those is the seven of thirty sevens
+        // ago: the one of a hundred and ten is out of sight. Each bar is as
+        // long as its minutes are against the tallest's fifty, and the line
+        // across them stands at what they have on average, against the same
+        // fifty: the twenty-five minutes of eighty sevens and the fifty of
+        // one, over a hundred and one.
+        QCOMPARE(chartOf(Stats::AllTime, rig.dir, rig.now, 101),
+                 (QStringList{"101 bars, 2024-04-03 to 2026-03-10", "50×21 0×20 50×29 100 50×30",
+                              "tallest 2025-08-06 to 2025-08-12: 50", "average 41"}));
+        // With room for a hundred and eleven, the seven of a hundred and ten
+        // sevens ago is in sight, and the tallest: the others are measured
+        // against its hundred minutes, and so is their average.
+        QCOMPARE(chartOf(Stats::AllTime, rig.dir, rig.now, 111),
+                 (QStringList{"111 bars, 2024-01-24 to 2026-03-10", "100 25×30 0×20 25×29 50 25×30",
+                              "tallest 2024-01-24 to 2024-01-30: 100", "average 21"}));
+    }
+
+    void ofBarsAsTallTheLatestIsTheTallest()
+    {
+        // Two focus sessions on Tuesday the 10th of March, one on Thursday
+        // the 12th and two on Saturday the 14th, asked on Monday the 16th.
+        Rig rig;
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 2);
+        finish(rig, "Problem set 1");
+        daysLater(rig, 2);
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 2);
+
+        // The 10th and the 14th are as tall, and the later of them, the
+        // 14th, is the tallest.
+        QCOMPARE(chartOf(Stats::LastSevenDays, rig.dir, rig.now, 93),
+                 (QStringList{"7 bars, 2026-03-10 to 2026-03-16", "100 0 50 0 100 0×2", "tallest 2026-03-14: 50",
+                              "average 36"}));
+        // Two more today make today as tall as those, and the tallest.
+        finish(rig, "", 2);
+        QCOMPARE(chartOf(Stats::LastSevenDays, rig.dir, rig.now, 93),
+                 (QStringList{"7 bars, 2026-03-10 to 2026-03-16", "100 0 50 0 100 0 100", "tallest 2026-03-16: 50",
+                              "average 50"}));
+    }
+
+    void withNoMinutesNoBarIsTheTallestAndEveryLengthAndTheAverageAreNothing()
+    {
+        // A new Pomo has no history. No bar of any period has any minutes,
+        // so none is the tallest, each is as long as nothing, and the line
+        // across them stands at nothing.
+        Rig rig;
+        QCOMPARE(chartOf(Stats::LastSevenDays, rig.dir, rig.now, 93),
+                 (QStringList{"7 bars, 2026-03-04 to 2026-03-10", "0×7", "no tallest", "average 0"}));
+        QCOMPARE(chartOf(Stats::LastThirtyDays, rig.dir, rig.now, 93),
+                 (QStringList{"30 bars, 2026-02-09 to 2026-03-10", "0×30", "no tallest", "average 0"}));
+        QCOMPARE(chartOf(Stats::AllTime, rig.dir, rig.now, 93),
+                 (QStringList{"1 bar, 2026-03-04 to 2026-03-10", "0", "no tallest", "average 0"}));
+
+        // A focus session on the 10th of March, asked three weeks later: all
+        // time has four sevens, the session in the first. A chart with room
+        // for the latest two has no minutes in either, whatever the sevens
+        // before them had: neither is the tallest, and both are as long as
+        // nothing, as is their average. With room for all four, the first is
+        // the tallest.
+        finish(rig, "Lecture 3");
+        QCOMPARE(chartOf(Stats::AllTime, rig.dir, march(31, 12), 2),
+                 (QStringList{"2 bars, 2026-03-18 to 2026-03-31", "0×2", "no tallest", "average 0"}));
+        QCOMPARE(chartOf(Stats::AllTime, rig.dir, march(31, 12), 4),
+                 (QStringList{"4 bars, 2026-03-04 to 2026-03-31", "100 0×3", "tallest 2026-03-04 to 2026-03-10: 25",
+                              "average 25"}));
+    }
+
+    void aLongHistoryInANarrowRoomHasMoreBarsInThePeriodThanInSight()
+    {
+        Rig rig;
+        aHundredAndTwentySevens(rig);
+
+        // A chart with room for sixty-eight sevens, as the smallest window
+        // has, has the latest sixty-eight: the last eight of the twenty with
+        // no focus, and the sixty after them. The line over the chart counts
+        // every seven of the period all the same, a hundred and twenty, and
+        // the hundred of them that had focus.
+        QCOMPARE(chartOf(Stats::AllTime, rig.dir, rig.now, 68),
+                 (QStringList{"68 bars, 2024-11-20 to 2026-03-10", "0×8 100×60", "tallest 2026-03-04 to 2026-03-10: 25",
+                              "average 88"}));
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, rig.now), QString("100 of 120"));
+    }
+
+    void onlyTheLastSevenDaysNameTheirBars()
+    {
+        // Each bar of the last seven days has the name of its day under it.
+        // The bars of the thirty days are too many for that, and so are all
+        // time's, even where it has only one.
+        Rig rig;
+        QVERIFY(Stats::summary(rig.dir.path(), Stats::LastSevenDays, rig.now).barsNamed);
+        QVERIFY(!Stats::summary(rig.dir.path(), Stats::LastThirtyDays, rig.now).barsNamed);
+        QCOMPARE(barsOf(Stats::AllTime, rig.dir, rig.now), QStringList{"2026-03-04 to 2026-03-10: 0"});
+        QVERIFY(!Stats::summary(rig.dir.path(), Stats::AllTime, rig.now).barsNamed);
+    }
+
     void aSparkHasTheLatestBarsItHasRoomForAndNeverMoreThanTheChart()
     {
         Rig rig;
@@ -1023,8 +1164,14 @@ private slots:
         Rig rig;
         aHundredAndTwentySevens(rig);
 
-        // Where no room was given, as before a window gives one, a spark has
-        // every bar of the period: all a hundred and twenty sevens.
+        // Where no room was given, as before a window gives one, the chart
+        // has every bar of the period: all a hundred and twenty sevens, each
+        // against the twenty-five minutes of the sevens with focus, of which
+        // the latest is the tallest.
+        QCOMPARE(chartOf(Stats::AllTime, rig.dir, rig.now, 0),
+                 (QStringList{"120 bars, 2023-11-22 to 2026-03-10", "100×40 0×20 100×60",
+                              "tallest 2026-03-04 to 2026-03-10: 25", "average 83"}));
+        // And so has a spark.
         QCOMPARE(sparksOf(Stats::AllTime, rig.dir, rig.now, 0, 0),
                  (QStringList{"(local tasks): 100×40 0×20 100×60", "  Lecture 3: 100×40 0×20 100×60"}));
         // A chart given no room keeps every bar, and a spark with room for

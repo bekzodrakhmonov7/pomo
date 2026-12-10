@@ -20,9 +20,10 @@
 // the period's total and the longest group. A group stays open while the
 // stats change under it, a new period included, until it is closed.
 //
-// A row also has its spark: what its group or task took in each of the
-// latest bars of the period, as many as a spark has room for, as the stats
-// cut the bars and measure them.
+// The chart has the latest of the period's bars, as many as it has room
+// for, and a row's spark the latest of those, as many as a spark has room
+// for: what its group or task took in each. The stats cut the bars, and
+// measure them.
 //
 // Every day it hands over is noon of that day where the window is, which the
 // view writes as it comes, and never has to parse. QML has a QDate as the
@@ -38,7 +39,9 @@ class StatsModel : public QAbstractListModel {
     Q_PROPERTY(int sparkRoom READ sparkRoom WRITE setSparkRoom NOTIFY sparkRoomChanged)
     Q_PROPERTY(int sessions READ sessions NOTIFY changed)
     Q_PROPERTY(int minutes READ minutes NOTIFY changed)
-    Q_PROPERTY(QVariantList bars READ bars NOTIFY changed)
+    Q_PROPERTY(QVariantList bars READ bars NOTIFY barsChanged)
+    Q_PROPERTY(double averageLength READ averageLength NOTIFY barsChanged)
+    Q_PROPERTY(bool barsNamed READ barsNamed NOTIFY barsChanged)
     Q_PROPERTY(int barsWithFocus READ barsWithFocus NOTIFY changed)
     Q_PROPERTY(int barsInPeriod READ barsInPeriod NOTIFY changed)
     Q_PROPERTY(int before READ before NOTIFY changed)
@@ -71,9 +74,10 @@ public:
     // The room the view has, in bars and never in pixels: how many bars its
     // chart has room for, and how many a spark of a row has. Both are 0
     // until a view gives them, and 0 keeps every bar. A new room cuts the
-    // sparks anew from the stats the model has: the rows stay as they are,
-    // and the history is not read again. A room of less than none changes
-    // nothing.
+    // stats the model has anew: the chart's bars and the sparks for the
+    // chart's, the sparks alone for a spark's. The rows stay as they are,
+    // the history is not read again, and no day is made anew. A room of
+    // less than none changes nothing.
     int room() const { return m_room; }
     void setRoom(int room);
     int sparkRoom() const { return m_sparkRoom; }
@@ -83,10 +87,19 @@ public:
     int sessions() const { return m_stats.sessions; }
     int minutes() const { return m_stats.minutes; }
 
-    // How much was focused from day to day in the period: its bars, as the
-    // stats give them, the first day's first and today's last. Each has its
-    // first day and its last, its sessions and their minutes.
+    // How much was focused from day to day in the period: the bars its chart
+    // has room for, the latest of the period's as the stats cut them, the
+    // earliest first and today's last. Each has its first day and its last,
+    // its sessions and their minutes, its length against the most minutes
+    // one of them has, and whether it is the tallest, the latest of those
+    // with that most. None is the tallest where no bar has any minutes.
     QVariantList bars() const { return m_bars; }
+    // Where the line across those bars stands: what they have on average,
+    // as a length against the same most.
+    double averageLength() const { return m_inSight.averageLength; }
+    // Whether each bar has the name of its day under it, as those of the
+    // last seven days have.
+    bool barsNamed() const { return m_stats.barsNamed; }
     // How many of the period's bars had any focus, and how many bars the
     // period has, as the stats count them: every bar of the period, however
     // many of them the chart has room for. The line over the chart says them.
@@ -144,6 +157,9 @@ public:
 
 signals:
     void changed();
+    // The bars in sight are others, and the line across them: with new
+    // stats, and with a new room for the chart. refresh() emits both.
+    void barsChanged();
     void roomChanged();
     void sparkRoomChanged();
 
@@ -169,12 +185,16 @@ private:
     // have in sight.
     Stats::Summary m_stats;
     Stats::InSight m_inSight;
-    // Their bars and the day the history begins with, as QML is handed
-    // them, made once with each new stats: the view reads them over and
-    // over, and noon of a day takes a fifth of a millisecond to make in a
-    // zone with no daylight saving to come, such as Phoenix or Tokyo.
-    QVariantList m_bars;
+    // Every bar of the period and the day the history begins with, as QML
+    // is handed them, made once with each new stats: noon of a day takes a
+    // fifth of a millisecond to make in a zone with no daylight saving to
+    // come, such as Phoenix or Tokyo. A new room cuts the bars in sight
+    // from these, and makes no day anew.
+    QVariantList m_everyBar;
     QDateTime m_first;
+    // The bars in sight as QML is handed them, made with each cut: the view
+    // reads them over and over.
+    QVariantList m_bars;
     // The groups that are open, by what each is known by.
     QSet<QString> m_open;
     QVector<Row> m_rows;
