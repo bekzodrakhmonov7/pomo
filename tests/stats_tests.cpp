@@ -86,6 +86,76 @@ static QStringList barsOf(Stats::Period period, const QTemporaryDir &dir, qint64
     return lines;
 }
 
+// The same bars with their sessions as well: "2026-03-10: 2 sessions, 50
+// min".
+static QStringList barsWithSessionsOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    QStringList lines;
+    for (const Stats::Bar &bar : Stats::summary(dir.path(), period, now).bars)
+        lines << QString("%1: %2").arg(bar.begins.toString(Qt::ISODate), tally(bar.sessions, bar.minutes));
+    return lines;
+}
+
+// What each group and each of its tasks took in each bar of a period, of
+// what a Pomo saved in that directory, asked at that moment: a line for each
+// in the order the stats give them, a task's indented, with the minutes of
+// each bar, the first day's first, as in "  Lecture 3: 50 0 0 75".
+static QStringList barsByGroupOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    const auto minutes = [](const QVector<int> &bars) {
+        QStringList each;
+        for (const int bar : bars)
+            each << QString::number(bar);
+        return each.join(' ');
+    };
+    QStringList lines;
+    for (const Stats::Group &group : Stats::summary(dir.path(), period, now).groups) {
+        lines << tally(group).section(':', 0, 0) + ": " + minutes(group.bars);
+        for (const Stats::TaskTotal &task : group.tasks)
+            lines << "  " + task.task + ": " + minutes(task.bars);
+    }
+    return lines;
+}
+
+// When the focus of a period was, of what a Pomo saved in that directory,
+// asked at that moment: a line for each hour that has minutes on a day of
+// the week, in the order the stats give the hours, with the day, the hour
+// of the clock and the minutes, as in "Tue 12:00: 40".
+static QStringList hoursOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    static const QStringList weekdays{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+    QStringList lines;
+    for (const Stats::Hour &hour : Stats::summary(dir.path(), period, now).hours) {
+        for (int weekday = 0; weekday < 7; ++weekday) {
+            if (hour.minutes.at(weekday) > 0)
+                lines << QString("%1 %2:00: %3").arg(weekdays.at(weekday)).arg(hour.clock).arg(hour.minutes.at(weekday));
+        }
+    }
+    return lines;
+}
+
+// The two busiest hours of a period, as the hours of the clock they run
+// from and to, and their minutes: "12:00 to 14:00: 50". Nothing where no
+// hour has any.
+static QString busiestOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    const Stats::Summary stats = Stats::summary(dir.path(), period, now);
+    if (stats.busiest < 0)
+        return {};
+    const int from = stats.hours.at(stats.busiest).clock;
+    return QString("%1:00 to %2:00: %3").arg(from).arg((from + 2) % 24).arg(stats.busiestMinutes);
+}
+
+// Writes lines to the history of a rig as a Pomo would have: when each
+// session ended, its minutes, and its task's name and id where it had a
+// task.
+static void writeHistory(Rig &rig, const QByteArray &lines)
+{
+    QFile history(rig.backend->historyFile());
+    QVERIFY(history.open(QIODevice::Append));
+    QCOMPARE(history.write(lines), lines.size());
+}
+
 // The stats, asked of their module the way the commands and the window ask:
 // given the files a Pomo saved, what its finished focus sessions add up to.
 class StatsTests : public PomoTest {
@@ -688,6 +758,261 @@ private slots:
         // none, though all time counts them in its total.
         QCOMPARE(barsOf(Stats::AllTime, rig.dir, march(10, 23)), QStringList{"2026-03-04 to 2026-03-10: 50"});
         QCOMPARE(allTime(rig.dir, march(10, 23)).first(), QString("6 sessions, 150 min"));
+    }
+
+    void aBarHasTheSessionsOfItsDaysAsWellAsTheirMinutes()
+    {
+        // Two focus sessions on the 10th of March, one on the 12th, and a
+        // long one of no task on the 16th.
+        Rig rig;
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 2);
+        finish(rig, "Problem set 1");
+        writeHistory(rig, "2026-03-16T13:20:00\t80\n");
+        rig.sleep(march(16, 14) - rig.now);
+        QCOMPARE(barsWithSessionsOf(Stats::LastSevenDays, rig.dir, rig.now),
+                 (QStringList{"2026-03-10: 2 sessions, 50 min", "2026-03-11: 0 sessions, 0 min",
+                              "2026-03-12: 1 session, 25 min", "2026-03-13: 0 sessions, 0 min",
+                              "2026-03-14: 0 sessions, 0 min", "2026-03-15: 0 sessions, 0 min",
+                              "2026-03-16: 1 session, 80 min"}));
+        // A bar of seven days has the sessions of all seven.
+        QCOMPARE(barsWithSessionsOf(Stats::AllTime, rig.dir, rig.now),
+                 QStringList{"2026-03-10: 4 sessions, 155 min"});
+    }
+
+    void eachGroupAndEachOfItsTasksHaveTheirMinutesInEachBar()
+    {
+        // Two focus sessions for a local task on Tuesday the 10th of March,
+        // one for another local task and one of no task on the 12th, and
+        // three for the first task on the 16th. And one from before the task
+        // list on the 13th, with a name no task was added under.
+        Rig rig;
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 2);
+        finish(rig, "Problem set 1");
+        finish(rig, "");
+        writeHistory(rig, "2026-03-13T10:00:00\t40\tSeminar\n");
+        daysLater(rig, 4);
+        finish(rig, "Lecture 3", 3);
+
+        // Each has its minutes in the bar of each day, the days with none
+        // as well; a task's add up to its group's, as the group's add up to
+        // the bars'.
+        QCOMPARE(barsOf(Stats::LastSevenDays, rig.dir, rig.now),
+                 (QStringList{"2026-03-10: 50", "2026-03-11: 0", "2026-03-12: 50", "2026-03-13: 40", "2026-03-14: 0",
+                              "2026-03-15: 0", "2026-03-16: 75"}));
+        QCOMPARE(barsByGroupOf(Stats::LastSevenDays, rig.dir, rig.now),
+                 (QStringList{"(local tasks): 50 0 25 40 0 0 75", "  Lecture 3: 50 0 0 0 0 0 75",
+                              "  Seminar: 0 0 0 40 0 0 0", "  Problem set 1: 0 0 25 0 0 0 0",
+                              "(no task): 0 0 25 0 0 0 0"}));
+
+        // Four days later all time has two sevens, from the 7th to the 13th
+        // and from the 14th to today, and the last seven days have the 16th
+        // alone.
+        QCOMPARE(barsByGroupOf(Stats::AllTime, rig.dir, march(20, 12)),
+                 (QStringList{"(local tasks): 115 75", "  Lecture 3: 50 75", "  Seminar: 40 0", "  Problem set 1: 25 0",
+                              "(no task): 25 0"}));
+        QCOMPARE(barsByGroupOf(Stats::LastSevenDays, rig.dir, march(20, 12)),
+                 (QStringList{"(local tasks): 0 0 75 0 0 0 0", "  Lecture 3: 0 0 75 0 0 0 0"}));
+    }
+
+    void theLastSevenAndThirtyDaysAreComparedWithAsManyDaysBefore()
+    {
+        // Two focus sessions on the 10th of March, and one a week later.
+        Rig rig;
+        QCOMPARE(Stats::summary(rig.dir.path(), Stats::LastSevenDays, rig.now).before, 0);
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 7);
+        finish(rig, "Problem set 1");
+
+        // On the 17th the seven days before the last seven, from the 4th to
+        // the 10th, have the two sessions of the 10th. The thirty before
+        // the last thirty have none, and nothing is before all time.
+        const auto before = [&](Stats::Period period, qint64 now) {
+            return Stats::summary(rig.dir.path(), period, now).before;
+        };
+        QCOMPARE(before(Stats::LastSevenDays, rig.now), 50);
+        QCOMPARE(before(Stats::LastThirtyDays, rig.now), 0);
+        QCOMPARE(before(Stats::AllTime, rig.now), 0);
+        // A week later the seven days before are the 11th to the 17th. They
+        // turn at four in the morning, as the days of the period do: until
+        // then they are the 10th to the 16th.
+        QCOMPARE(before(Stats::LastSevenDays, march(24, 12)), 25);
+        QCOMPARE(before(Stats::LastSevenDays, march(24, 3, 59)), 50);
+        QCOMPARE(before(Stats::LastSevenDays, march(24, 4)), 25);
+        // On the 9th of April the thirty days before the last thirty end
+        // with the 10th of March, and a week later with the 17th.
+        QCOMPARE(before(Stats::LastThirtyDays, april(9, 12)), 50);
+        QCOMPARE(before(Stats::LastThirtyDays, april(16, 12)), 75);
+    }
+
+    void allTimeBeginsOnTheDayOfTheEarliestSessionAndADayHasItsShareOfThePeriod()
+    {
+        // A new Pomo has no earliest session, and nothing a day.
+        Rig rig;
+        QVERIFY(!Stats::summary(rig.dir.path(), Stats::AllTime, rig.now).first.isValid());
+        QCOMPARE(Stats::summary(rig.dir.path(), Stats::AllTime, rig.now).daily, 0);
+        QCOMPARE(Stats::summary(rig.dir.path(), Stats::LastSevenDays, rig.now).daily, 0);
+
+        // Two focus sessions on the 10th of March, and one a week later.
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 7);
+        finish(rig, "Problem set 1");
+        const auto summary = [&](Stats::Period period) { return Stats::summary(rig.dir.path(), period, rig.now); };
+        // All time begins with the 10th, whichever period is asked for.
+        QCOMPARE(summary(Stats::AllTime).first, QDate(2026, 3, 10));
+        QCOMPARE(summary(Stats::LastSevenDays).first, QDate(2026, 3, 10));
+        // A day of the last seven has 25 minutes over 7, rounded, and one of
+        // the last thirty 75 over 30. All time is the eight days from the
+        // 10th to today, the 17th: 75 over 8.
+        QCOMPARE(summary(Stats::LastSevenDays).daily, 4);
+        QCOMPARE(summary(Stats::LastThirtyDays).daily, 3);
+        QCOMPARE(summary(Stats::AllTime).daily, 9);
+
+        // A session that runs past midnight is the evening's: on its own in
+        // a history, all time begins on the day before the one it ended on.
+        QTemporaryDir late;
+        QVERIFY(writeFile(late.filePath("history.log"), "2026-03-12T00:20:00\t25\n"));
+        QCOMPARE(Stats::summary(late.path(), Stats::AllTime, march(12, 12)).first, QDate(2026, 3, 11));
+        QCOMPARE(Stats::summary(late.path(), Stats::AllTime, march(12, 12)).daily, 13);
+    }
+
+    void theDaysInARowRunUpToTodayOrYesterdayAndTheLongestRunIsKept()
+    {
+        Rig rig;
+        const auto runs = [&](Stats::Period period, qint64 now) {
+            const Stats::Summary stats = Stats::summary(rig.dir.path(), period, now);
+            return QString("%1 in a row, %2 the longest").arg(stats.run).arg(stats.longest);
+        };
+        // A new Pomo has none.
+        QCOMPARE(runs(Stats::AllTime, rig.now), QString("0 in a row, 0 the longest"));
+
+        // Focus sessions on the 10th, 11th and 12th of March, none on the
+        // 13th, and one each on the 14th and the 15th, which is today.
+        finish(rig, "Lecture 3");
+        for (const int days : {1, 1, 2, 1}) {
+            daysLater(rig, days);
+            finish(rig, "Lecture 3");
+        }
+        // Two days in a row run up to today, and three were the most, the
+        // same whichever period is asked for.
+        for (const Stats::Period period : {Stats::LastSevenDays, Stats::LastThirtyDays, Stats::AllTime})
+            QCOMPARE(runs(period, rig.now), QString("2 in a row, 3 the longest"));
+        // The next day has none yet: the days run up to yesterday still,
+        // until the day is over.
+        QCOMPARE(runs(Stats::LastSevenDays, march(16, 23)), QString("2 in a row, 3 the longest"));
+        QCOMPARE(runs(Stats::LastSevenDays, march(17, 3, 59)), QString("2 in a row, 3 the longest"));
+        QCOMPARE(runs(Stats::LastSevenDays, march(17, 4)), QString("0 in a row, 3 the longest"));
+        // A session that runs past midnight is the evening's.
+        rig.sleep(march(17, 0, 30) - rig.now);
+        rig.backend->toggle();
+        finish(rig, "Lecture 3");
+        QCOMPARE(runs(Stats::LastSevenDays, rig.now), QString("3 in a row, 3 the longest"));
+        // Where the clock was set back, the days after it are in neither:
+        // on the 11th the days in a row are the 10th and the 11th.
+        QCOMPARE(runs(Stats::AllTime, march(11, 12)), QString("2 in a row, 2 the longest"));
+    }
+
+    void aSessionsMinutesAreInTheHoursItRanOverOnTheDaysTheyBelongTo()
+    {
+        // Focus sessions of 25 minutes on Tuesday the 10th of March: from
+        // noon, from a quarter to one, and from five to midnight. One from a
+        // quarter to four in the morning of Thursday the 12th, through the
+        // turn of the day, and one on Friday the 13th that ended on a
+        // second of its own.
+        Rig rig;
+        writeHistory(rig, "2026-03-10T12:25:00\t25\tLecture 3\n"
+                          "2026-03-10T13:10:00\t25\tLecture 3\n"
+                          "2026-03-11T00:20:00\t25\n"
+                          "2026-03-12T04:10:00\t25\tLecture 3\n"
+                          "2026-03-13T09:12:20\t25\n");
+
+        // The hours of a day run from four in the morning to four.
+        const Stats::Summary stats = Stats::summary(rig.dir.path(), Stats::LastSevenDays, march(13, 12));
+        QCOMPARE(stats.hours.size(), 24);
+        QCOMPARE(stats.hours.first().clock, 4);
+        QCOMPARE(stats.hours.at(20).clock, 0);
+        QCOMPARE(stats.hours.last().clock, 3);
+        // A session's minutes are in the hours of the clock it ran over,
+        // which are the minutes before its end: the one from a quarter to
+        // one has fifteen in the hour from noon and ten in the hour after.
+        // After midnight is the evening's, as late as four: Tuesday's hour
+        // from midnight, and Wednesday's from three, has the minutes of the
+        // night before. Each hour's minutes are rounded once they are in.
+        QCOMPARE(hoursOf(Stats::LastSevenDays, rig.dir, march(13, 12)),
+                 (QStringList{"Thu 4:00: 10", "Fri 8:00: 13", "Fri 9:00: 12", "Tue 12:00: 40", "Tue 13:00: 10",
+                              "Tue 23:00: 5", "Tue 0:00: 20", "Wed 3:00: 15"}));
+        // A period has the minutes of its sessions: on the 17th, the seven
+        // days have the session that ended on the 12th, its minutes of the
+        // night before as well, and not those of the 10th.
+        QCOMPARE(hoursOf(Stats::LastSevenDays, rig.dir, march(17, 12)),
+                 (QStringList{"Thu 4:00: 10", "Fri 8:00: 13", "Fri 9:00: 12", "Wed 3:00: 15"}));
+        QCOMPARE(hoursOf(Stats::AllTime, rig.dir, march(17, 12)), hoursOf(Stats::LastSevenDays, rig.dir, march(13, 12)));
+    }
+
+    void theBusiestHoursAreTheTwoNeighboursWithTheMostMinutesBetweenThem()
+    {
+        // A new Pomo has no busiest hours.
+        Rig rig;
+        QCOMPARE(busiestOf(Stats::AllTime, rig.dir, rig.now), QString());
+        QCOMPARE(Stats::summary(rig.dir.path(), Stats::AllTime, rig.now).busiest, -1);
+
+        // The sessions of the test of the hours a session ran over: the hour
+        // from noon has forty minutes and the one after it ten, which no two
+        // other neighbours come to.
+        writeHistory(rig, "2026-03-10T12:25:00\t25\tLecture 3\n"
+                          "2026-03-10T13:10:00\t25\tLecture 3\n"
+                          "2026-03-11T00:20:00\t25\n"
+                          "2026-03-12T04:10:00\t25\tLecture 3\n"
+                          "2026-03-13T09:12:20\t25\n");
+        QCOMPARE(busiestOf(Stats::LastSevenDays, rig.dir, march(13, 12)), QString("12:00 to 14:00: 50"));
+        QCOMPARE(Stats::summary(rig.dir.path(), Stats::LastSevenDays, march(13, 12)).share(50), 40);
+        // Without the sessions of the 10th, the night's hours are the
+        // busiest: they are neighbours, though the clock goes round from
+        // the one to the other.
+        writeHistory(rig, "2026-03-16T00:30:00\t40\n");
+        QCOMPARE(busiestOf(Stats::LastSevenDays, rig.dir, march(17, 12)), QString("23:00 to 1:00: 40"));
+        // Two pairs that tie: the earlier is the busier.
+        QTemporaryDir tie;
+        QVERIFY(writeFile(tie.filePath("history.log"), "2026-03-10T15:25:00\t25\n2026-03-10T09:25:00\t25\n"));
+        QCOMPARE(busiestOf(Stats::LastSevenDays, tie, march(10, 18)), QString("8:00 to 10:00: 25"));
+    }
+
+    void theTopTaskHasTheMostMinutesOfAnyTaskInThePeriodWhateverItsGroup()
+    {
+        // The top task of a period as "Lecture 3: 2 sessions, 50 min", and
+        // nothing where there is none.
+        Rig rig;
+        const auto top = [&](Stats::Period period, qint64 now) {
+            const Stats::TaskTotal task = Stats::summary(rig.dir.path(), period, now).top;
+            return task.id.isEmpty() && task.task.isEmpty() ? QString()
+                                                            : task.task + ": " + tally(task.sessions, task.minutes);
+        };
+        // A new Pomo has none, and the sessions of no task are of none.
+        QCOMPARE(top(Stats::AllTime, rig.now), QString());
+        finish(rig, "", 4);
+        QCOMPARE(top(Stats::AllTime, rig.now), QString());
+
+        // Sessions for a local task, and for two issues of a repository the
+        // day before. The repository has more minutes than the local tasks,
+        // and the local task more than either issue.
+        finish(rig, "Lecture 3", 2);
+        writeHistory(rig, "2026-03-09T10:00:00\t45\tFix the crash on resume\tacme/app#12\n"
+                          "2026-03-09T11:00:00\t30\tDraw the icon\tacme/app#15\n");
+        QCOMPARE(lastSevenDays(rig.dir, rig.now),
+                 (QStringList{"8 sessions, 225 min", "(no task): 4 sessions, 100 min, 44%",
+                              "acme/app: 2 sessions, 75 min, 33%", "(local tasks): 2 sessions, 50 min, 22%"}));
+        QCOMPARE(top(Stats::LastSevenDays, rig.now), QString("Lecture 3: 2 sessions, 50 min"));
+
+        // Of two that tie, the first as the stats list them, which is the
+        // one whose sessions came first.
+        finish(rig, "Problem set 1", 2);
+        QCOMPARE(top(Stats::LastSevenDays, rig.now), QString("Lecture 3: 2 sessions, 50 min"));
+
+        // The top task is of the period's sessions: a week later the last
+        // seven days have none, and all time has them all.
+        QCOMPARE(top(Stats::LastSevenDays, march(17, 12)), QString());
+        QCOMPARE(top(Stats::AllTime, march(17, 12)), QString("Lecture 3: 2 sessions, 50 min"));
     }
 
     void aGroupHasTheTasksOfThePeriodInItTheMostMinutesFirst()

@@ -5,10 +5,14 @@
 #include <QDateTime>
 #include <QFile>
 #include <QList>
+#include <QSet>
 #include <algorithm>
 #include <cmath>
 
 namespace {
+
+// The hour of the clock a day begins at, in the morning.
+const int DayTurns = 4;
 
 // A finished focus session, as its line of the history has it: when it
 // ended, how many minutes it was, and the name and the id of its task. A
@@ -99,7 +103,7 @@ QVector<Stats::TaskTotal> byTaskOf(const QVector<Session> &sessions, const TaskL
         const QString id = nameAlone ? tasks.addedUnder(session.name).id : session.id;
         Stats::TaskTotal &total = entryOf(totals, [&](const Stats::TaskTotal &t) {
             return t.id == id && (!id.isEmpty() || t.task == session.name);
-        }, Stats::TaskTotal{id, session.name, 0, 0});
+        }, Stats::TaskTotal{id, session.name, 0, 0, 0, {}});
         total.task = session.name;
         ++total.sessions;
         total.minutes += session.minutes;
@@ -149,9 +153,17 @@ QVector<Stats::Group> byRepositoryOf(const QVector<Session> &sessions, const Tas
     return groups;
 }
 
-// The bars of a period, as Stats::Bar describes them, with the minutes of
-// those sessions, which are the period's.
-QVector<Stats::Bar> barsOf(Stats::Period period, const QVector<Session> &sessions, const QDate &today) {
+// The bars of a period, as Stats::Bar describes them, with the sessions and
+// the minutes of those sessions, which are the period's; and the bar each of
+// them is in, by its place among the bars.
+struct Bars {
+    QVector<Stats::Bar> bars;
+    // A place for each of the sessions, in their order: -1 for one from a
+    // day after today, written while the clock was set ahead, which is in
+    // no bar.
+    QVector<int> places;
+};
+Bars barsOf(Stats::Period period, const QVector<Session> &sessions, const QDate &today) {
     // How many days before today each session's day is.
     QVector<qint64> agos;
     for (const Session &session : sessions)
@@ -166,22 +178,102 @@ QVector<Stats::Bar> barsOf(Stats::Period period, const QVector<Session> &session
         for (const qint64 ago : agos)
             count = std::max(count, int(ago / daysABar) + 1);
     }
-    QVector<Stats::Bar> bars;
+    Bars bars;
     for (int bar = count - 1; bar >= 0; --bar)
-        bars.append(Stats::Bar{today.addDays(-bar * daysABar - (daysABar - 1)), today.addDays(-bar * daysABar), 0});
-    // A session from a day after today, written while the clock was set
-    // ahead, is in no bar.
+        bars.bars.append(Stats::Bar{today.addDays(-bar * daysABar - (daysABar - 1)), today.addDays(-bar * daysABar)});
     for (int i = 0; i < sessions.size(); ++i) {
-        if (agos.at(i) >= 0 && agos.at(i) / daysABar < count)
-            bars[count - 1 - agos.at(i) / daysABar].minutes += sessions.at(i).minutes;
+        const bool inOne = agos.at(i) >= 0 && agos.at(i) / daysABar < count;
+        bars.places.append(inOne ? count - 1 - int(agos.at(i) / daysABar) : -1);
+        if (inOne) {
+            Stats::Bar &bar = bars.bars[bars.places.last()];
+            ++bar.sessions;
+            bar.minutes += sessions.at(i).minutes;
+        }
     }
     return bars;
+}
+
+// The minutes each group and each of its tasks have in each bar, added to
+// the groups of a period: those of the sessions of the bar, grouped as the
+// period's are, so a session is of the same group and task in its bar as in
+// the period.
+void addBarsTo(QVector<Stats::Group> &groups, const Bars &bars, const QVector<Session> &sessions,
+               const TaskList &tasks) {
+    QVector<QVector<Session>> inBar(bars.bars.size());
+    for (int i = 0; i < sessions.size(); ++i) {
+        if (bars.places.at(i) >= 0)
+            inBar[bars.places.at(i)].append(sessions.at(i));
+    }
+    for (Stats::Group &group : groups) {
+        group.bars = QVector<int>(bars.bars.size());
+        for (Stats::TaskTotal &task : group.tasks)
+            task.bars = QVector<int>(bars.bars.size());
+    }
+    for (int bar = 0; bar < inBar.size(); ++bar) {
+        for (const Stats::Group &its : byRepositoryOf(inBar.at(bar), tasks)) {
+            const auto group = std::find_if(groups.begin(), groups.end(), [&](const Stats::Group &known) {
+                return known.kind == its.kind && known.name == its.name;
+            });
+            if (group == groups.end())
+                continue;
+            group->bars[bar] = its.minutes;
+            // A task is known by its id, and one from before the task list
+            // that no task was added under by its name alone.
+            for (const Stats::TaskTotal &total : its.tasks) {
+                const auto task = std::find_if(group->tasks.begin(), group->tasks.end(), [&](const Stats::TaskTotal &known) {
+                    return known.id == total.id && (!total.id.isEmpty() || known.task == total.task);
+                });
+                if (task != group->tasks.end())
+                    task->bars[bar] = total.minutes;
+            }
+        }
+    }
+}
+
+// The hours of a day, as Stats::Hour describes them, with the minutes of
+// those sessions in each.
+QVector<Stats::Hour> hoursOf(const QVector<Session> &sessions) {
+    // Seconds first, since a session ends on a second of its own, and each
+    // hour's minutes are rounded once they are all in.
+    QVector<QVector<qint64>> seconds(24, QVector<qint64>(7));
+    for (const Session &session : sessions) {
+        QDateTime from = session.ended.addSecs(-60LL * session.minutes);
+        while (from < session.ended) {
+            // Up to the end of the hour of the clock it is in, or of the
+            // session where that comes first.
+            const QDateTime next = QDateTime(from.date(), QTime(from.time().hour(), 0)).addSecs(3600);
+            if (next <= from)
+                break;
+            const QDateTime to = std::min(next, session.ended);
+            const QDate day = Stats::dayOf(from.toMSecsSinceEpoch());
+            seconds[(from.time().hour() + 24 - DayTurns) % 24][day.dayOfWeek() - 1] += from.secsTo(to);
+            from = to;
+        }
+    }
+    QVector<Stats::Hour> hours;
+    for (int place = 0; place < 24; ++place) {
+        Stats::Hour hour;
+        hour.clock = (place + DayTurns) % 24;
+        for (int weekday = 0; weekday < 7; ++weekday)
+            hour.minutes[weekday] = int((seconds.at(place).at(weekday) + 30) / 60);
+        hours.append(hour);
+    }
+    return hours;
+}
+
+// How many days in a row have a session, of those days, counting back from
+// the last one. Days by their number, as QDate::toJulianDay() has them.
+int inARow(const QSet<qint64> &days, qint64 last) {
+    int run = 0;
+    while (days.contains(last - run))
+        ++run;
+    return run;
 }
 
 }  // namespace
 
 QDate Stats::dayOf(qint64 ms) {
-    return QDateTime::fromMSecsSinceEpoch(ms).addSecs(-4 * 3600).date();
+    return QDateTime::fromMSecsSinceEpoch(ms).addSecs(-DayTurns * 3600).date();
 }
 
 int Stats::daysOf(Period period) {
@@ -219,14 +311,64 @@ int Stats::Summary::share(int of) const {
 }
 
 Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint64 now) {
-    // The sessions of the period first: the total and the groups are both
-    // added up from those, so they are of the same days.
+    // The sessions of the period first: the total, the bars, the hours and
+    // the groups are all added up from those, so they are of the same days.
     const QDate today = dayOf(now);
-    const QVector<Session> sessions = inPeriod(period, sessionsIn(stateDirectory), today);
+    const QVector<Session> history = sessionsIn(stateDirectory);
+    const QVector<Session> sessions = inPeriod(period, history, today);
+    const TaskList tasks(stateDirectory);
     Summary summary;
     summary.sessions = sessions.size();
     summary.minutes = minutesOf(sessions);
-    summary.bars = barsOf(period, sessions, today);
-    summary.groups = byRepositoryOf(sessions, TaskList(stateDirectory));
+    const Bars bars = barsOf(period, sessions, today);
+    summary.bars = bars.bars;
+    summary.groups = byRepositoryOf(sessions, tasks);
+    addBarsTo(summary.groups, bars, sessions, tasks);
+    summary.hours = hoursOf(sessions);
+
+    // The period before is as many days, ending the day before this one's
+    // first.
+    const int days = daysOf(period);
+    if (period != AllTime)
+        summary.before = minutesOf(inTheLast(2 * days, history, today)) - summary.minutes;
+
+    // The days with a session, up to today, and the earliest of all.
+    QSet<qint64> active;
+    for (const Session &session : history) {
+        const QDate day = dayOf(session.ended.toMSecsSinceEpoch());
+        if (!summary.first.isValid() || day < summary.first)
+            summary.first = day;
+        if (day <= today)
+            active.insert(day.toJulianDay());
+    }
+    const qint64 last = today.toJulianDay() - (active.contains(today.toJulianDay()) ? 0 : 1);
+    summary.run = inARow(active, last);
+    for (const qint64 day : active)
+        summary.longest = std::max(summary.longest, active.contains(day + 1) ? 0 : inARow(active, day));
+
+    // All time is as many days as there are from the earliest session's to
+    // today, and at least the one.
+    const qint64 over = period == AllTime ? std::max<qint64>(1, summary.first.isValid() ? summary.first.daysTo(today) + 1 : 1)
+                                          : days;
+    summary.daily = int(std::lround(double(summary.minutes) / over));
+
+    for (int place = 0; place + 1 < summary.hours.size(); ++place) {
+        int pair = 0;
+        for (int weekday = 0; weekday < 7; ++weekday)
+            pair += summary.hours.at(place).minutes.at(weekday) + summary.hours.at(place + 1).minutes.at(weekday);
+        if (pair > summary.busiestMinutes) {
+            summary.busiest = place;
+            summary.busiestMinutes = pair;
+        }
+    }
+
+    bool found = false;
+    for (const Group &group : summary.groups) {
+        for (const TaskTotal &task : group.tasks) {
+            if (!found || task.minutes > summary.top.minutes)
+                summary.top = task;
+            found = true;
+        }
+    }
     return summary;
 }

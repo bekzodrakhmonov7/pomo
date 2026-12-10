@@ -42,7 +42,13 @@ Counts counts(const QString &stateDirectory, qint64 now);
 //
 // This is what `pomo stats --by-task` prints, and what a row of the task
 // list says its task has taken.
-struct TaskTotal { QString id, task; int sessions = 0, minutes = 0, latest = 0; };
+struct TaskTotal {
+    QString id, task;
+    int sessions = 0, minutes = 0, latest = 0;
+    // In the stats of a period, the task's minutes in each of the period's
+    // bars, in the order of the bars; elsewhere none.
+    QVector<int> bars;
+};
 QVector<TaskTotal> byTask(const QString &stateDirectory);
 // The same for whoever has the task list of that state directory in hand,
 // as a Pomo that is open does: the list is then not read a second time.
@@ -74,6 +80,9 @@ struct Group {
     // name it has now: what the group's sessions and minutes are made of,
     // the most minutes first. No task is no task, and has none.
     QVector<TaskTotal> tasks;
+    // In the stats of a period, the group's minutes in each of the period's
+    // bars, as its tasks have theirs; elsewhere none.
+    QVector<int> bars;
 };
 QVector<Group> byRepository(const QString &stateDirectory);
 
@@ -95,23 +104,63 @@ int daysOf(Period period);
 // the last seven days and for all time the total is what `pomo stats` prints
 // for them, and the groups of all time are those of the stats by repository.
 //
-// The bars say how much was focused from day to day: each has the minutes of
-// the sessions whose day is one of its days, and the last ends today. The
-// last seven days and the last thirty have a bar for each of their days. All
-// time has one for every seven days counted back from today, from the seven
-// the earliest session is in, so the bars do not grow by one each day; its
-// last bar is the last seven days. A day, or a seven, with no session has
-// its bar all the same, with nothing in it. A session of a day after today
-// is in no bar.
+// The bars say how much was focused from day to day: each has the sessions
+// whose day is one of its days and the minutes they add up to, and the last
+// ends today. The last seven days and the last thirty have a bar for each of
+// their days. All time has one for every seven days counted back from today,
+// from the seven the earliest session is in, so the bars do not grow by one
+// each day; its last bar is the last seven days. A day, or a seven, with no
+// session has its bar all the same, with nothing in it. A session of a day
+// after today is in no bar.
 struct Bar {
     // The bar's first day and its last, which are one day but in all time.
     QDate begins, ends;
-    int minutes = 0;
+    int sessions = 0, minutes = 0;
 };
+
+// An hour of the day, and the focus of a period in it on each day of the
+// week. A session's minutes are the ones before its end, and each of them
+// goes to the hour of the clock it was in, on the day that hour belongs to:
+// the hours after midnight, up to four, are the evening's.
+struct Hour {
+    // The hour of the clock it begins at: 4 for the first hour of a day, 0
+    // for the one after midnight, and 3 for the last.
+    int clock = 0;
+    // The minutes in it on each day of the week, Monday's first.
+    QVector<int> minutes = QVector<int>(7);
+};
+
 struct Summary {
     int sessions = 0, minutes = 0;
     QVector<Bar> bars;
     QVector<Group> groups;
+    // The minutes of the period before this one: the seven days before the
+    // last seven, and the thirty before the last thirty. Nothing comes
+    // before all time, which has 0.
+    int before = 0;
+    // The day of the earliest session in the history, which all time begins
+    // with; none in a history with no session.
+    QDate first;
+    // The minutes a day the period has on average, as a whole number: its
+    // minutes over its days, and for all time over the days from the
+    // earliest session's day to today.
+    int daily = 0;
+    // The days in a row with a finished session, in the whole history
+    // whatever the period: those that run up to today or, while today has
+    // none yet, up to yesterday; and the most there have been in a row.
+    // A day after today is in neither.
+    int run = 0, longest = 0;
+    // When the focus of the period was: the hours of a day, from the one a
+    // day begins with, at four in the morning, to the one it ends with.
+    QVector<Hour> hours;
+    // The two neighbouring hours with the most minutes between them: the
+    // place of the first among the hours, the earliest of pairs that tie,
+    // and their minutes. -1 and 0 where no hour has any.
+    int busiest = -1, busiestMinutes = 0;
+    // The task with the most minutes in the period, of any group: of those
+    // that tie, the first as the groups and their tasks come. One with
+    // neither an id nor a name where no session of the period has a task.
+    TaskTotal top;
     // What those minutes are of the period's total, as a whole percent: the
     // share of a group. Shares are rounded, each on its own, so those of a
     // period need not add up to a hundred.
