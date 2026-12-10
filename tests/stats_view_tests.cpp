@@ -134,7 +134,7 @@ static qreal filled(QQuickItem *row)
 }
 
 // What the shortcuts list, from the top down: each heading with the keys
-// under it, as in "Stats: ← → / H L, ↑ ↓ / K J, Esc".
+// under it, as in "Stats: ← → / H L, ↑ ↓ / K J, Enter, Esc".
 static QStringList sections(const Window &w)
 {
     QQuickItem *list = item(w.window->contentItem(), "shortcuts");
@@ -662,7 +662,7 @@ private slots:
         // Over the stats, the keys of the stats come first, under their
         // name; then those of the other two views, and the window's own,
         // with G among them.
-        const QString keys = "← → / H L, ↑ ↓ / K J, Esc";
+        const QString keys = "← → / H L, ↑ ↓ / K J, Enter, Esc";
         QTest::keyClick(w.window, Qt::Key_G);
         QTest::keyClick(w.window, Qt::Key_Question);
         QVERIFY(w.window->property("helpVisible").toBool());
@@ -670,8 +670,8 @@ private slots:
                                                "Tasks: ↑ ↓ / K J, Enter, Esc, X, A, E, Delete, F5",
                                                "Timer: Space, S, R, Shift+R, + / ↑, - / ↓, X",
                                                "Everywhere: T, G, N, Ctrl+Z, Ctrl+Shift+Z, M, D, ?, Q, Ctrl+Q"}));
-        QCOMPARE(described(w).mid(0, 3), (QStringList{"← → / H L: Change the period", "↑ ↓ / K J: Move the cursor",
-                                                      "Esc: Go back"}));
+        QCOMPARE(described(w).mid(0, 4), (QStringList{"← → / H L: Change the period", "↑ ↓ / K J: Move the cursor",
+                                                      "Enter: Open or close the row", "Esc: Go back"}));
         QVERIFY(described(w).contains("G: Show or hide the stats"));
 
         // Over the task list and over the timer the view that is up comes
@@ -698,8 +698,8 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_Question);
         write(w.rig.dir.filePath("language"), "de\n");
         QTRY_COMPARE(sections(w).value(0), "Statistik: " + keys);
-        QCOMPARE(described(w).mid(0, 3), (QStringList{"← → / H L: Zeitraum wechseln", "↑ ↓ / K J: Cursor bewegen",
-                                                      "Esc: Zurück"}));
+        QCOMPARE(described(w).mid(0, 4), (QStringList{"← → / H L: Zeitraum wechseln", "↑ ↓ / K J: Cursor bewegen",
+                                                      "Enter: Zeile auf- oder zuklappen", "Esc: Zurück"}));
         QVERIFY(described(w).contains("G: Statistik ein- oder ausblenden"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }

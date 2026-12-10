@@ -113,6 +113,7 @@ ColumnLayout {
     readonly property var keys: [
         ["← → / H L", qsTr("Change the period")],
         ["↑ ↓ / K J", qsTr("Move the cursor")],
+        ["Enter", qsTr("Open or close the row")],
         ["Esc", qsTr("Go back")],
     ]
 
