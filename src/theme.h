@@ -22,9 +22,17 @@ class Theme : public QObject {
     Q_PROPERTY(int radius READ radius NOTIFY changed)
 
 public:
-    // Tests pass a temp directory, a fake hyprctl, and their own event socket.
-    explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr, const QString &hyprctl = {},
-                   const QString &hyprlandEvents = {});
+    // The folder of the current theme, hyprctl, and the path of Hyprland's
+    // event socket. An empty folder is the desktop's own, Omarchy's current
+    // theme under the home folder, as an empty path is for every file and
+    // folder of a Desktop. That makes the home folder the one thing the
+    // theme reads from the environment, and it is meant: only the desktop's
+    // programs are handed over, and its files and folders stay its own.
+    // Hyprland is asked only through the hyprctl and the socket handed
+    // over, with a folder or without, and handed neither, the theme asks no
+    // Hyprland and its corners stay sharp.
+    explicit Theme(const QString &directory = {}, const QString &hyprctl = {}, const QString &hyprlandEvents = {},
+                   QObject *parent = nullptr);
     ~Theme() override;
 
     QColor accent() const { return color("accent"); }

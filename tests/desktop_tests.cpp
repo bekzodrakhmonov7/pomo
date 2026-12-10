@@ -27,7 +27,8 @@ static QStringList fields(const Desktop &desktop)
     const std::pair<const char *, QString> paths[] = {
         {"languageFile", desktop.languageFile}, {"themeDirectory", desktop.themeDirectory},
         {"runtimeDirectory", desktop.runtimeDirectory}, {"alarmPlayer", desktop.alarmPlayer},
-        {"quietShell", desktop.quietShell}, {"controlShell", desktop.controlShell}, {"gh", desktop.gh}};
+        {"quietShell", desktop.quietShell}, {"controlShell", desktop.controlShell}, {"gh", desktop.gh},
+        {"hyprctl", desktop.hyprctl}, {"hyprlandEvents", desktop.hyprlandEvents}};
     for (const auto &[field, path] : paths) {
         if (!path.isEmpty())
             lines << QString(field) + " " + path;
@@ -40,7 +41,9 @@ static QStringList fields(const Desktop &desktop)
 }
 
 // The description of the desktop a Pomo runs on, as the app takes it for the
-// desktop and for a look. These tests look programs up, and run none.
+// desktop and for a look. These tests look programs up, and run none. What
+// the app's description names depends on whether the session is Hyprland's,
+// so each test says which it means.
 class DesktopTests : public PomoTest {
     Q_OBJECT
 
@@ -48,6 +51,7 @@ private slots:
     void theAppsDesktopHasOmarchyShellRefreshTheBar()
     {
         StandIns path;
+        const Hyprland none;
         QCOMPARE(fields(Desktop::ofThisComputer()),
                  QStringList{"controlShell " + path.dir.filePath("omarchy-shell")});
     }
@@ -55,15 +59,45 @@ private slots:
     void withoutOmarchyShellTheAppsDesktopRefreshesNoBar()
     {
         StandIns path({"omarchy-shell"});
+        const Hyprland none;
         QCOMPARE(fields(Desktop::ofThisComputer()), QStringList());
+    }
+
+    void theAppsDesktopAsksHyprlandOnlyInAHyprlandSession()
+    {
+        StandIns path;
+        const QString shell = "controlShell " + path.dir.filePath("omarchy-shell");
+        {
+            // hyprctl by its bare name, and the event socket of the instance
+            // in the runtime folder, which in a test program is the guard's.
+            const Hyprland hyprland("pomo-tests");
+            QCOMPARE(fields(Desktop::ofThisComputer()),
+                     (QStringList{shell, "hyprctl hyprctl",
+                                  "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock"}));
+        }
+        const Hyprland none;
+        QCOMPARE(fields(Desktop::ofThisComputer()), QStringList{shell});
     }
 
     void aLookRunsNoGhAndNoHooksAndHandsTrueForThePlayerAndTheShell()
     {
-        // Every program is there to be found, and a look looks for none.
+        // Every program is there to be found, and a look names none.
         StandIns path;
+        const Hyprland none;
         QCOMPARE(fields(Desktop::forALook("/tmp/look")),
                  (QStringList{"runtimeDirectory /tmp/look/run", "alarmPlayer true", "quietShell true", "githubOffline",
+                              "no hooks"}));
+    }
+
+    void aLookKeepsTheRoundingOfTheHyprlandItIsDrawnOn()
+    {
+        // The hyprctl and the event socket the app's description names, and
+        // no other program of the desktop.
+        StandIns path;
+        const Hyprland hyprland("pomo-tests");
+        QCOMPARE(fields(Desktop::forALook("/tmp/look")),
+                 (QStringList{"runtimeDirectory /tmp/look/run", "alarmPlayer true", "quietShell true", "hyprctl hyprctl",
+                              "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock", "githubOffline",
                               "no hooks"}));
     }
 };

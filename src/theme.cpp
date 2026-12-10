@@ -7,7 +7,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <QStandardPaths>
 #include <cmath>
 
 namespace {
@@ -43,9 +42,10 @@ double luminance(const QColor &c) {
 
 } // namespace
 
-Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
+Theme::Theme(const QString &directory, const QString &hyprctl, const QString &hyprlandEvents, QObject *parent)
     : QObject(parent),
-      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory),
+      m_hyprctl(hyprctl) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -54,9 +54,7 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
 
     // Corners follow Hyprland's effective rounding, which themes and personal
     // overrides can both set, so ask hyprctl rather than reading its config.
-    // Without Hyprland the corners stay sharp, like Omarchy's default.
-    const bool hyprland = directory.isEmpty() && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE");
-    m_hyprctl = !hyprctl.isEmpty() ? hyprctl : hyprland ? QStandardPaths::findExecutable("hyprctl") : QString();
+    // With no hyprctl the corners stay sharp, like Omarchy's default.
     m_roundingTimeout.setSingleShot(true);
     m_roundingTimeout.setInterval(500);
     connect(&m_roundingTimeout, &QTimer::timeout, &m_roundingProcess, &QProcess::kill);
@@ -78,10 +76,6 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
     // Hyprland announces a reload on its event socket once the new values are
     // in effect (a theme switch, the user's own config), so ask again then
     // rather than polling.
-    const QString events = !hyprlandEvents.isEmpty() ? hyprlandEvents
-                         : hyprland ? qEnvironmentVariable("XDG_RUNTIME_DIR") + "/hypr/"
-                                          + qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE") + "/.socket2.sock"
-                                    : QString();
     connect(&m_events, &QLocalSocket::readyRead, this, [this] {
         while (m_events.canReadLine())
             if (m_events.readLine().startsWith("configreloaded>>"))
@@ -97,13 +91,13 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
     m_reconnect.setInterval(1000);
     connect(&m_events, &QLocalSocket::disconnected, &m_reconnect, qOverload<>(&QTimer::start));
     connect(&m_events, &QLocalSocket::errorOccurred, &m_reconnect, qOverload<>(&QTimer::start));
-    connect(&m_reconnect, &QTimer::timeout, this, [this, events] {
+    connect(&m_reconnect, &QTimer::timeout, this, [this, hyprlandEvents] {
         m_reconnect.setInterval(std::min(m_reconnect.interval() * 2, 60000));
         m_events.abort();
-        m_events.connectToServer(events, QIODevice::ReadOnly);
+        m_events.connectToServer(hyprlandEvents, QIODevice::ReadOnly);
     });
-    if (!events.isEmpty())
-        m_events.connectToServer(events, QIODevice::ReadOnly);
+    if (!hyprlandEvents.isEmpty())
+        m_events.connectToServer(hyprlandEvents, QIODevice::ReadOnly);
     refreshRounding();
     reload();
 }

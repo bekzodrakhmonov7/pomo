@@ -25,7 +25,7 @@ state it needs already is, and leaves what the next step expects.
 | `widget_tests` | The bar widget and its card: `BarModel`, plain text, the widget's catalogs, the version | `BarModel`, `widgetFiles()` |
 | `theme_tests` | The theme | a `Theme` made by hand |
 | `language_tests` | The translator and the window's catalogs | a `Translator` made by hand |
-| `desktop_tests` | The description of the desktop a Pomo runs on: the programs `Desktop::ofThisComputer()` names for the app, and what `Desktop::forALook()` keeps a look away from | a `PATH` of stand-ins, looked up and never run |
+| `desktop_tests` | The description of the desktop a Pomo runs on: the programs `Desktop::ofThisComputer()` names for the app, Hyprland's in a Hyprland session alone, and what `Desktop::forALook()` keeps a look away from and what it keeps | a `PATH` of stand-ins, looked up and never run, and Hyprland's instance variable, set or unset by each test |
 | `window_tests` | The window itself: the timer's view, keys, the shortcuts overlay | `Window` |
 | `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
 | `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |
@@ -291,11 +291,10 @@ are the guard's.
 What it catches:
 
 - A test that runs one of the nine programs, by its name or through a part
-  made without it: quiet focus with no shell, an alarm with no player, a
+  made without it: quiet focus with no shell, an alarm with no player, or a
   `Backend` with no notifier, which sends through
   `omarchy-notification-send` and takes the notification down through
-  `omarchy-shell`, a `Theme` with no folder in a Hyprland session, which
-  asks `hyprctl`. The stand-in notes the call and exits with 1, and
+  `omarchy-shell`. The stand-in notes the call and exits with 1, and
   `cleanup()` fails the test: "Reached the guard's stand-in for a program
   of the desktop, where a test hands Pomo one of its own: omarchy-shell
   notifications isDnd".
@@ -317,6 +316,14 @@ It doesn't catch a program run by a path of its own, one that is not in
 make, such as `XDG_DATA_HOME`, `XDG_CACHE_HOME` or the D-Bus session bus.
 In `desktop_tests` a `StandIns` makes its folder the whole `PATH` while it
 lasts, and the guard's stand-ins are off it then.
+
+It leaves Hyprland's instance variable as the session has it: set in the
+maintainer's session, unset in CI's and the smoke script's. A test whose
+outcome depends on it says which it means with a `Hyprland` of the rig,
+`Hyprland hyprland("pomo-tests")` or `Hyprland none`, which puts the
+variable back when it goes. Every test of `Desktop::ofThisComputer()` and
+`Desktop::forALook()` does, and so does
+`themeAsksOnlyTheHyprlandItIsHanded`.
 
 ## Waiting on real things
 

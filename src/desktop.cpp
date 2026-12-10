@@ -4,8 +4,18 @@
 
 Desktop Desktop::ofThisComputer() {
     Desktop desktop;
-    // The one field the desktop fills in: left alone, it refreshes no bar.
+    // Left alone, it refreshes no bar.
     desktop.controlShell = QStandardPaths::findExecutable("omarchy-shell");
+    // Left alone, no Hyprland is asked, so in a Hyprland session they are
+    // named: hyprctl by its bare name, looked up on the PATH as it starts,
+    // and the event socket of the session's instance, where Hyprland keeps
+    // it, in the session's runtime folder. That folder is XDG_RUNTIME_DIR,
+    // not runtimeDirectory, which is Pomo's own.
+    const QString instance = qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
+    if (!instance.isEmpty()) {
+        desktop.hyprctl = "hyprctl";
+        desktop.hyprlandEvents = qEnvironmentVariable("XDG_RUNTIME_DIR") + "/hypr/" + instance + "/.socket2.sock";
+    }
     return desktop;
 }
 
@@ -22,5 +32,10 @@ Desktop Desktop::forALook(const QString &files) {
     desktop.githubOffline = true;
     // A look runs nobody's scripts.
     desktop.hooks = false;
+    // A look keeps the rounding of the Hyprland it is drawn on: it asks the
+    // hyprctl the app would, and hears the same event socket.
+    const Desktop computer = ofThisComputer();
+    desktop.hyprctl = computer.hyprctl;
+    desktop.hyprlandEvents = computer.hyprlandEvents;
     return desktop;
 }

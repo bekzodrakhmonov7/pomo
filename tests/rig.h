@@ -371,8 +371,9 @@ struct Window {
     // the app claims the lock before it makes its timer, and that order is
     // the app's to keep. Its desktop has the rig's files and folders, `true`
     // for the alarm's player and quiet focus's shell, the stand-in for gh,
-    // and no hooks; no shell refreshes a bar, and the GitHub source goes
-    // online once pomo.conf switches it on.
+    // and no hooks; no shell refreshes a bar, no Hyprland is asked, so the
+    // corners stay sharp, and the GitHub source goes online once pomo.conf
+    // switches it on.
     static std::unique_ptr<Pomo> open(Rig &rig, const Gh &gh, const std::function<void(Rig &)> &before) {
         if (before)
             before(rig);
@@ -663,6 +664,28 @@ struct Guard {
     QString standIn(const char *program) const { return standIns + '/' + program; }
 };
 extern const Guard guard;
+
+// Hyprland's instance variable, which says that the session is Hyprland's,
+// as a test wants it: set to the made-up instance given, or unset when none
+// is. The guard leaves it as the session has it, set in the maintainer's
+// and unset in CI's and the smoke script's, so a test whose outcome depends
+// on it says which it means. It is put back when this goes.
+struct Hyprland {
+    const bool wasSet = qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE");
+    const QByteArray before = qgetenv("HYPRLAND_INSTANCE_SIGNATURE");
+    explicit Hyprland(const QByteArray &instance = {}) {
+        if (instance.isEmpty())
+            qunsetenv("HYPRLAND_INSTANCE_SIGNATURE");
+        else
+            qputenv("HYPRLAND_INSTANCE_SIGNATURE", instance);
+    }
+    ~Hyprland() {
+        if (wasSet)
+            qputenv("HYPRLAND_INSTANCE_SIGNATURE", before);
+        else
+            qunsetenv("HYPRLAND_INSTANCE_SIGNATURE");
+    }
+};
 
 // What the test class of every test program is: each file of tests is a
 // program of its own, named for the part of Pomo it tests. Its set-up checks

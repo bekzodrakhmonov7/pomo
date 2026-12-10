@@ -47,8 +47,7 @@ the shell's plugins and enables one. Run neither unless asked.
 they run, and an empty path means the one on the `PATH`. On the desktop
 that is the real one: `gh` signed in as its user, `omarchy-shell`
 switching the real Do Not Disturb, `pw-play` ringing aloud, the user's own
-hooks. A `Backend` made without a notifier sends real notifications, and a
-`Theme` made without a directory asks the running Hyprland.
+hooks. A `Backend` made without a notifier sends real notifications.
 
 In a test program it is the guard's stand-in. Before `main()`, the static
 `Guard` of `tests/rig.cpp` puts a stand-in for each of `Desktop::programs`

@@ -11,7 +11,7 @@ Pomo::InstalledTranslator::InstalledTranslator(const QString &languageFile) : Tr
 
 Pomo::Pomo(Backend *backend, std::unique_ptr<QLockFile> lock, const Desktop &desktop)
     : translator(desktop.languageFile),
-      theme(desktop.themeDirectory),
+      theme(desktop.themeDirectory, desktop.hyprctl, desktop.hyprlandEvents),
       control(backend, std::move(lock), desktop.runtimeDirectory),
       alarm(backend, desktop.alarmPlayer),
       quiet(backend, desktop.quietShell),
