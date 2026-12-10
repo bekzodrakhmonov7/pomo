@@ -37,8 +37,8 @@ QVariant StatsModel::data(const QModelIndex &index, int role) const {
     if (index.row() < 0 || index.row() >= m_rows.size())
         return {};
     const Row &row = m_rows.at(index.row());
-    const Stats::Group &group = m_stats.groups.at(row.group);
-    const Stats::TaskTotal *task = row.task >= 0 ? &group.tasks.at(row.task) : nullptr;
+    const Stats::Group &group = groupOf(row);
+    const Stats::TaskTotal *task = taskOf(row);
     const int minutes = task ? task->minutes : group.minutes;
     switch (role) {
     case KindRole: return task ? QStringLiteral("task") : kindOf(group);
@@ -88,9 +88,9 @@ void StatsModel::setPeriod(int period) {
 QString StatsModel::keyAt(int row) const {
     if (row < 0 || row >= m_rows.size())
         return {};
-    const Stats::Group &group = m_stats.groups.at(m_rows.at(row).group);
-    const int task = m_rows.at(row).task;
-    return task >= 0 ? keyOf(group, group.tasks.at(task)) : keyOf(group);
+    const Row &at = m_rows.at(row);
+    const Stats::TaskTotal *task = taskOf(at);
+    return task ? keyOf(groupOf(at), *task) : keyOf(groupOf(at));
 }
 
 int StatsModel::rowOf(const QString &key) const {
@@ -101,21 +101,22 @@ int StatsModel::rowOf(const QString &key) const {
 }
 
 void StatsModel::openOrClose(int row) {
-    if (row < 0 || row >= m_rows.size() || m_rows.at(row).task >= 0)
+    if (row < 0 || row >= m_rows.size() || taskOf(m_rows.at(row)))
         return;
-    const int group = m_rows.at(row).group;
-    const int tasks = m_stats.groups.at(group).tasks.size();
+    const Row own = m_rows.at(row);
+    const QString key = keyOf(groupOf(own));
+    const int tasks = groupOf(own).tasks.size();
     if (tasks == 0)
         return;
-    if (m_open.remove(keyOf(m_stats.groups.at(group)))) {
+    if (m_open.remove(key)) {
         beginRemoveRows({}, row + 1, row + tasks);
         m_rows.remove(row + 1, tasks);
         endRemoveRows();
     } else {
-        m_open.insert(keyOf(m_stats.groups.at(group)));
+        m_open.insert(key);
         beginInsertRows({}, row + 1, row + tasks);
         for (int task = 0; task < tasks; ++task)
-            m_rows.insert(row + 1 + task, Row{group, task});
+            m_rows.insert(row + 1 + task, Row{own.group, task});
         endInsertRows();
     }
     emit dataChanged(index(row), index(row), {OpenRole});
@@ -134,8 +135,9 @@ QVector<StatsModel::Row> StatsModel::rows() const {
     QVector<Row> rows;
     for (int group = 0; group < m_stats.groups.size(); ++group) {
         rows.append(Row{group, -1});
-        if (m_open.contains(keyOf(m_stats.groups.at(group)))) {
-            for (int task = 0; task < m_stats.groups.at(group).tasks.size(); ++task)
+        const Stats::Group &of = m_stats.groups.at(group);
+        if (m_open.contains(keyOf(of))) {
+            for (int task = 0; task < of.tasks.size(); ++task)
                 rows.append(Row{group, task});
         }
     }

@@ -86,6 +86,11 @@ private:
     struct Row { int group = 0, task = -1; };
     // The rows the groups and those of them that are open make.
     QVector<Row> rows() const;
+    // The group a row is of, and its task: none for the group's own row.
+    const Stats::Group &groupOf(const Row &row) const { return m_stats.groups.at(row.group); }
+    const Stats::TaskTotal *taskOf(const Row &row) const {
+        return row.task >= 0 ? &groupOf(row).tasks.at(row.task) : nullptr;
+    }
 
     Backend *m_backend;
     int m_period = 0;
