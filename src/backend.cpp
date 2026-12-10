@@ -9,30 +9,13 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
-#include <QProcess>
 #include <QSaveFile>
 #include <QSettings>
-#include <QStandardPaths>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 
 namespace {
-
-// Desktop notifications go through Omarchy's own sender when it is there:
-// the notification then stays until it is answered, and carries a button
-// that starts the next phase. Anywhere else notify-send shows a plain one.
-// Reports failure so the window can say so.
-bool sendNotification(const QString &title, const QString &body, const QString &start) {
-    const QString omarchy = QStandardPaths::findExecutable("omarchy-notification-send");
-    if (!omarchy.isEmpty())
-        return QProcess::startDetached(omarchy, {"--app-name", "Pomo", "-i", "pomo", "-u", "normal", "--sticky",
-                                                 title, body, "--action", start, "pomo", "start"});
-    const QString notifySend = QStandardPaths::findExecutable("notify-send");
-    if (notifySend.isEmpty())
-        return false;
-    return QProcess::startDetached(notifySend, {"--app-name=Pomo", "--icon=pomo", title, body});
-}
 
 // Where the timer survives a restart: $XDG_STATE_HOME/pomo, or beside the
 // settings file when one is given, so tests keep theirs in a temporary folder.
@@ -55,23 +38,16 @@ const qint64 Shortest = 60000, Longest = 180 * 60000;
 
 }  // namespace
 
-Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Clock awake, QObject *parent)
+Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Dismisser dismisser, Clock awake,
+                 QObject *parent)
     : QObject(parent),
       m_settingsFile(settingsFile.isEmpty() ? defaultSettingsFile() : settingsFile),
       m_stateFile(stateFileFor(settingsFile)),
       m_clock(clock ? clock : [] { return QDateTime::currentMSecsSinceEpoch(); }),
       m_awake(awake ? awake : clock ? clock : awakeMs),
-      m_notifier(notifier ? notifier : [](const QString &title, const QString &body) {
-          return sendNotification(title, body, tr("Start"));
-      }),
-      m_tasks(stateDirectory(), m_clock) {
-    // Only the real notification is one to take down again.
-    if (!notifier)
-        m_dismisser = [](const QString &title) {
-            const QString shell = QStandardPaths::findExecutable("omarchy-shell");
-            if (!shell.isEmpty())
-                QProcess::startDetached(shell, {"-q", "notifications", "dismiss", title});
-        };
+      m_notifier(std::move(notifier)),
+      m_tasks(stateDirectory(), m_clock),
+      m_dismisser(std::move(dismisser)) {
     QSettings settings(m_settingsFile, QSettings::IniFormat);
     const char *keys[] = {"focus", "short_break", "long_break"};
     for (int i = 0; i < 3; ++i) {
@@ -688,6 +664,10 @@ void Backend::startPhase(Phase phase) {
 }
 
 void Backend::notify(const QString &title, const QString &body) {
+    // Handed no notifier, the timer sends nothing, so it has nothing to take
+    // down or to report either.
+    if (!m_notifier)
+        return;
     // The gate may send it later, by when this timer could be gone.
     auto send = [self = QPointer<Backend>(this), title, body] {
         if (!self)

@@ -12,8 +12,9 @@
 class QJsonObject;
 
 // The timer itself: which phase it is in, how long is left, and what comes
-// next. Time comes from an injected clock and notifications go through an
-// injected notifier, so tests can run a whole cycle without waiting.
+// next. Time comes from an injected clock, and notifications go out and are
+// taken down through an injected notifier and dismisser, so tests can run a
+// whole cycle without waiting.
 //
 // The timer is saved to disk on every change and picked up again at start,
 // so closing or crashing Pomo loses nothing: a running phase keeps counting
@@ -41,17 +42,24 @@ public:
     Q_ENUM(Phase)
 
     using Clock = std::function<qint64()>;
+    // Sends the notification at the end of a phase, and says whether it
+    // could.
     using Notifier = std::function<bool(const QString &title, const QString &body)>;
+    // Takes a notification down again once its phase has been answered.
+    using Dismisser = std::function<void(const QString &title)>;
     // Holds a notification back until the desktop will show it: the gate is
     // handed the sending, and runs it when the time has come.
     using Gate = std::function<void(std::function<void()> send)>;
 
-    // `awake` is a clock that stands still while the computer sleeps; the
-    // difference between the two is how a sleep, or a change of the system
-    // time, is told from time passing. Tests that give one clock get no such
-    // difference.
+    // A timer handed no notifier sends no notification, and has none to
+    // report as not shown; one handed no dismisser takes none down. Whoever
+    // makes the timer hands them: the app the desktop's, Desktop::notifier()
+    // and Desktop::dismisser(). `awake` is a clock that stands still while
+    // the computer sleeps; the difference between the two is how a sleep,
+    // or a change of the system time, is told from time passing. Tests that
+    // give one clock get no such difference.
     explicit Backend(const QString &settingsFile = {}, Clock clock = {}, Notifier notifier = {},
-                     Clock awake = {}, QObject *parent = nullptr);
+                     Dismisser dismisser = {}, Clock awake = {}, QObject *parent = nullptr);
 
     int phase() const { return m_phase; }
     QString phaseName() const;
@@ -225,9 +233,6 @@ public:
     Stats::Summary stats(Stats::Period period) const;
 
     void setNotificationGate(Gate gate) { m_gate = std::move(gate); }
-    // Takes a notification down again once it has been answered.
-    using Dismisser = std::function<void(const QString &title)>;
-    void setDismisser(Dismisser dismisser) { m_dismisser = std::move(dismisser); }
     ~Backend() override;
 
     Q_INVOKABLE void toggle();

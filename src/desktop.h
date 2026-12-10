@@ -2,19 +2,23 @@
 
 #include <QString>
 
+#include "backend.h"
+
 // What a Pomo is told of the desktop it runs on: the files and folders it
 // follows and keeps its own in, the programs it runs, and what it stays away
 // from. The app takes one from ofThisComputer() for the desktop, or from
 // forALook() for a look, which has files of its own and runs nothing that
-// acts on the desktop.
+// acts on the desktop, and hands the timer its notifier() and dismisser().
 //
 // A field left alone is what the desktop has: an empty path is the desktop's
 // own file or folder, or the program found on the PATH, and the GitHub source
 // goes online once pomo.conf switches it on. The exceptions are the alarm's
-// player and display, the shell, the hooks' runner and folder, hyprctl and
-// Hyprland's event socket: left alone, the alarm rings and shows nothing,
-// quiet focus silences nothing, no bar is refreshed, no hook hears the timer
-// and no Hyprland is asked, so ofThisComputer() names them.
+// player and display, the shell, the hooks' runner and folder, the
+// notification sender, hyprctl and Hyprland's event socket: left alone, the
+// alarm rings and shows nothing, quiet focus silences nothing, no bar is
+// refreshed and no notification taken down, no hook hears the timer, the
+// timer sends no notification, and no Hyprland is asked, so ofThisComputer()
+// names them.
 struct Desktop {
     // The file Omarchy keeps its language in, and the folder of its current
     // theme.
@@ -35,6 +39,9 @@ struct Desktop {
     // in, which has to hold a pomo hook for the program to be started.
     QString hookRunner;
     QString hooksDirectory;
+    // The program the timer sends its notifications through: Omarchy's
+    // sender, or notify-send.
+    QString notificationSender;
     // hyprctl, which the theme asks for Hyprland's rounding, and the path of
     // Hyprland's event socket, which tells the theme when to ask again.
     QString hyprctl;
@@ -55,16 +62,31 @@ struct Desktop {
     // The desktop the app runs on. pw-play, or paplay where there is no
     // pw-play, and omarchy-osd are named, so that the alarm rings, or shows
     // itself while it is off. omarchy-shell is named, so that quiet focus
-    // silences notifications and the bar is refreshed. omarchy-hook and
-    // Omarchy's hooks folder are named, so that the user's hooks hear the
-    // timer, and in a Hyprland session, as Hyprland's instance variable says,
-    // hyprctl and the event socket are named, so that the corners follow
-    // Hyprland's rounding. The rest is left alone.
+    // silences notifications, the bar is refreshed and a notification that
+    // was answered is taken down. omarchy-hook and Omarchy's hooks folder are
+    // named, so that the user's hooks hear the timer. Omarchy's notification
+    // sender, or notify-send where there is none, is named, so that the end
+    // of a phase is told in a notification. In a Hyprland session, as
+    // Hyprland's instance variable says, hyprctl and the event socket are
+    // named, so that the corners follow Hyprland's rounding. The rest is left
+    // alone.
     static Desktop ofThisComputer();
     // A look's: its runtime folder is in the look's files, and it runs no gh,
-    // no shell, no hooks and nothing of the alarm's, so its quiet focus holds
-    // Do Not Disturb only as the note in its files says. Its language and
+    // no shell, no hooks, nothing of the alarm's and no notification sender,
+    // so its quiet focus holds Do Not Disturb only as the note in its files
+    // says, and its timer has no notifier and no dismisser. Its language and
     // theme are the desktop's own, and so is Hyprland's rounding: it has the
     // hyprctl and the event socket that ofThisComputer() names.
     static Desktop forALook(const QString &files);
+
+    // The timer's notifier, which sends the notification at the end of a
+    // phase through the sender named here: Omarchy's, which keeps it on the
+    // screen until it is answered, with a button that starts the next phase,
+    // or notify-send's plain one, told apart by the program's name. It says
+    // whether the sender could be started. None where no sender is named.
+    Backend::Notifier notifier() const;
+    // The timer's dismisser, which takes a notification down once its phase
+    // has been answered: the shell is asked to dismiss it by its title. None
+    // where no shell is named.
+    Backend::Dismisser dismisser() const;
 };

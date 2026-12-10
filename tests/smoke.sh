@@ -152,6 +152,7 @@ until_true "grep -qs '\"phase\":\"short_break\"' \"$state\""
 # The alarm has been off since `pomo alarm off` above, so the end of the
 # session is shown on the screen instead of rung.
 ok "with the alarm off, the end shows on screen" 'until_true "grep -qx \"omarchy-osd -m Time for a break -d 6000\" \"$log\""'
+ok "and is told in a notification with a Start button" 'until_true "grep -qx \"omarchy-notification-send --app-name Pomo -i pomo -u normal --sticky Time for a break Focus session done. Take 5 minutes off. --action Start pomo start\" \"$log\""'
 ok "a finished session is counted for its task" '"$P" stats --by-task | grep -Eq "^ +2 sessions +1 h +5 min  Lecture 3$"'
 ok "in one line with the older one of its name" '[ "$("$P" stats --by-task | grep -c "Lecture 3$")" -eq 1 ]'
 ok "an older one of no task is under its name" '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 50 min  Problem set 1$"'
@@ -173,6 +174,12 @@ ok "and leaves its sessions in the stats" '"$P" stats --by-task | grep -Eq "^ +2
 "$P" task --done 2>/dev/null; rc=$?
 ok "task --done with no current task exits 1" '[ $rc -eq 1 ] && [ "$("$P" tasks)" = "Lecture 3: inverses" ]'
 ok "undo takes the mark back"             '"$P" undo && [ "$("$P" task)" = "Lecture 3" ] && [ "$("$P" tasks | wc -l)" -eq 2 ]'
+
+# The break is answered from its notification, whose Start button runs pomo
+# start. The notification is taken down then, and not before.
+ok "the notification stays while the break waits" '! grep -q "notifications dismiss" "$log"'
+"$P" start
+ok "and is taken down once the break is started" 'until_true "grep -qx \"omarchy-shell -q notifications dismiss Time for a break\" \"$log\""'
 
 # The order of the task list: the session above was for the task added second.
 "$P" task Reading

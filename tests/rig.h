@@ -58,14 +58,20 @@ struct Guard {
 };
 extern const Guard guard;
 
-// A fake clock and notifier, so a 25-minute phase passes instantly.
+// A fake clock, so a 25-minute phase passes instantly, and a notifier and a
+// dismisser that note what the timer sends and takes down.
 struct Rig {
     QTemporaryDir dir;
     // Noon, so no test crosses into another day without meaning to.
     qint64 now = QDateTime(QDate(2026, 3, 10), QTime(12, 0)).toMSecsSinceEpoch();
     // Time the computer was awake; it stays behind when the computer sleeps.
     qint64 awake = 0;
+    // The title of each notification the timer sent, and of each it took
+    // down once its phase was answered. Both outlive the timer, which takes
+    // the last one down as it goes.
     QStringList notes;
+    QStringList dismissed;
+    // Whether a notification can be sent, and what is done as it is.
     bool notifierWorks = true;
     std::function<void()> onNote;
     std::unique_ptr<Backend> backend;
@@ -88,7 +94,8 @@ struct Rig {
                     onNote();
                 notes << title;
                 return notifierWorks;
-            }, [this] { return awake; });
+            },
+            [this](const QString &title) { dismissed << title; }, [this] { return awake; });
     }
     void pass(qint64 ms) { now += ms; awake += ms; backend->tick(); }
     // The lid closes for this long, or the system time is set forward or back.
@@ -100,6 +107,7 @@ struct Rig {
             : std::unique_ptr<Backend>(std::make_unique<Backend>(rig.dir.filePath("pomo.conf"),
                   [&rig] { return rig.now; },
                   [&rig](const QString &title, const QString &) { rig.notes << title; return true; },
+                  [&rig](const QString &title) { rig.dismissed << title; },
                   [&rig] { return rig.awake; })) {}
     };
 };

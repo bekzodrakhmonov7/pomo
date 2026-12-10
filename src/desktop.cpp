@@ -1,6 +1,8 @@
 #include "desktop.h"
 
 #include <QDir>
+#include <QFileInfo>
+#include <QProcess>
 #include <QStandardPaths>
 
 Desktop Desktop::ofThisComputer() {
@@ -25,6 +27,13 @@ Desktop Desktop::ofThisComputer() {
     // XDG_CONFIG_HOME says.
     desktop.hookRunner = "omarchy-hook";
     desktop.hooksDirectory = QDir::homePath() + "/.config/omarchy/hooks";
+    // Left alone, the timer sends no notification, so the sender is named by
+    // its bare name, looked up on the PATH as it starts: Omarchy's where it
+    // is there as Pomo starts, or else notify-send. With neither it is
+    // notify-send, which the window then says is missing.
+    desktop.notificationSender = QStandardPaths::findExecutable("omarchy-notification-send").isEmpty()
+                                     ? "notify-send"
+                                     : "omarchy-notification-send";
     // Left alone, no Hyprland is asked, so in a Hyprland session they are
     // named: hyprctl by its bare name, looked up on the PATH as it starts,
     // and the event socket of the session's instance, where Hyprland keeps
@@ -51,4 +60,25 @@ Desktop Desktop::forALook(const QString &files) {
     desktop.hyprctl = computer.hyprctl;
     desktop.hyprlandEvents = computer.hyprlandEvents;
     return desktop;
+}
+
+Backend::Notifier Desktop::notifier() const {
+    if (notificationSender.isEmpty())
+        return {};
+    // The button runs pomo start. Its text is the timer's, translated as each
+    // notification is sent, in the language of that moment.
+    return [sender = notificationSender](const QString &title, const QString &body) {
+        if (QFileInfo(sender).fileName() == "omarchy-notification-send")
+            return QProcess::startDetached(sender, {"--app-name", "Pomo", "-i", "pomo", "-u", "normal", "--sticky",
+                                                    title, body, "--action", Backend::tr("Start"), "pomo", "start"});
+        return QProcess::startDetached(sender, {"--app-name=Pomo", "--icon=pomo", title, body});
+    };
+}
+
+Backend::Dismisser Desktop::dismisser() const {
+    if (shell.isEmpty())
+        return {};
+    return [program = shell](const QString &title) {
+        QProcess::startDetached(program, {"-q", "notifications", "dismiss", title});
+    };
 }

@@ -19,13 +19,13 @@ state it needs already is, and leaves what the next step expects.
 | `timer_tests` | Phases, sessions, the day's count, history, undo of the timer, restarts, sleep, the saved timer | `Rig` |
 | `tasklist_tests` | The task list without the window: `pomo task`, saving, stats by task, done and removed | `Rig` |
 | `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, and what each period takes in: the last seven days, the last thirty and all time, with the turn of the day at four, and their bars by day and by seven; the tasks inside each group, under the names they have now | `Rig`; for issues, `Window` and its `gh` |
-| `alarm_tests` | The alarm and the notification at the end of a phase | `Bell` |
+| `alarm_tests` | The alarm, and the notification at the end of a phase and its taking down | `Bell`; for the notification, a `Rig`, and a timer made by hand with neither notifier nor dismisser |
 | `quiet_tests` | Quiet focus (Do Not Disturb), with a shell and with none, as in a look | `Hush`; for none, a `Quiet` made by hand on a `Rig` |
 | `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, the hooks and a `Control` made by hand |
 | `widget_tests` | The bar widget and its card: `BarModel`, plain text, the widget's catalogs, the version | `BarModel`, `widgetFiles()` |
 | `theme_tests` | The theme | a `Theme` made by hand |
 | `language_tests` | The translator and the window's catalogs | a `Translator` made by hand |
-| `desktop_tests` | The description of the desktop a Pomo runs on: the programs `Desktop::ofThisComputer()` names for the app, the hooks' folder found from the home folder, Hyprland's in a Hyprland session alone, and what `Desktop::forALook()` keeps a look away from and what it keeps | a `PATH` of stand-ins, looked up and never run, Hyprland's instance variable, set or unset by each test of a whole description, and a home folder moved apart from the config folder |
+| `desktop_tests` | The description of the desktop a Pomo runs on: the programs `Desktop::ofThisComputer()` names for the app, the hooks' folder found from the home folder, Hyprland's in a Hyprland session alone, and what `Desktop::forALook()` keeps a look away from and what it keeps; what the timer's notifier and dismisser, `Desktop::notifier()` and `Desktop::dismisser()`, run their programs with, and a sender that is missing | a `PATH` of stand-ins, looked up and never run, Hyprland's instance variable, set or unset by each test of a whole description, a home folder moved apart from the config folder, and stand-ins handed by their full paths that note how they were run |
 | `window_tests` | The window itself: the timer's view, keys, the shortcuts overlay | `Window` |
 | `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
 | `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |
@@ -298,6 +298,18 @@ What the hook holds doesn't matter: the runner is what is started, and on
 the desktop it is what runs the hook. A `Window`'s `Desktop` names no
 runner and no folder, so its hooks start nothing.
 
+The timer's notifications go through no program in a test. A `Rig`'s
+timer, a `Window`'s too, is handed a notifier and a dismisser that run in
+the test's own process and note what they are asked: `rig.notes` is the
+title of each notification sent, and `rig.dismissed` that of each taken
+down once its phase was answered, as `aWaitingPhaseIsAnsweredByAnyTouch`
+reads them. `rig.notifierWorks = false` makes the sending fail, as a sender
+that is missing does, and the timer says that it couldn't show a
+notification. A timer made by hand with neither sends nothing and takes
+nothing down. What the app's notifier and dismisser run,
+`Desktop::notifier()` and `Desktop::dismisser()`, `desktop_tests` shows on
+stand-ins of its own, handed by their full paths.
+
 In the smoke script the stand-ins are in `$box/bin`, and each call is a
 line of `$log`.
 
@@ -319,21 +331,22 @@ are the guard's.
 What it catches:
 
 - A test that runs one of the nine programs, by its name or through a part
-  that runs it by its name: a `Backend` with no notifier, which sends
-  through `omarchy-notification-send` and takes the notification down
-  through `omarchy-shell`, or a part handed the app's `Desktop`,
-  `Desktop::ofThisComputer()`. The stand-in notes the call and exits with
-  1, and `cleanup()` fails the test: "Reached the guard's stand-in for a
-  program of the desktop, where a test hands Pomo one of its own:
-  omarchy-shell notifications isDnd".
+  that runs it by its name: a part handed the app's `Desktop`,
+  `Desktop::ofThisComputer()`, or a timer handed its notifier and its
+  dismisser, which send through `omarchy-notification-send` and take the
+  notification down through `omarchy-shell`. The stand-in notes the call
+  and exits with 1, and `cleanup()` fails the test: "Reached the guard's
+  stand-in for a program of the desktop, where a test hands Pomo one of its
+  own: omarchy-shell notifications isDnd".
 - A stand-in reached where no `cleanup()` of `PomoTest`'s looks after it:
   in `initTestCase()` or `cleanupTestCase()`, or in a class with a
   `cleanup()` of its own. The program fails as it exits, after QtTest's
   totals, with "FAIL!  : Reached the guard's stand-in for a program of the
   desktop, which no cleanup() reported: ..." and the exit code 1. A program
-  Pomo starts detached (a notification, the hooks, the on-screen display,
-  the bar's refresh) may note its call after its test's `cleanup()` has
-  looked: the next test fails for it, or the program as it exits.
+  Pomo starts detached (a notification and its taking down, the hooks, the
+  on-screen display, the bar's refresh) may note its call after its test's
+  `cleanup()` has looked: the next test fails for it, or the program as it
+  exits.
 - A test that forgets a file or a folder: `pomo.conf`, the timer, the task
   list, the history, the language, the theme, the lock and the socket are
   then found in the throwaway folder, and none of the maintainer's is.
@@ -399,9 +412,10 @@ the size, `-t nord -l de` picks one of Omarchy's themes and languages, and
   named as Qt names it: `Down`, `Return`, `?`, `Ctrl+Z`. Text typed into a
   line is out of its reach, and so is a click. A key that no enabled
   shortcut has does nothing, and the picture is saved all the same.
-- **A look runs no `gh`, no shell, no hooks and nothing of the alarm's**,
-  so nothing from GitHub is in the picture, and no bar is told what the
-  keys did.
+- **A look runs no `gh`, no shell, no hooks, nothing of the alarm's and no
+  notification sender**, so nothing from GitHub is in the picture, no bar
+  is told what the keys did, and a phase that runs out in a look sends no
+  notification and says nothing of one.
 - **A look's quiet focus holds Do Not Disturb only as its note says.** It
   has no shell to ask, so the bottom line says "Notifications silenced"
   when `-f folder` holds the empty file `silenced` beside `timer.json`, as

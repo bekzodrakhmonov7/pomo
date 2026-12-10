@@ -479,8 +479,9 @@ int main(int argc, char *argv[]) {
 
     QQuickStyle::setStyle("Material");
 
-    Backend backend(looking ? lookFiles + "/pomo.conf" : QString(), {},
-                    looking ? [](const QString &, const QString &) { return true; } : Backend::Notifier());
+    // The timer sends its notifications and takes them down through the
+    // desktop's sender and shell, of which a look has neither.
+    Backend backend(looking ? lookFiles + "/pomo.conf" : QString(), {}, desktop.notifier(), desktop.dismisser());
     Pomo pomo(&backend, std::move(lock), desktop);
     if (!pomo.control.listening())
         QTextStream(stderr) << "pomo: couldn't open the control socket in " << Control::defaultDirectory()

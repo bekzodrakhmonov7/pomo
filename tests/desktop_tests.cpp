@@ -30,6 +30,18 @@ struct Variable {
     ~Variable() { qputenv(name, before); }
 };
 
+// A stand-in for a program of the desktop, under its name in a folder of
+// the test's own, handed by its full path: not the guard's, and on no PATH.
+// It notes the arguments of its last call, one to a line.
+struct Noting {
+    QTemporaryDir dir;
+    QString said = dir.filePath("said");
+    QString program;
+    explicit Noting(const char *name)
+        : program(script(dir.filePath(name), "printf '%s\\n' \"$@\" > '" + said.toUtf8() + "'\n")) {}
+    QStringList arguments() const { return readFile(said).split('\n', Qt::SkipEmptyParts); }
+};
+
 // What a description says: a line for each field that isn't left alone,
 // with the path or the program it names, or the switch it turns. A new field
 // of Desktop needs its line here.
@@ -41,7 +53,8 @@ static QStringList fields(const Desktop &desktop)
         {"runtimeDirectory", desktop.runtimeDirectory}, {"alarmPlayer", desktop.alarmPlayer},
         {"alarmDisplay", desktop.alarmDisplay}, {"shell", desktop.shell}, {"gh", desktop.gh},
         {"hookRunner", desktop.hookRunner}, {"hooksDirectory", desktop.hooksDirectory},
-        {"hyprctl", desktop.hyprctl}, {"hyprlandEvents", desktop.hyprlandEvents}};
+        {"notificationSender", desktop.notificationSender}, {"hyprctl", desktop.hyprctl},
+        {"hyprlandEvents", desktop.hyprlandEvents}};
     for (const auto &[field, path] : paths) {
         if (!path.isEmpty())
             lines << QString(field) + " " + path;
@@ -52,9 +65,11 @@ static QStringList fields(const Desktop &desktop)
 }
 
 // The description of the desktop a Pomo runs on, as the app takes it for the
-// desktop and for a look. These tests look programs up, and run none. What
-// the app's description names depends on whether the session is Hyprland's,
-// so each test of a whole description says which it means.
+// desktop and for a look, and the notifier and the dismisser it hands the
+// timer. These tests look programs up, and run none but stand-ins of their
+// own that note how they were run. What the app's description names depends
+// on whether the session is Hyprland's, so each test of a whole description
+// says which it means.
 class DesktopTests : public PomoTest {
     Q_OBJECT
 
@@ -64,11 +79,13 @@ private slots:
         StandIns path;
         const Hyprland none;
         // The alarm's player and display, the shell and omarchy-hook by their
-        // bare names, and Omarchy's hooks folder under the home folder, which
-        // in a test program is the guard's.
+        // bare names, Omarchy's hooks folder under the home folder, which in
+        // a test program is the guard's, and Omarchy's notification sender by
+        // its bare name.
         QCOMPARE(fields(Desktop::ofThisComputer()),
                  (QStringList{"alarmPlayer pw-play", "alarmDisplay omarchy-osd", "shell omarchy-shell",
-                              "hookRunner omarchy-hook", "hooksDirectory " + guard.home + "/.config/omarchy/hooks"}));
+                              "hookRunner omarchy-hook", "hooksDirectory " + guard.home + "/.config/omarchy/hooks",
+                              "notificationSender omarchy-notification-send"}));
     }
 
     void theAppsDesktopNamesOmarchyShellWhereItIsMissing()
@@ -114,6 +131,25 @@ private slots:
         QCOMPARE(Desktop::ofThisComputer().hooksDirectory, home.path() + "/.config/omarchy/hooks");
     }
 
+    void theAppsDesktopSendsNotificationsThroughOmarchysSenderOrElseNotifySend()
+    {
+        // Chosen as Pomo starts, and named by its bare name, which is looked
+        // up on the PATH each time a notification is sent.
+        {
+            StandIns path;
+            QCOMPARE(Desktop::ofThisComputer().notificationSender, QString("omarchy-notification-send"));
+        }
+        {
+            StandIns path({"omarchy-notification-send"});
+            QCOMPARE(Desktop::ofThisComputer().notificationSender, QString("notify-send"));
+        }
+        // With neither, notify-send all the same: one installed later is
+        // found at the next notification, and until then the window says
+        // that notify-send is missing.
+        StandIns path({"omarchy-notification-send", "notify-send"});
+        QCOMPARE(Desktop::ofThisComputer().notificationSender, QString("notify-send"));
+    }
+
     void theAppsDesktopAsksHyprlandOnlyInAHyprlandSession()
     {
         StandIns path;
@@ -121,24 +157,30 @@ private slots:
         const QString shell = "shell omarchy-shell";
         const QString runner = "hookRunner omarchy-hook";
         const QString hooks = "hooksDirectory " + guard.home + "/.config/omarchy/hooks";
+        const QString sender = "notificationSender omarchy-notification-send";
         {
             // hyprctl by its bare name, and the event socket of the instance
             // in the runtime folder, which in a test program is the guard's.
             const Hyprland hyprland("pomo-tests");
             QCOMPARE(fields(Desktop::ofThisComputer()),
-                     (QStringList{player, display, shell, runner, hooks, "hyprctl hyprctl",
+                     (QStringList{player, display, shell, runner, hooks, sender, "hyprctl hyprctl",
                                   "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock"}));
         }
         const Hyprland none;
-        QCOMPARE(fields(Desktop::ofThisComputer()), (QStringList{player, display, shell, runner, hooks}));
+        QCOMPARE(fields(Desktop::ofThisComputer()), (QStringList{player, display, shell, runner, hooks, sender}));
     }
 
-    void aLookRunsNoGhNoHooksNoAlarmAndNoShell()
+    void aLookNamesNoProgramThatActs()
     {
-        // Every program is there to be found, and a look names none.
+        // Every program is there to be found, and a look names none: no gh,
+        // no shell, no hooks, nothing of the alarm's and no sender, so its
+        // timer is handed no notifier and no dismisser.
         StandIns path;
         const Hyprland none;
-        QCOMPARE(fields(Desktop::forALook("/tmp/look")), (QStringList{"runtimeDirectory /tmp/look/run", "githubOffline"}));
+        const Desktop look = Desktop::forALook("/tmp/look");
+        QCOMPARE(fields(look), (QStringList{"runtimeDirectory /tmp/look/run", "githubOffline"}));
+        QVERIFY(!look.notifier());
+        QVERIFY(!look.dismisser());
     }
 
     void aLookKeepsTheRoundingOfTheHyprlandItIsDrawnOn()
@@ -150,6 +192,69 @@ private slots:
         QCOMPARE(fields(Desktop::forALook("/tmp/look")),
                  (QStringList{"runtimeDirectory /tmp/look/run", "hyprctl hyprctl",
                               "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock", "githubOffline"}));
+    }
+
+    void aNotificationThroughOmarchysSenderStaysWithAStartButtonInTheLanguageOfTheMoment()
+    {
+        Noting omarchys("omarchy-notification-send");
+        Desktop desktop;
+        desktop.notificationSender = omarchys.program;
+        // Made as the app makes it, before any language is installed.
+        const Backend::Notifier notify = desktop.notifier();
+        QVERIFY(notify);
+        const QStringList sticky = {"--app-name", "Pomo", "-i", "pomo", "-u", "normal", "--sticky",
+                                    "Time for a break", "Focus session done. Take 5 minutes off.", "--action"};
+        QVERIFY(notify("Time for a break", "Focus session done. Take 5 minutes off."));
+        QTRY_COMPARE(omarchys.arguments(), (sticky + QStringList{"Start", "pomo", "start"}));
+
+        // The button's text is translated as each notification is sent. The
+        // timer has translated the title and the body by then.
+        QTemporaryDir dir;
+        write(dir.filePath("language"), "fr\n");
+        Translator french(dir.filePath("language"));
+        QCoreApplication::installTranslator(&french);
+        QVERIFY(notify("Time for a break", "Focus session done. Take 5 minutes off."));
+        QTRY_COMPARE(omarchys.arguments(), (sticky + QStringList{"Démarrer", "pomo", "start"}));
+    }
+
+    void aNotificationThroughNotifySendIsAPlainOne()
+    {
+        Noting notifySend("notify-send");
+        Desktop desktop;
+        desktop.notificationSender = notifySend.program;
+        const Backend::Notifier notify = desktop.notifier();
+        QVERIFY(notify);
+        QVERIFY(notify("Time to focus", "Break's over. Press Space in Pomo to start."));
+        QTRY_COMPARE(notifySend.arguments(), (QStringList{"--app-name=Pomo", "--icon=pomo", "Time to focus",
+                                                          "Break's over. Press Space in Pomo to start."}));
+    }
+
+    void anAnsweredNotificationIsTakenDownThroughTheShellByItsTitle()
+    {
+        Noting shell("omarchy-shell");
+        Desktop desktop;
+        desktop.shell = shell.program;
+        const Backend::Dismisser dismiss = desktop.dismisser();
+        QVERIFY(dismiss);
+        dismiss("Time for a break");
+        QTRY_COMPARE(shell.arguments(), (QStringList{"-q", "notifications", "dismiss", "Time for a break"}));
+    }
+
+    void withNeitherSenderInstalledTheTimerSaysItCouldntShowANotification()
+    {
+        // The app's description names notify-send, which then can't be
+        // started: the timer that sends through it says so, as the window
+        // shows it.
+        StandIns path({"omarchy-notification-send", "notify-send"});
+        const Desktop desktop = Desktop::ofThisComputer();
+        QTemporaryDir dir;
+        qint64 now = march(10, 12);
+        Backend timer(dir.filePath("pomo.conf"), [&now] { return now; }, desktop.notifier());
+        timer.toggle();
+        now += 25 * 60000;
+        timer.tick();
+        QVERIFY(timer.waiting());
+        QCOMPARE(timer.error(), QString("Couldn't show a notification: notify-send is missing."));
     }
 };
 

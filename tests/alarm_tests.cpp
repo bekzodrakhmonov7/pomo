@@ -77,18 +77,17 @@ private slots:
     void aWaitingPhaseIsAnsweredByAnyTouch()
     {
         Rig rig;
-        QStringList dismissed;
-        rig.backend->setDismisser([&](const QString &title) { dismissed << title; });
         rig.backend->toggle();
         rig.pass(25 * 60000);
         QVERIFY(rig.backend->waiting());
         QCOMPARE(rig.backend->waitingSince(), rig.now);
-        QVERIFY(dismissed.isEmpty());
+        QCOMPARE(rig.notes, QStringList{"Time for a break"});
+        QVERIFY(rig.dismissed.isEmpty());
 
         // Starting the break takes the notification down with it.
         rig.backend->toggle();
         QVERIFY(!rig.backend->waiting());
-        QCOMPARE(dismissed, QStringList{"Time for a break"});
+        QCOMPARE(rig.dismissed, QStringList{"Time for a break"});
 
         // A skip is not a phase running out: nothing waits.
         rig.backend->skip();
@@ -204,6 +203,25 @@ private slots:
         rig.backend->toggle();
         rig.pass(25 * 60000);
         QVERIFY(!rig.backend->error().isEmpty());
+    }
+
+    void aTimerHandedNoNotifierSendsNothingAndTakesNothingDown()
+    {
+        // A timer handed neither, as a look's is. A notification it sent by
+        // itself would go through the guard's stand-in for Omarchy's sender,
+        // and be taken down through its stand-in for the shell.
+        QTemporaryDir dir;
+        qint64 now = march(10, 12);
+        Backend timer(dir.filePath("pomo.conf"), [&now] { return now; });
+        timer.toggle();
+        now += 25 * 60000;
+        timer.tick();
+        QVERIFY(timer.waiting());
+        // Answered: the break starts.
+        timer.toggle();
+        QVERIFY(!timer.waiting());
+        QTest::qWait(200);
+        QVERIFY(timer.error().isEmpty());
     }
 };
 

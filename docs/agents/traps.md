@@ -45,7 +45,7 @@ the shell's plugins and enables one. Run neither unless asked.
 
 `GitHub` takes the path of the program it runs, and an empty path means
 the one on the `PATH`. On the desktop that is the real one: `gh` signed in
-as its user. A `Backend` made without a notifier sends real notifications.
+as its user.
 
 In a test program it is the guard's stand-in. Before `main()`, the static
 `Guard` of `tests/rig.cpp` puts a stand-in for each of `Desktop::programs`
