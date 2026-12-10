@@ -186,6 +186,45 @@ static void fortyDaysWithIssues(Rig &rig)
     finish(rig, "Lecture 3");
 }
 
+// The bars by day of the stats view, from the period's first day to today,
+// whichever side the window is read from.
+static QList<QQuickItem *> days(const Window &w)
+{
+    QQuickItem *chart = part(w, "days");
+    QList<QQuickItem *> days = chart ? items(chart, "day") : QList<QQuickItem *>();
+    std::stable_sort(days.begin(), days.end(), [](QQuickItem *a, QQuickItem *b) {
+        return a->property("index").toInt() < b->property("index").toInt();
+    });
+    return days;
+}
+
+// What is written by each bar, from the first day to today: "above" it or
+// "under" it, and nothing where nothing is. A text of two lines is read as
+// one.
+static QStringList written(const Window &w, const QString &where)
+{
+    QStringList written;
+    for (QQuickItem *day : days(w))
+        written << says(day, where).replace('\n', ' ');
+    return written;
+}
+
+// How tall each bar is, from the first day to today, in hundredths of the
+// tallest; all of them 0 where no bar has any height.
+static QList<int> heights(const Window &w)
+{
+    QList<qreal> tall;
+    for (QQuickItem *day : days(w)) {
+        const QQuickItem *bar = item(day, "bar");
+        tall << (bar && bar->isVisible() ? bar->height() : 0);
+    }
+    const qreal most = tall.isEmpty() ? 0 : *std::max_element(tall.begin(), tall.end());
+    QList<int> heights;
+    for (const qreal height : tall)
+        heights << (most > 0 ? qRound(100 * height / most) : 0);
+    return heights;
+}
+
 // The stats view in the window: G and the way back, the periods, the total
 // of the chosen one, the rows of what the focus went to, the cursor, and
 // how it looks.
@@ -1693,6 +1732,35 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_G);
         QCOMPARE(w.view(), QString("stats"));
         QCOMPARE(periods(w, "chosen") << says(w, "total") << says(w, "count"), seven);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theLastSevenDaysShowABarForEachDayWithItsDayUnderItAndItsTimeAboveIt()
+    {
+        // Two focus sessions on Tuesday the 10th of March, one on Thursday
+        // the 12th, and three on Monday the 16th, which is today.
+        Window w([](Rig &rig) {
+            finish(rig, "Lecture 3", 2);
+            daysLater(rig, 2);
+            finish(rig, "Problem set 1");
+            daysLater(rig, 4);
+            finish(rig, "Lecture 3", 3);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(says(w, "total"), QString("2 h 30 min"));
+
+        // A bar for each of the seven days, today the last, with the day of
+        // the week under it. A day with no session is a bar all the same,
+        // with nothing in it and nothing above it.
+        QTRY_COMPARE(days(w).size(), 7);
+        QCOMPARE(written(w, "under"), (QStringList{"Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon"}));
+        QCOMPARE(written(w, "above"), (QStringList{"50 min", "", "25 min", "", "", "", "1 h 15 min"}));
+        // A bar is as tall as its day's minutes: today's, with the most,
+        // is the tallest, and the 10th's is two thirds of it.
+        QTRY_COMPARE(heights(w), (QList<int>{67, 0, 33, 0, 0, 0, 100}));
+        QVERIFY(item(days(w).last(), "bar")->height() > 0);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 };

@@ -186,6 +186,110 @@ ColumnLayout {
         }
     }
 
+    // How much was focused from day to day: a bar for each day of the
+    // period, the first day's first and today's last, as tall as the day's
+    // minutes. The last seven days have the day of the week under each bar
+    // and its time above it.
+    Item {
+        id: chart
+        objectName: "days"
+        Layout.fillWidth: true
+        implicitHeight: ground + 1 + 4 + small.height
+
+        readonly property var bars: stats.bars
+        // Whether each bar has words of its own: those of the last seven
+        // days do.
+        readonly property bool daily: stats.periods[stats.period] === 7
+        // From the top: room for a time of two lines over the tallest bar,
+        // the room the bars stand in, and the line they stand on, which
+        // has the line of their days under it.
+        readonly property real room: 56
+        readonly property real ground: 2 * small.height + 3 + room
+
+        FontMetrics {
+            id: small
+            font.pixelSize: 11
+        }
+
+        // A day as its bar has it, "2026-03-10", at noon on that day where
+        // the window is.
+        function dayOf(iso) {
+            const [year, month, day] = iso.split("-").map(Number)
+            return new Date(year, month - 1, day, 12)
+        }
+        // The time of a bar, in one line where it fits over the bar and in
+        // two where it does not: the hours over the minutes.
+        function time(minutes, width) {
+            const whole = view.window.span(minutes)
+            const h = Math.floor(minutes / 60), m = minutes % 60
+            return small.advanceWidth(whole) <= width || h === 0 || m === 0 ? whole
+                : qsTr("%1 h").arg(view.window.digits(h)) + "\n" + qsTr("%1 min").arg(view.window.digits(m))
+        }
+
+        // The line the bars stand on.
+        Rectangle {
+            objectName: "axis"
+            y: chart.ground
+            width: parent.width
+            height: 1
+            color: view.window.ink(0.15)
+        }
+
+        Row {
+            anchors.fill: parent
+
+            Repeater {
+                model: chart.bars
+                delegate: Item {
+                    id: day
+                    objectName: "day"
+                    required property int index
+                    required property var modelData
+                    width: chart.width / chart.bars.length
+                    height: chart.height
+
+                    Rectangle {
+                        id: bar
+                        objectName: "bar"
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: chart.ground - height
+                        width: Math.max(1, Math.min(day.width * 0.6, 28))
+                        height: chart.room * day.modelData.length
+                        color: theme.accent
+                    }
+                    Label {
+                        objectName: "above"
+                        visible: text !== ""
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: bar.top
+                        anchors.bottomMargin: 3
+                        horizontalAlignment: Text.AlignHCenter
+                        textFormat: Text.PlainText
+                        text: chart.daily && day.modelData.minutes > 0 ? chart.time(day.modelData.minutes, day.width) : ""
+                        font.pixelSize: 11
+                        font.features: { "tnum": 1 }
+                        lineHeight: 0.9
+                        color: view.window.soft(0.65)
+                    }
+                    Label {
+                        objectName: "under"
+                        visible: text !== ""
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: chart.ground + 1 + 4
+                        textFormat: Text.PlainText
+                        text: {
+                            translator.language
+                            return chart.daily ? Qt.locale().dayName(chart.dayOf(day.modelData.begins).getDay(),
+                                                                     Locale.ShortFormat) : ""
+                        }
+                        font.pixelSize: 11
+                        color: view.window.soft(0.65)
+                    }
+                }
+            }
+        }
+    }
+
     // The widest a share is written: a hundred percent, in the language and
     // its digits. Every row keeps that room for its share, so the times
     // before the shares end in one line as well.
