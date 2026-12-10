@@ -137,21 +137,21 @@ QVector<Stats::Bar> barsOf(Stats::Period period, const QVector<Session> &session
     // A bar is a day of the period, or for all time seven days, of which
     // there are as many as reach back to the earliest session's day, and
     // one where there is none.
-    const int days = period == Stats::AllTime ? 7 : 1;
+    const int daysABar = period == Stats::AllTime ? 7 : 1;
     int count = Stats::daysOf(period);
     if (period == Stats::AllTime) {
         count = 1;
         for (const qint64 ago : agos)
-            count = std::max(count, int(ago / days) + 1);
+            count = std::max(count, int(ago / daysABar) + 1);
     }
     QVector<Stats::Bar> bars;
     for (int bar = count - 1; bar >= 0; --bar)
-        bars.append(Stats::Bar{today.addDays(-bar * days - (days - 1)), today.addDays(-bar * days), 0});
+        bars.append(Stats::Bar{today.addDays(-bar * daysABar - (daysABar - 1)), today.addDays(-bar * daysABar), 0});
     // A session from a day after today, written while the clock was set
     // ahead, is in no bar.
     for (int i = 0; i < sessions.size(); ++i) {
-        if (agos.at(i) >= 0 && agos.at(i) / days < count)
-            bars[count - 1 - agos.at(i) / days].minutes += sessions.at(i).minutes;
+        if (agos.at(i) >= 0 && agos.at(i) / daysABar < count)
+            bars[count - 1 - agos.at(i) / daysABar].minutes += sessions.at(i).minutes;
     }
     return bars;
 }
