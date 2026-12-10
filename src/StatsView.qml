@@ -243,7 +243,7 @@ ColumnLayout {
         }
         // Whether the first day and today are of different years, which
         // their dates then say.
-        readonly property bool years: bars.length > 0 && bars[0].begins.slice(0, 4) !== bars[bars.length - 1].ends.slice(0, 4)
+        readonly property bool yearsDiffer: bars.length > 0 && bars[0].begins.slice(0, 4) !== bars[bars.length - 1].ends.slice(0, 4)
         // From the top: room for a time of two lines over the tallest bar,
         // the room the bars stand in, and the line they stand on, which
         // has the line of their days under it. The bars' room is a tenth
@@ -256,10 +256,10 @@ ColumnLayout {
         readonly property real belowGround: ground + 1 + 4
         // The room each bar has for its words, with some left between them.
         readonly property real slot: bars.length > 0 ? width / bars.length - 8 : 0
-        // How the days of the week are named under the bars: as the
-        // language shortens them, or by their narrowest name where one of
-        // those is too wide for its room.
-        readonly property int dayNames: {
+        // The format the days of the week are named in under the bars: as
+        // the language shortens them, or by their narrowest name where one
+        // of those is too wide for its room.
+        readonly property int dayFormat: {
             translator.language
             for (let day = 0; day < 7; ++day) {
                 if (small.advanceWidth(Qt.locale().dayName(day, Locale.ShortFormat)) > slot)
@@ -275,9 +275,9 @@ ColumnLayout {
             font.pixelSize: 11
         }
 
-        // A day as its bar has it, "2026-03-10", at noon on that day where
-        // the window is.
-        function dayOf(iso) {
+        // Noon, where the window is, on a day as its bar has it,
+        // "2026-03-10".
+        function noonOf(iso) {
             const [year, month, day] = iso.split("-").map(Number)
             return new Date(year, month - 1, day, 12)
         }
@@ -291,10 +291,10 @@ ColumnLayout {
             const parts = Qt.locale().dateFormat(Locale.LongFormat).match(/'[^']*'|([A-Za-z])\1*|[^A-Za-z']+/g) || []
             const kept = []
             parts.forEach((part, i) => {
-                if (/^d{1,2}$|^M{3,4}$/.test(part) || (chart.years && /^y+$/.test(part)))
+                if (/^d{1,2}$|^M{3,4}$/.test(part) || (chart.yearsDiffer && /^y+$/.test(part)))
                     kept.push(i)
             })
-            const day = chart.dayOf(iso)
+            const day = chart.noonOf(iso)
             if (kept.length < 2)
                 return day.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
             const format = parts.slice(Math.min(...kept), Math.max(...kept) + 1).join("")
@@ -390,8 +390,8 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         text: {
                             translator.language
-                            return chart.daily ? Qt.locale().dayName(chart.dayOf(day.modelData.begins).getDay(),
-                                                                     chart.dayNames) : ""
+                            return chart.daily ? Qt.locale().dayName(chart.noonOf(day.modelData.begins).getDay(),
+                                                                     chart.dayFormat) : ""
                         }
                         font.pixelSize: 11
                         color: view.window.soft(0.65)
