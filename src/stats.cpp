@@ -385,14 +385,14 @@ Stats::InSight Stats::Summary::inSight(int room, int sparkRoom) const {
     // How many of the latest of some bars there is room for. A room of 0
     // was never given, and keeps them all.
     const auto latest = [](int bars, int room) { return room > 0 ? std::min(bars, room) : bars; };
-    // The chart has the latest of the period's bars, and a spark the latest
-    // of the chart's.
-    const int chart = latest(int(bars.size()), room);
+    // How many bars the chart has: the latest of the period's, as many as
+    // its room has. A spark has the latest of the chart's.
+    const int chartBars = latest(int(bars.size()), room);
     InSight sight;
     // The chart's bars are measured against the most minutes one of them
     // has, and so is what they have on average. Each says which of the
     // period's bars it is.
-    const int first = int(bars.size()) - chart;
+    const int first = int(bars.size()) - chartBars;
     int most = 0, sum = 0;
     for (int place = first; place < bars.size(); ++place) {
         most = std::max(most, bars.at(place).minutes);
@@ -406,9 +406,9 @@ Stats::InSight Stats::Summary::inSight(int room, int sparkRoom) const {
                                       [&](const InSight::Bar &bar) { return bar.minutes == most; });
     if (most > 0 && tallest != sight.bars.rend())
         tallest->tallest = true;
-    if (chart > 0)
-        sight.averageLength = lengthOf(double(sum) / chart, most);
-    sight.sparkBars = latest(chart, sparkRoom);
+    if (chartBars > 0)
+        sight.averageLength = lengthOf(double(sum) / chartBars, most);
+    sight.sparkBars = latest(chartBars, sparkRoom);
     // The most a group has in one of the spark's bars, which no task of it
     // has more than.
     for (const Group &group : groups)

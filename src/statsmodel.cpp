@@ -133,9 +133,7 @@ void StatsModel::setRoom(int room) {
     if (room == m_room || room < 0)
         return;
     m_room = room;
-    cut();
-    // The chart's bars are cut from those made with the stats.
-    m_bars = barsInSight(m_everyBar, m_inSight);
+    cutAnew();
     emit barsChanged();
     emit roomChanged();
 }
@@ -144,13 +142,18 @@ void StatsModel::setSparkRoom(int room) {
     if (room == m_sparkRoom || room < 0)
         return;
     m_sparkRoom = room;
-    cut();
+    cutAnew();
     emit sparkRoomChanged();
 }
 
-void StatsModel::cut() {
-    // The rows are the same rows, and only their sparks change.
+void StatsModel::cutToTheRooms() {
     m_inSight = m_stats.inSight(m_room, m_sparkRoom);
+    m_bars = barsInSight(m_everyBar, m_inSight);
+}
+
+void StatsModel::cutAnew() {
+    cutToTheRooms();
+    // The rows are the same rows, and only their sparks change.
     if (!m_rows.isEmpty())
         emit dataChanged(index(0), index(m_rows.size() - 1), {SparkRole});
 }
@@ -217,10 +220,9 @@ QVector<StatsModel::Row> StatsModel::rows() const {
 void StatsModel::refresh() {
     beginResetModel();
     m_stats = m_backend->stats(Periods.at(m_period));
-    m_inSight = m_stats.inSight(m_room, m_sparkRoom);
     m_everyBar = barsOf(m_stats);
-    m_bars = barsInSight(m_everyBar, m_inSight);
     m_first = noonOf(m_stats.first);
+    cutToTheRooms();
     m_rows = rows();
     endResetModel();
     emit changed();

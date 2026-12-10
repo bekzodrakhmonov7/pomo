@@ -166,9 +166,13 @@ signals:
     void sparkRoomChanged();
 
 private:
-    // Cuts the stats in hand anew for the rooms, and has every row's spark
-    // say what it shows now.
-    void cut();
+    // Cuts the stats in hand to the rooms: what of them is in sight, and the
+    // chart's bars as QML is handed them, from every bar made with the
+    // stats. refresh() does this as it makes the rows anew.
+    void cutToTheRooms();
+    // The same for a new room, and every row's spark said anew: the rows
+    // stay the same rows.
+    void cutAnew();
     // A row: a group, by its place among the groups of the stats, and for
     // a task's row the task's place among the group's tasks.
     struct Row { int group = 0, task = -1; };
