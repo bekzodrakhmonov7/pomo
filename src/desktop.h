@@ -10,14 +10,25 @@
 // has files of its own and runs nothing that acts on the desktop, and hands
 // the timer its notifier() and dismisser().
 //
-// A field left alone is what the desktop has: an empty path is the desktop's
-// own file or folder. The exceptions are the alarm's player and display, the
-// shell, gh, the hooks' runner and folder, the notification sender, hyprctl
-// and Hyprland's event socket: left alone, the alarm rings and shows nothing,
+// A file or folder left alone is what the desktop has: an empty path is the
+// desktop's own language file, theme folder or runtime folder. A program
+// left alone is none, for every part: the part runs nothing and reports
+// nothing. The programs are the alarm's player and display, the shell, gh,
+// the hooks' runner and folder, the notification sender, hyprctl and
+// Hyprland's event socket: left alone, the alarm rings and shows nothing,
 // quiet focus silences nothing, no bar is refreshed and no notification taken
 // down, the GitHub source stays offline, no hook hears the timer, the timer
-// sends no notification, and no Hyprland is asked, so ofThisComputer() names
-// them.
+// sends no notification, and no Hyprland is asked. No part looks a program
+// up on the PATH by itself: ofThisComputer() is the one place the desktop's
+// programs are found.
+//
+// A new program is a field here, which whoever makes its part hands it
+// (Pomo, or the app for the timer's); its name in programs, which gives it a
+// stand-in of the tests' guard; its bare name in ofThisComputer(); nothing
+// in forALook(), so that a look runs it only once someone decides it should;
+// a line in the smoke script, which shows that the built Pomo runs it; and a
+// stand-in of a test's own where a test needs it run, in the Window rig's
+// Desktop if a window test does.
 struct Desktop {
     // The file Omarchy keeps its language in, and the folder of its current
     // theme.

@@ -41,36 +41,19 @@ wrote it is called that (`Control::liveState`).
 `bin/install` installs a package, and `pomo widget install` writes into
 the shell's plugins and enables one. Run neither unless asked.
 
-## A bare program name means the real program
+## A test class's own `initTestCase()` or `cleanup()` loses the guard's check
 
-A part runs only the programs it is handed: an empty path means none.
-`Desktop::ofThisComputer()` names each program by its bare name, which
-means the one on the `PATH`. On the desktop that is the real one: `gh`
-signed in as its user.
-
-In a test program it is the guard's stand-in. Before `main()`, the static
-`Guard` of `tests/rig.cpp` puts a stand-in for each of `Desktop::programs`
-first on the `PATH`, and gives the program a `HOME`, `XDG_CONFIG_HOME`,
-`XDG_STATE_HOME` and `XDG_RUNTIME_DIR` of its own, in a throwaway folder
-under `TMPDIR`. A stand-in notes what it was asked and exits with 1, and
-`PomoTest::cleanup()` fails the test that reached one, naming the program
-and its arguments. Of the desktop's config folder (`XDG_CONFIG_HOME`, else
-`~/.config`) the guard copies qtengine's folder alone, which it only
-reads: an Omarchy session has Qt load the qtengine platform theme, which
-takes the window's font from there. Without it the window falls back to
-Sans Serif, which lays it out otherwise, and three tests of the stats view
-in the smallest window fail now and then. [test-rigs.md](test-rigs.md)
-says what the guard catches.
-
-So hand each part a path, as before: a rig does, and a class made by hand
-gets `"true"` or a `script()`. In the smoke script a program gets a
-stand-in in `$box/bin`; the guard is in the test programs alone. A new
-class that runs a program takes its path the same way, from a field of
-`Desktop` in `src/desktop.h` that `Pomo` hands it, the program's name goes
-in `Desktop::programs`, which gives it a stand-in of the guard's, and the
-class gets a stand-in in the rigs: in the `Window` rig's `Desktop` too, as
-`gh` gets its `Gh` there and the shell its `Shell`. For a look
-`Desktop::forALook()` leaves the field out.
+Every test program runs under the guard, the static `Guard` of
+`tests/rig.cpp`, set up before `main()`: a stand-in for each of
+`Desktop::programs` first on the `PATH`, and a `HOME`, `XDG_CONFIG_HOME`,
+`XDG_STATE_HOME` and `XDG_RUNTIME_DIR` of the program's own, in a
+throwaway folder under `TMPDIR`. A stand-in notes what it was asked and
+exits with 1, and `PomoTest::cleanup()` fails the test that reached one,
+naming the program and its arguments. A part runs only the programs it is
+handed, so a test that hands it none reaches none, and the stand-ins catch
+the one that hands it the app's. [test-rigs.md](test-rigs.md) says what
+the guard catches and what it doesn't, and the comment on `Desktop`, in
+`src/desktop.h`, what a new program takes.
 
 `PomoTest::initTestCase()` and `cleanup()` are private slots. A test class
 that declares either one replaces it and cannot call it. The guard stays,
@@ -80,6 +63,13 @@ sets the Material style and checks that the guard is in place, and
 `cleanup()`, a stand-in reached fails the program as it exits, naming the
 program and what it was asked but not the test. A class's own set-up goes
 in `init()` and `cleanupTestCase()`.
+
+Of the desktop's config folder (`XDG_CONFIG_HOME`, else `~/.config`) the
+guard copies qtengine's folder alone, which it only reads: an Omarchy
+session has Qt load the qtengine platform theme, which takes the window's
+font from there. Without it the window falls back to Sans Serif, which
+lays it out otherwise, and three tests of the stats view in the smallest
+window fail now and then.
 
 ## A crash is announced on the user's screen
 
@@ -134,9 +124,13 @@ their exit codes, a second Pomo, `--hidden`, `resume`, `widget install`
 and the look are tested by `tests/smoke.sh` alone, so a change to any of
 them needs its lines there. `main()` takes its `Desktop` from
 `Desktop::ofThisComputer()` for the desktop and from `Desktop::forALook()`
-for a look. What those say is tested in `desktop_tests`, and what a Pomo
-does on them by the smoke script and a look alone: the window tests make
-their `Pomo` on a `Desktop` of the rig's own.
+for a look, and hands the timer the description's notifier and dismisser.
+What those say is tested in `desktop_tests`, and what a Pomo does on them
+by the smoke script and a look alone: the window tests make their `Pomo` on
+a `Desktop` of the rig's own. The commands' own programs are `main()`'s
+too, looked up there and not in `Desktop`: `omarchy` for `widget install`
+and `widget remove`, and `pomo` for a command that starts a Pomo out of
+sight.
 
 `src/resources.qrc` lists each file by name. A catalog left out of it
 passes the catalog tests, which read `src/i18n` from the disk, and is
