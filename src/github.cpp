@@ -5,7 +5,6 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QSettings>
-#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 #include <memory>
@@ -40,11 +39,12 @@ bool issuesIn(const QByteArray &printed, QVector<TaskList::Issue> *issues) {
 GitHub::GitHub(Backend *backend, const QString &gh, QObject *parent)
     : QObject(parent), m_backend(backend), m_gh(gh), m_enabled(switchedOn(backend->settingsFile())) {
     // Switched off, the source gives the task list nothing: the issues it
-    // gave when it was on are set aside for as long.
+    // gave when it was on are set aside for as long. Switched on with no gh,
+    // it gives the issues the task list has from last time, and no others.
     backend->switchGitHub(m_enabled);
-    // And it tells GitHub nothing: the timer is given nobody to ask, and
-    // leaves an issue as it is.
-    if (m_enabled) {
+    // Off, or with no gh, it tells GitHub nothing: the timer is given nobody
+    // to ask, and leaves an issue as it is.
+    if (online()) {
         backend->setTeller([this](const TaskList::Task &issue, Backend::Telling what, std::function<void()> told,
                                   std::function<void(bool)> then) {
             tell(issue, what, std::move(told), std::move(then));
@@ -60,7 +60,7 @@ bool GitHub::switchedOn(const QString &settingsFile) {
 
 GitHub::~GitHub() {
     // The timer has nobody to ask from here on.
-    if (m_backend && m_enabled)
+    if (m_backend && online())
         m_backend->setTeller({});
     // Nothing gh says from here on has anyone left to hear it, and a gh
     // still at work is not left behind.
@@ -73,16 +73,8 @@ GitHub::~GitHub() {
     }
 }
 
-void GitHub::stayOffline() {
-    m_offline = true;
-    if (m_backend && m_enabled)
-        m_backend->setTeller({});
-    // What GitHub was still to answer has nobody left to hear it.
-    m_telling.clear();
-}
-
 void GitHub::refresh() {
-    if (!m_enabled || m_offline || m_refreshing)
+    if (!online() || m_refreshing)
         return;
     m_refreshing = true;
     // An issue GitHub is being told of at this moment may be in the answer
@@ -184,17 +176,6 @@ int GitHub::tellingOf(const QString &id) const {
 }
 
 void GitHub::run(const QStringList &arguments, std::function<void(const Answer &)> then) {
-    // Nobody asks a source that stays offline to run anything. Should
-    // someone, here is where it is not run all the same.
-    if (m_offline) {
-        then({Answer::Failed, {}});
-        return;
-    }
-    const QString gh = m_gh.isEmpty() ? QStandardPaths::findExecutable("gh") : m_gh;
-    if (gh.isEmpty()) {
-        then({Answer::NoGh, {}});
-        return;
-    }
     auto *process = new QProcess(this);
     // gh has nobody to ask anything of, and what it complains of is in
     // English and not for showing: its exit code says what went wrong.
@@ -202,7 +183,9 @@ void GitHub::run(const QStringList &arguments, std::function<void(const Answer &
     process->setStandardErrorFile(QProcess::nullDevice());
 
     // A process that never started says so once, and one that ran says how
-    // it ended once; whichever comes is the answer.
+    // it ended once; whichever comes is the answer. A gh that never started
+    // is not installed: a bare name that is on no folder of the PATH, or a
+    // path to nothing.
     auto answered = std::make_shared<bool>(false);
     const auto answer = [process, answered, then = std::move(then)](Answer::Kind kind) {
         if (*answered)
@@ -228,5 +211,5 @@ void GitHub::run(const QStringList &arguments, std::function<void(const Answer &
     patience->setSingleShot(true);
     connect(patience, &QTimer::timeout, process, &QProcess::kill);
     patience->start(m_patience);
-    process->start(gh, arguments);
+    process->start(m_gh, arguments);
 }

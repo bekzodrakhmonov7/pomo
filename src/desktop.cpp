@@ -21,6 +21,10 @@ Desktop Desktop::ofThisComputer() {
     // starts. Where it is missing, quiet focus says it couldn't silence
     // notifications.
     desktop.shell = "omarchy-shell";
+    // Left alone, the GitHub source stays offline, so gh is named by its bare
+    // name, looked up on the PATH each time it is run. Where it is missing,
+    // the source says gh is not installed.
+    desktop.gh = "gh";
     // Left alone, no hook hears the timer, so they are named: omarchy-hook
     // by its bare name, looked up on the PATH as it starts, and the folder
     // it runs the hooks from, Omarchy's under the home folder, whatever
@@ -50,10 +54,6 @@ Desktop Desktop::ofThisComputer() {
 Desktop Desktop::forALook(const QString &files) {
     Desktop desktop;
     desktop.runtimeDirectory = files + "/run";
-    // A look goes nowhere near GitHub, whatever its pomo.conf says: it runs
-    // no gh. It shows the issues its files hold and asks for no others, and
-    // with nobody to close an issue, none is marked done in it.
-    desktop.githubOffline = true;
     // A look keeps the rounding of the Hyprland it is drawn on: it asks the
     // hyprctl the app would, and hears the same event socket.
     const Desktop computer = ofThisComputer();

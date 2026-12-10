@@ -5,20 +5,19 @@
 #include "backend.h"
 
 // What a Pomo is told of the desktop it runs on: the files and folders it
-// follows and keeps its own in, the programs it runs, and what it stays away
-// from. The app takes one from ofThisComputer() for the desktop, or from
-// forALook() for a look, which has files of its own and runs nothing that
-// acts on the desktop, and hands the timer its notifier() and dismisser().
+// follows and keeps its own in, and the programs it runs. The app takes one
+// from ofThisComputer() for the desktop, or from forALook() for a look, which
+// has files of its own and runs nothing that acts on the desktop, and hands
+// the timer its notifier() and dismisser().
 //
 // A field left alone is what the desktop has: an empty path is the desktop's
-// own file or folder, or the program found on the PATH, and the GitHub source
-// goes online once pomo.conf switches it on. The exceptions are the alarm's
-// player and display, the shell, the hooks' runner and folder, the
-// notification sender, hyprctl and Hyprland's event socket: left alone, the
-// alarm rings and shows nothing, quiet focus silences nothing, no bar is
-// refreshed and no notification taken down, no hook hears the timer, the
-// timer sends no notification, and no Hyprland is asked, so ofThisComputer()
-// names them.
+// own file or folder. The exceptions are the alarm's player and display, the
+// shell, gh, the hooks' runner and folder, the notification sender, hyprctl
+// and Hyprland's event socket: left alone, the alarm rings and shows nothing,
+// quiet focus silences nothing, no bar is refreshed and no notification taken
+// down, the GitHub source stays offline, no hook hears the timer, the timer
+// sends no notification, and no Hyprland is asked, so ofThisComputer() names
+// them.
 struct Desktop {
     // The file Omarchy keeps its language in, and the folder of its current
     // theme.
@@ -46,15 +45,12 @@ struct Desktop {
     // Hyprland's event socket, which tells the theme when to ask again.
     QString hyprctl;
     QString hyprlandEvents;
-    // Whether the GitHub source stays offline, whatever pomo.conf says.
-    bool githubOffline = false;
 
     // The one list of the desktop's programs that a Pomo runs, by their names
     // on the PATH: gh, the Omarchy shell, the alarm's two players and its
     // on-screen display, the hooks' runner, the two senders of a
-    // notification, and hyprctl. One with no field above is found by the part
-    // that runs it, as one whose field is left alone is. In every test
-    // program the tests' guard puts a stand-in for each first on the PATH.
+    // notification, and hyprctl. In every test program the tests' guard puts
+    // a stand-in for each first on the PATH.
     static constexpr const char *programs[] = {"gh", "omarchy-shell", "pw-play", "paplay", "omarchy-osd",
                                                "omarchy-hook", "omarchy-notification-send", "notify-send",
                                                "hyprctl"};
@@ -63,20 +59,23 @@ struct Desktop {
     // pw-play, and omarchy-osd are named, so that the alarm rings, or shows
     // itself while it is off. omarchy-shell is named, so that quiet focus
     // silences notifications, the bar is refreshed and a notification that
-    // was answered is taken down. omarchy-hook and Omarchy's hooks folder are
-    // named, so that the user's hooks hear the timer. Omarchy's notification
-    // sender, or notify-send where there is none, is named, so that the end
-    // of a phase is told in a notification. In a Hyprland session, as
-    // Hyprland's instance variable says, hyprctl and the event socket are
-    // named, so that the corners follow Hyprland's rounding. The rest is left
-    // alone.
+    // was answered is taken down. gh is named, so that the GitHub source
+    // reaches GitHub once pomo.conf switches it on. omarchy-hook and
+    // Omarchy's hooks folder are named, so that the user's hooks hear the
+    // timer. Omarchy's notification sender, or notify-send where there is
+    // none, is named, so that the end of a phase is told in a notification.
+    // In a Hyprland session, as Hyprland's instance variable says, hyprctl
+    // and the event socket are named, so that the corners follow Hyprland's
+    // rounding. The rest is left alone.
     static Desktop ofThisComputer();
     // A look's: its runtime folder is in the look's files, and it runs no gh,
-    // no shell, no hooks, nothing of the alarm's and no notification sender,
-    // so its quiet focus holds Do Not Disturb only as the note in its files
-    // says, and its timer has no notifier and no dismisser. Its language and
-    // theme are the desktop's own, and so is Hyprland's rounding: it has the
-    // hyprctl and the event socket that ofThisComputer() names.
+    // no shell, no hooks, nothing of the alarm's and no notification sender.
+    // So its GitHub source shows the issues its files hold, asks for no
+    // others and closes none, its quiet focus holds Do Not Disturb only as
+    // the note in its files says, and its timer has no notifier and no
+    // dismisser. Its language and theme are the desktop's own, and so is
+    // Hyprland's rounding: it has the hyprctl and the event socket that
+    // ofThisComputer() names.
     static Desktop forALook(const QString &files);
 
     // The timer's notifier, which sends the notification at the end of a

@@ -21,8 +21,6 @@ Pomo::Pomo(Backend *backend, std::unique_ptr<QLockFile> lock, const Desktop &des
       github(backend, desktop.gh) {
     control.setShell(desktop.shell);
     control.attach(&alarm, &quiet);
-    if (desktop.githubOffline)
-        github.stayOffline();
 
     // Every qsTr() binding is re-evaluated when the Omarchy language changes.
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

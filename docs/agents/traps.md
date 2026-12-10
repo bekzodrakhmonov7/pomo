@@ -41,11 +41,12 @@ wrote it is called that (`Control::liveState`).
 `bin/install` installs a package, and `pomo widget install` writes into
 the shell's plugins and enables one. Run neither unless asked.
 
-## An empty program path means the real program
+## A bare program name means the real program
 
-`GitHub` takes the path of the program it runs, and an empty path means
-the one on the `PATH`. On the desktop that is the real one: `gh` signed in
-as its user.
+A part runs only the programs it is handed: an empty path means none.
+`Desktop::ofThisComputer()` names each program by its bare name, which
+means the one on the `PATH`. On the desktop that is the real one: `gh`
+signed in as its user.
 
 In a test program it is the guard's stand-in. Before `main()`, the static
 `Guard` of `tests/rig.cpp` puts a stand-in for each of `Desktop::programs`
@@ -69,8 +70,7 @@ class that runs a program takes its path the same way, from a field of
 in `Desktop::programs`, which gives it a stand-in of the guard's, and the
 class gets a stand-in in the rigs: in the `Window` rig's `Desktop` too, as
 `gh` gets its `Gh` there and the shell its `Shell`. For a look
-`Desktop::forALook()` leaves the field out, or keeps the class offline, as
-`githubOffline` keeps the GitHub source.
+`Desktop::forALook()` leaves the field out.
 
 `PomoTest::initTestCase()` and `cleanup()` are private slots. A test class
 that declares either one replaces it and cannot call it. The guard stays,

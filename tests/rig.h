@@ -388,11 +388,13 @@ inline bool inSight(QQuickItem *row, QQuickItem *scrolled) {
 // what its pomo.conf says. Handed the rig of another Pomo as well, it opens
 // on what that one saved, as the next Pomo on the same computer does.
 //
-// Its GitHub source is always handed the stand-in for gh, and is off like
-// anyone's until the test switches it on. Its quiet focus and Control are
-// handed a stand-in shell, with Do Not Disturb off to begin with: focus
-// silences notifications through it, and the bar is told through it of
-// each change.
+// Its GitHub source is handed the stand-in for gh, and is off like anyone's
+// until the test switches it on. Its quiet focus and Control are handed a
+// stand-in shell, with Do Not Disturb off to begin with: focus silences
+// notifications through it, and the bar is told through it of each change.
+// A test that wants the desktop otherwise changes it with a function of its
+// own, before the Pomo is made: one that takes gh away opens a window whose
+// GitHub source is offline from the start, as a look's is.
 struct Window {
     Rig rig;
     Gh gh{rig.dir};
@@ -413,9 +415,10 @@ struct Window {
     GitHub &github;
     QQmlApplicationEngine &engine;
     QQuickWindow *window = nullptr;
-    explicit Window(const std::function<void(Rig &)> &before = {}, const Rig *left = nullptr)
-        : rig(left), pomo(open(rig, gh, shell, before)), translator(pomo->translator), theme(pomo->theme),
-          control(pomo->control), alarm(pomo->alarm), quiet(pomo->quiet), tasks(pomo->tasks),
+    explicit Window(const std::function<void(Rig &)> &before = {}, const Rig *left = nullptr,
+                    const std::function<void(Desktop &)> &changeDesktop = {})
+        : rig(left), pomo(open(rig, gh, shell, before, changeDesktop)), translator(pomo->translator),
+          theme(pomo->theme), control(pomo->control), alarm(pomo->alarm), quiet(pomo->quiet), tasks(pomo->tasks),
           github(pomo->github), engine(pomo->engine) {
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
             for (const QQmlError &error : errors)
@@ -431,9 +434,10 @@ struct Window {
     // stand-in shell and the stand-in for gh; the alarm rings and shows
     // nothing, no hook hears the timer, no Hyprland is asked, so the corners
     // stay sharp, and the GitHub source goes online once pomo.conf switches
-    // it on.
+    // it on. Then the test's own change, if it has one, is made to it.
     static std::unique_ptr<Pomo> open(Rig &rig, const Gh &gh, const Shell &shell,
-                                      const std::function<void(Rig &)> &before) {
+                                      const std::function<void(Rig &)> &before,
+                                      const std::function<void(Desktop &)> &changeDesktop) {
         if (before)
             before(rig);
         Desktop desktop;
@@ -442,6 +446,8 @@ struct Window {
         desktop.runtimeDirectory = rig.dir.filePath("run");
         desktop.shell = shell.program;
         desktop.gh = gh.program;
+        if (changeDesktop)
+            changeDesktop(desktop);
         return std::make_unique<Pomo>(rig.backend.get(), Control::claim(desktop.runtimeDirectory), desktop);
     }
 

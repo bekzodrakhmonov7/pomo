@@ -43,8 +43,8 @@ struct Noting {
 };
 
 // What a description says: a line for each field that isn't left alone,
-// with the path or the program it names, or the switch it turns. A new field
-// of Desktop needs its line here.
+// with the path or the program it names. A new field of Desktop needs its
+// line here.
 static QStringList fields(const Desktop &desktop)
 {
     QStringList lines;
@@ -59,8 +59,6 @@ static QStringList fields(const Desktop &desktop)
         if (!path.isEmpty())
             lines << QString(field) + " " + path;
     }
-    if (desktop.githubOffline)
-        lines << "githubOffline";
     return lines;
 }
 
@@ -78,12 +76,12 @@ private slots:
     {
         StandIns path;
         const Hyprland none;
-        // The alarm's player and display, the shell and omarchy-hook by their
-        // bare names, Omarchy's hooks folder under the home folder, which in
-        // a test program is the guard's, and Omarchy's notification sender by
-        // its bare name.
+        // The alarm's player and display, the shell, gh and omarchy-hook by
+        // their bare names, Omarchy's hooks folder under the home folder,
+        // which in a test program is the guard's, and Omarchy's notification
+        // sender by its bare name.
         QCOMPARE(fields(Desktop::ofThisComputer()),
-                 (QStringList{"alarmPlayer pw-play", "alarmDisplay omarchy-osd", "shell omarchy-shell",
+                 (QStringList{"alarmPlayer pw-play", "alarmDisplay omarchy-osd", "shell omarchy-shell", "gh gh",
                               "hookRunner omarchy-hook", "hooksDirectory " + guard.home + "/.config/omarchy/hooks",
                               "notificationSender omarchy-notification-send"}));
     }
@@ -154,7 +152,7 @@ private slots:
     {
         StandIns path;
         const QString player = "alarmPlayer pw-play", display = "alarmDisplay omarchy-osd";
-        const QString shell = "shell omarchy-shell";
+        const QString shell = "shell omarchy-shell", gh = "gh gh";
         const QString runner = "hookRunner omarchy-hook";
         const QString hooks = "hooksDirectory " + guard.home + "/.config/omarchy/hooks";
         const QString sender = "notificationSender omarchy-notification-send";
@@ -163,11 +161,11 @@ private slots:
             // in the runtime folder, which in a test program is the guard's.
             const Hyprland hyprland("pomo-tests");
             QCOMPARE(fields(Desktop::ofThisComputer()),
-                     (QStringList{player, display, shell, runner, hooks, sender, "hyprctl hyprctl",
+                     (QStringList{player, display, shell, gh, runner, hooks, sender, "hyprctl hyprctl",
                                   "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock"}));
         }
         const Hyprland none;
-        QCOMPARE(fields(Desktop::ofThisComputer()), (QStringList{player, display, shell, runner, hooks, sender}));
+        QCOMPARE(fields(Desktop::ofThisComputer()), (QStringList{player, display, shell, gh, runner, hooks, sender}));
     }
 
     void aLookNamesNoProgramThatActs()
@@ -178,7 +176,7 @@ private slots:
         StandIns path;
         const Hyprland none;
         const Desktop look = Desktop::forALook("/tmp/look");
-        QCOMPARE(fields(look), (QStringList{"runtimeDirectory /tmp/look/run", "githubOffline"}));
+        QCOMPARE(fields(look), QStringList{"runtimeDirectory /tmp/look/run"});
         QVERIFY(!look.notifier());
         QVERIFY(!look.dismisser());
     }
@@ -191,7 +189,7 @@ private slots:
         const Hyprland hyprland("pomo-tests");
         QCOMPARE(fields(Desktop::forALook("/tmp/look")),
                  (QStringList{"runtimeDirectory /tmp/look/run", "hyprctl hyprctl",
-                              "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock", "githubOffline"}));
+                              "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock"}));
     }
 
     void aNotificationThroughOmarchysSenderStaysWithAStartButtonInTheLanguageOfTheMoment()
@@ -255,6 +253,31 @@ private slots:
         timer.tick();
         QVERIFY(timer.waiting());
         QCOMPARE(timer.error(), QString("Couldn't show a notification: notify-send is missing."));
+    }
+
+    void withGhNotInstalledTheSourceSaysSoUntilOneIsInstalled()
+    {
+        // The app's description names gh by its bare name all the same, and
+        // it is looked up on the PATH each time it is run: the GitHub source
+        // switched on says that it is not installed.
+        StandIns path({"gh"});
+        const Desktop desktop = Desktop::ofThisComputer();
+        QCOMPARE(desktop.gh, QString("gh"));
+        QTemporaryDir dir;
+        write(dir.filePath("pomo.conf"), "[github]\nenabled=true\n");
+        Backend timer(dir.filePath("pomo.conf"));
+        GitHub source(&timer, desktop.gh);
+        source.refresh();
+        QTRY_COMPARE(source.error(), QString("Couldn't refresh the issues: gh is not installed."));
+
+        // One installed while Pomo is open is found at its next use: a
+        // stand-in of the test's own, which notes that it was asked and
+        // answers that no issue is assigned to me.
+        const QString asked = dir.filePath("asked");
+        script(path.dir.filePath("gh"), "echo \"$1 $2\" >> '" + asked.toUtf8() + "'\necho '[]'\n");
+        source.refresh();
+        QTRY_COMPARE(readFile(asked), QString("search issues\n"));
+        QTRY_COMPARE(source.error(), QString());
     }
 };
 

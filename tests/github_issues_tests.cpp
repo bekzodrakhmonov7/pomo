@@ -921,26 +921,44 @@ private slots:
         }
     }
 
-    void aSourceToldToStayOfflineAsksNothingAndSaysNothing()
+    void aSourceHandedNoGhAsksNothingAndSaysNothing()
     {
-        // What a look at the window does: its source is on, and shows the
-        // issues its files have, but it is not to go on the network.
+        // A Pomo with the source on and its gh: the issue assigned to me is
+        // in its task list, from one search.
         const QJsonObject crash = Gh::issue("acme/app", 12, "Fix the crash on resume");
-        Window w([&](Rig &rig) {
+        auto first = std::make_unique<Window>([&](Rig &rig) {
             switchGitHubOn(rig);
             Gh(rig.dir).assign({crash});
         });
+        QVERIFY(first->window);
+        QVERIFY(QTest::qWaitForWindowExposed(first->window));
+        QTRY_COMPARE(first->names(), QStringList{"Fix the crash on resume"});
+        QVERIFY(first->answered());
+        QCOMPARE(first->gh.said().size(), 1);
+        QVERIFY2(first->warnings.isEmpty(), qPrintable(first->warnings.join('\n')));
+
+        // Pomo is opened again on what that one saved, with no gh, as a look
+        // is: its source is on, and is not to go on the network. Its own
+        // stand-in is held all the same: asked, it would be at it for as long
+        // as this takes.
+        Window w([](Rig &rig) { writeFile(Gh(rig.dir).held, ""); }, &first->rig,
+                 [](Desktop &desktop) { desktop.gh.clear(); });
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
-        QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
-        QVERIFY(w.answered());
-        QCOMPARE(w.gh.said().size(), 1);
 
-        // From here on the task list shown again asks nothing, and F5
-        // neither: the list keeps the issues it has, and the bottom line has
-        // nothing to say of GitHub.
-        w.github.stayOffline();
-        w.gh.assign({});
+        // It opens on the task list, with the issue its files hold, and
+        // asks nothing: not the first one's gh, which was asked once and
+        // never again, nor any other.
+        QCOMPARE(w.view(), QString("tasks"));
+        QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
+        QCOMPARE(w.marks(), QStringList{"acme/app#12"});
+        QVERIFY(!w.github.refreshing());
+        QCOMPARE(first->gh.said().size(), 1);
+        first.reset();
+
+        // The task list shown again asks nothing, and F5 neither: the list
+        // keeps the issue it has, and the bottom line has nothing to say of
+        // GitHub.
         QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_T);
         QVERIFY(!w.github.refreshing());
@@ -948,7 +966,6 @@ private slots:
         QVERIFY(!w.github.refreshing());
         QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
         QCOMPARE(w.status(), QString("Press ? for shortcuts"));
-        QCOMPARE(w.gh.said().size(), 1);
 
         // Nor is GitHub told anything. With nobody to close it there, an
         // issue is not Pomo's to mark done: X is refused, in the task list
@@ -964,7 +981,9 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_T);
         QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
         QCOMPARE(openTasks(w.rig.dir), QStringList{"Fix the crash on resume"});
-        QCOMPARE(w.gh.said().size(), 1);
+        // Its own stand-in was never run, and a gh looked up on the PATH would
+        // have been the guard's, which fails the test.
+        QCOMPARE(w.gh.said(), QStringList());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
