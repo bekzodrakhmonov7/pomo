@@ -160,16 +160,62 @@ static QStringList hoursOf(Stats::Period period, const QTemporaryDir &dir, qint6
     return lines;
 }
 
+// The hours a period's grid shows, of what a Pomo saved in that directory,
+// asked at that moment: each by the hour of the clock it begins at, in the
+// order the stats give them.
+static QList<int> clocksOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    QList<int> clocks;
+    for (const Stats::Hour &hour : Stats::summary(dir.path(), period, now).hours)
+        clocks << hour.clock;
+    return clocks;
+}
+
+// How each hour a period's grid shows measures up, of what a Pomo saved in
+// that directory, asked at that moment: a line for each hour with a length
+// or a strength, in the order the stats give the hours, with the hour of
+// the clock, its length and then its strength on each day that has one, in
+// hundredths, as in "12:00: 100, Tue 50, Wed 50".
+static QStringList measuresOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    static const QStringList weekdays{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+    const auto hundredths = [](double share) { return QString::number(qRound(100 * share)); };
+    QStringList lines;
+    for (const Stats::Hour &hour : Stats::summary(dir.path(), period, now).hours) {
+        QStringList measures{QString("%1:00: %2").arg(hour.clock).arg(hundredths(hour.length))};
+        for (int weekday = 0; weekday < 7; ++weekday) {
+            if (hour.strengths.at(weekday) != 0)
+                measures << weekdays.at(weekday) + " " + hundredths(hour.strengths.at(weekday));
+        }
+        if (hour.length != 0 || measures.size() > 1)
+            lines << measures.join(", ");
+    }
+    return lines;
+}
+
 // The two busiest hours of a period, as the hours of the clock they run
 // from and to, and their minutes: "12:00 to 14:00: 50". Nothing where no
 // hour has any.
 static QString busiestOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
 {
     const Stats::Summary stats = Stats::summary(dir.path(), period, now);
-    if (stats.busiest < 0)
+    if (stats.busiestClock < 0)
         return {};
-    const int from = stats.hours.at(stats.busiest).clock;
+    const int from = stats.busiestClock;
     return QString("%1:00 to %2:00: %3").arg(from).arg((from + 2) % 24).arg(stats.busiestMinutes);
+}
+
+// The hours of a period that are marked as the two busiest, of what a Pomo
+// saved in that directory, asked at that moment: each by the hour of the
+// clock it begins at, in the order the stats give the hours.
+static QList<int> markedOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    QList<int> marked;
+    for (const Stats::Hour &hour : Stats::summary(dir.path(), period, now).hours) {
+        if (hour.busiest)
+            marked << hour.clock;
+    }
+    return marked;
 }
 
 // Writes lines to the history of a rig as a Pomo would have: when each
@@ -1050,7 +1096,9 @@ private slots:
                           "2026-03-12T04:10:00\t25\tLecture 3\n"
                           "2026-03-13T09:12:20\t25\n");
 
-        // The hours of a day run from four in the morning to four.
+        // A day runs from four in the morning to four. These sessions have
+        // focus in its first hour and in its last, so every hour of it is
+        // shown, the earliest first.
         const Stats::Summary stats = Stats::summary(rig.dir.path(), Stats::LastSevenDays, march(13, 12));
         QCOMPARE(stats.hours.size(), 24);
         QCOMPARE(stats.hours.first().clock, 4);
@@ -1073,12 +1121,50 @@ private slots:
         QCOMPARE(hoursOf(Stats::AllTime, rig.dir, march(17, 12)), hoursOf(Stats::LastSevenDays, rig.dir, march(13, 12)));
     }
 
+    void theHoursShownAreFromSevenToElevenAndThoseOfTheFocusBeforeAndAfter()
+    {
+        // A new Pomo has no focus in any hour, and shows the hours from seven
+        // in the morning to the one that ends at eleven at night.
+        Rig rig;
+        const QList<int> sevenToEleven{7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22};
+        QCOMPARE(clocksOf(Stats::LastSevenDays, rig.dir, rig.now), sevenToEleven);
+        QCOMPARE(clocksOf(Stats::AllTime, rig.dir, rig.now), sevenToEleven);
+
+        // Four focus sessions from noon on Tuesday the 10th of March are in
+        // those hours, which stay as they were.
+        finish(rig, "Lecture 3", 4);
+        QCOMPARE(clocksOf(Stats::LastSevenDays, rig.dir, rig.now), sevenToEleven);
+
+        // One from half past five in the morning on Wednesday the 11th: the
+        // hours begin at five, and the hour from six is there between it and
+        // seven, though it had no focus.
+        rig.sleep(march(11, 5, 30) - rig.now);
+        rig.backend->toggle();
+        finish(rig, "Lecture 3");
+        const QList<int> fiveToEleven{5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22};
+        QCOMPARE(clocksOf(Stats::LastSevenDays, rig.dir, rig.now), fiveToEleven);
+
+        // One from ten to midnight that evening, which ends after it: the
+        // hours go on to the one after midnight, the evening's, with the one
+        // from eleven before it.
+        rig.sleep(march(11, 23, 50) - rig.now);
+        finish(rig, "Lecture 3");
+        const QList<int> fiveToOne = fiveToEleven + QList<int>{23, 0};
+        QCOMPARE(clocksOf(Stats::LastSevenDays, rig.dir, rig.now), fiveToOne);
+
+        // The hours are of the period's focus: a week later the last seven
+        // days have none and show seven to eleven again, while all time
+        // keeps every session's hours.
+        QCOMPARE(clocksOf(Stats::LastSevenDays, rig.dir, march(19, 12)), sevenToEleven);
+        QCOMPARE(clocksOf(Stats::AllTime, rig.dir, march(19, 12)), fiveToOne);
+    }
+
     void theBusiestHoursAreTheTwoNeighboursWithTheMostMinutesBetweenThem()
     {
         // A new Pomo has no busiest hours.
         Rig rig;
         QCOMPARE(busiestOf(Stats::AllTime, rig.dir, rig.now), QString());
-        QCOMPARE(Stats::summary(rig.dir.path(), Stats::AllTime, rig.now).busiest, -1);
+        QCOMPARE(Stats::summary(rig.dir.path(), Stats::AllTime, rig.now).busiestClock, -1);
 
         // The sessions of the test of the hours a session ran over: the hour
         // from noon has forty minutes and the one after it ten, which no two
@@ -1099,6 +1185,70 @@ private slots:
         QTemporaryDir tie;
         QVERIFY(writeFile(tie.filePath("history.log"), "2026-03-10T15:25:00\t25\n2026-03-10T09:25:00\t25\n"));
         QCOMPARE(busiestOf(Stats::LastSevenDays, tie, march(10, 18)), QString("8:00 to 10:00: 25"));
+    }
+
+    void theTwoBusiestHoursAreMarkedAmongTheHoursShown()
+    {
+        // A new Pomo has no busiest hours to mark.
+        Rig rig;
+        QCOMPARE(markedOf(Stats::AllTime, rig.dir, rig.now), QList<int>());
+
+        // Four focus sessions from noon on Tuesday the 10th of March: the
+        // hour from noon and the one after it are marked, the two that begin
+        // at noon.
+        finish(rig, "Lecture 3", 4);
+        QCOMPARE(markedOf(Stats::LastSevenDays, rig.dir, rig.now), (QList<int>{12, 13}));
+        QCOMPARE(busiestOf(Stats::LastSevenDays, rig.dir, rig.now), QString("12:00 to 14:00: 100"));
+
+        // Two from twenty to midnight on Wednesday the 11th, which end after
+        // it. A week later the last seven days have only those, and the
+        // hour after midnight is marked with the one before it, though the
+        // clock goes round from the one to the other.
+        rig.sleep(march(11, 23, 40) - rig.now);
+        rig.backend->toggle();
+        finish(rig, "Lecture 3", 2);
+        QCOMPARE(markedOf(Stats::LastSevenDays, rig.dir, march(17, 12)), (QList<int>{23, 0}));
+        QCOMPARE(busiestOf(Stats::LastSevenDays, rig.dir, march(17, 12)), QString("23:00 to 1:00: 50"));
+
+        // The busiest two are of every hour of the day, shown or not. One
+        // from twenty past seven in the morning on Wednesday the 18th has
+        // the last seven days to itself: the hour from six, which had none,
+        // and the hour from seven tie with the hours from seven and eight,
+        // and the earlier two are the busier. Only the hour from seven is
+        // marked, since the hours shown begin with it.
+        rig.sleep(march(18, 7, 20) - rig.now);
+        rig.backend->toggle();
+        finish(rig, "Lecture 3");
+        QCOMPARE(clocksOf(Stats::LastSevenDays, rig.dir, rig.now).first(), 7);
+        QCOMPARE(markedOf(Stats::LastSevenDays, rig.dir, rig.now), QList<int>{7});
+        QCOMPARE(busiestOf(Stats::LastSevenDays, rig.dir, rig.now), QString("6:00 to 8:00: 25"));
+    }
+
+    void anHourIsMeasuredAgainstTheMostAnHourHasAndItsDaysAgainstTheMostOfOneDay()
+    {
+        // A new Pomo has nothing in any hour, which is nothing against
+        // nothing: no hour has a length or a strength.
+        Rig rig;
+        QCOMPARE(measuresOf(Stats::LastSevenDays, rig.dir, rig.now), QStringList());
+
+        // A focus session from noon on Tuesday the 10th of March, Wednesday
+        // the 11th and Thursday the 12th, and two from three in the
+        // afternoon on Friday the 13th.
+        finish(rig, "Lecture 3");
+        for (const int day : {11, 12}) {
+            rig.sleep(march(day, 12) - rig.now);
+            rig.backend->toggle();
+            finish(rig, "Lecture 3");
+        }
+        rig.sleep(march(13, 15) - rig.now);
+        rig.backend->toggle();
+        finish(rig, "Lecture 3", 2);
+        // Noon has the most of any hour on all the days, 75 minutes, and is
+        // as long as an hour is; three o'clock has two thirds of that. On one
+        // day, Friday's three o'clock has the most, 50 minutes, and is as
+        // strong as an hour is; each noon has half of it.
+        QCOMPARE(measuresOf(Stats::LastSevenDays, rig.dir, rig.now),
+                 (QStringList{"12:00: 100, Tue 50, Wed 50, Thu 50", "15:00: 67, Fri 100"}));
     }
 
     void theTopTaskHasTheMostMinutesOfAnyTaskInThePeriodWhateverItsGroup()

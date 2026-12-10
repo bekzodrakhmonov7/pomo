@@ -128,6 +128,13 @@ struct Hour {
     int clock = 0;
     // The minutes in it on each day of the week, Monday's first.
     QVector<int> minutes = QVector<int>(7);
+    // Whether it is one of the two busiest hours of the period.
+    bool busiest = false;
+    // How long its minutes on all the days are, against the most an hour
+    // of the period has on them; and how strong its minutes on each day
+    // are, against the most one hour has on one day, Monday's first.
+    double length = 0;
+    QVector<double> strengths = QVector<double>(7);
 };
 
 // The length of something beside the one with the most minutes: its
@@ -160,13 +167,19 @@ struct Summary {
     // none yet, up to yesterday; and the most there have been in a row.
     // A day after today is in neither.
     int run = 0, longest = 0;
-    // When the focus of the period was: the hours of a day, from the one a
-    // day begins with, at four in the morning, to the one it ends with.
+    // When the focus of the period was: the hours of a day that are shown,
+    // the earliest first. Those from seven in the morning to eleven at
+    // night are shown whatever the focus was. Where there was focus outside
+    // them, so are the hours back to the earliest of it, from four in the
+    // morning, and on to the latest, up to four the next morning.
     QVector<Hour> hours;
     // The two neighbouring hours with the most minutes between them: the
-    // place of the first among the hours, the earliest of pairs that tie,
-    // and their minutes. -1 and 0 where no hour has any.
-    int busiest = -1, busiestMinutes = 0;
+    // hour of the clock the first begins at, the earliest of pairs that
+    // tie, and their minutes; -1 and 0 where no hour has any. They are
+    // found among every hour of the day, shown or not, so the first may be
+    // one that isn't, with no minutes before an hour that has them: then
+    // only the second is marked among the hours.
+    int busiestClock = -1, busiestMinutes = 0;
     // The task with the most minutes in the period, of any group: of those
     // that tie, the first as the groups and their tasks come. One with
     // neither an id nor a name where no session of the period has a task.
