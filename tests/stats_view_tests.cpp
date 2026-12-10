@@ -1865,6 +1865,58 @@ private slots:
         QCOMPARE(w.view(), QString("stats"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void theRowOfNoTaskAndTheRowOfATaskHaveNothingToOpen()
+    {
+        Window w(assignThreeIssues);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks().size(), 3);
+        finishTenSessions(w.rig);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(listed(w).size(), 4);
+
+        // The local tasks are opened, and the cursor moved to the row of no
+        // task, the last.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        const QStringList open{"home/notes · 1 h 40 min · 40%", "acme/app · 1 h 15 min · 30%",
+                               "Local tasks · 50 min · 20%", "  Lecture 3 · 25 min · 10%",
+                               "  Problem set 1 · 25 min · 10%", "No task · 25 min · 10%"};
+        QTRY_COMPARE(listed(w), open);
+        for (int press = 0; press < 3; ++press)
+            QTest::keyClick(w.window, Qt::Key_J);
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"No task · 25 min · 10%"});
+
+        // Enter there opens nothing, and nor does a click.
+        const auto click = [&](int place) {
+            QQuickItem *row = everyRow(w).value(place);
+            QVERIFY(row && row->width() > 0);
+            QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
+                              row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
+        };
+        QTest::keyClick(w.window, Qt::Key_Return);
+        click(5);
+        QTest::qWait(50);
+        QCOMPARE(listed(w), open);
+        QCOMPARE(listed(w, "cursor"), QStringList{"No task · 25 min · 10%"});
+
+        // Nor does it on the row of a task, which closes nothing either: a
+        // click puts the cursor there, and that is all.
+        QTest::keyClick(w.window, Qt::Key_K);
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"  Problem set 1 · 25 min · 10%"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        click(3);
+        QTest::qWait(50);
+        QCOMPARE(listed(w), open);
+        QCOMPARE(listed(w, "cursor"), QStringList{"  Lecture 3 · 25 min · 10%"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::qWait(50);
+        QCOMPARE(listed(w), open);
+        QCOMPARE(w.view(), QString("stats"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)
