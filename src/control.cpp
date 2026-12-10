@@ -27,17 +27,27 @@ QString Control::defaultDirectory() {
     return runtime + "/pomo";
 }
 
-Control::Control(Backend *backend, const QString &directory, QObject *parent)
-    : QObject(parent), m_backend(backend), m_directory(directory.isEmpty() ? defaultDirectory() : directory),
-      m_lock(m_directory + "/lock") {
-    QDir().mkpath(m_directory);
-    QFile::setPermissions(m_directory, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+std::unique_ptr<QLockFile> Control::claim(const QString &directory) {
+    const QString in = directory.isEmpty() ? defaultDirectory() : directory;
+    QDir().mkpath(in);
+    QFile::setPermissions(in, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
 
     // Two Pomos started in the same moment both find nobody to hand over
     // to; the lock lets one of them in. A lock a crash left behind names a
     // process that is gone, and is taken over.
-    m_lock.setStaleLockTime(0);
-    m_owner = m_lock.tryLock(0);
+    auto lock = std::make_unique<QLockFile>(in + "/lock");
+    lock->setStaleLockTime(0);
+    if (!lock->tryLock(0))
+        return nullptr;
+    return lock;
+}
+
+Control::Control(Backend *backend, const QString &directory, QObject *parent)
+    : Control(backend, claim(directory), directory, parent) {}
+
+Control::Control(Backend *backend, std::unique_ptr<QLockFile> lock, const QString &directory, QObject *parent)
+    : QObject(parent), m_backend(backend), m_directory(directory.isEmpty() ? defaultDirectory() : directory),
+      m_lock(std::move(lock)), m_owner(m_lock != nullptr) {
     if (!m_owner)
         return;
 

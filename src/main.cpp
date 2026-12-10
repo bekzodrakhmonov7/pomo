@@ -455,6 +455,21 @@ int main(int argc, char *argv[]) {
     // One Pomo at a time: a second launch brings the first one forward.
     if (!looking && !hidden && Control::send("show"))
         return 0;
+    // Two launches in the same moment both get here, before either listens,
+    // and the lock lets one in. It is taken before the timer is read: the
+    // other one would count a focus session that ran out while Pomo was
+    // closed, which is the first one's to count.
+    const QString runtime = looking ? lookFiles + "/run" : QString();
+    std::unique_ptr<QLockFile> lock = Control::claim(runtime);
+    if (!lock) {
+        // Another Pomo got there first, a moment ago: it has the timer.
+        for (int attempt = 0; attempt < 20 && !hidden; ++attempt) {
+            if (Control::send("show", runtime))
+                break;
+            QThread::msleep(100);
+        }
+        return 0;
+    }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("pomo");
@@ -480,16 +495,7 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend(looking ? lookFiles + "/pomo.conf" : QString(), {},
                     looking ? [](const QString &, const QString &) { return true; } : Backend::Notifier());
-    Control control(&backend, looking ? lookFiles + "/run" : QString());
-    if (!control.owner()) {
-        // Another Pomo got there first, a moment ago: it has the timer.
-        for (int attempt = 0; attempt < 20 && !hidden; ++attempt) {
-            if (Control::send("show", looking ? lookFiles + "/run" : QString()))
-                break;
-            QThread::msleep(100);
-        }
-        return 0;
-    }
+    Control control(&backend, std::move(lock), runtime);
     if (!control.listening())
         QTextStream(stderr) << "pomo: couldn't open the control socket in " << Control::defaultDirectory()
                             << ", so pomo's commands and the bar widget won't reach this Pomo\n";

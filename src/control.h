@@ -8,6 +8,7 @@
 #include <QString>
 #include <QTimer>
 #include <functional>
+#include <memory>
 
 class Alarm;
 class Backend;
@@ -26,7 +27,14 @@ class Control : public QObject {
 
 public:
     explicit Control(Backend *backend, const QString &directory = {}, QObject *parent = nullptr);
+    // On the lock that claim() took for this Pomo; with none, it isn't the owner.
+    Control(Backend *backend, std::unique_ptr<QLockFile> lock, const QString &directory = {},
+            QObject *parent = nullptr);
     ~Control() override;
+
+    // Takes the lock for a Pomo about to start, before it reads the timer,
+    // so that one that finds it taken leaves the timer alone: null then.
+    static std::unique_ptr<QLockFile> claim(const QString &directory = {});
 
     // Has the alarm and quiet focus seen and switched from outside as well.
     void attach(Alarm *alarm, Quiet *quiet);
@@ -76,7 +84,7 @@ private:
     QPointer<Alarm> m_alarm;
     QPointer<Quiet> m_quiet;
     QString m_directory;
-    QLockFile m_lock;
+    std::unique_ptr<QLockFile> m_lock;
     bool m_owner = false;
     bool m_outdated = false;
     QLocalServer m_server;

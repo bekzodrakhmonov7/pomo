@@ -185,6 +185,21 @@ ok "and its commands still land"          '"$P" start && "$P" status >/dev/null'
 kill -TERM $one $two 2>/dev/null; wait $one $two 2>/dev/null
 ok "SIGTERM removes state.json"           '[ ! -e "$state" ]'
 
+# The second of two launches in the same moment gets past the hand-over
+# before the first listens, and finds the lock taken. `--hidden` stands in
+# for it here, as it goes to the lock without asking. The timer is the first
+# one's, and so is a focus session that ran out while Pomo was closed, to
+# count once.
+"$P" & one=$!
+until_true "[ -e \"$state\" ]"
+printf '{"phase":0,"running":true,"endsAt":%s,"remainingMs":0,"totalMs":1500000,"completed":0}' \
+  "$(( $(date +%s%3N) - 60000 ))" > "$XDG_STATE_HOME/pomo/timer.json"
+cp "$XDG_STATE_HOME/pomo/timer.json" "$XDG_STATE_HOME/pomo/history.log" "$box/"
+"$P" --hidden toggle
+ok "a Pomo that finds one open leaves the timer to it" 'cmp -s "$XDG_STATE_HOME/pomo/timer.json" "$box/timer.json"'
+ok "with the session that ran out, for it to count" 'cmp -s "$XDG_STATE_HOME/pomo/history.log" "$box/history.log"'
+"$P" quit; until_true "! alive $one"
+
 # The GitHub source. Left out of pomo.conf it is off. A Pomo with nothing
 # under way opens on its task list, which is when one with the source on asks
 # for the issues, and neither this Pomo nor any above has run gh.
