@@ -485,59 +485,118 @@ shown: the choice is not kept.
 
 The last 7 days are today and the six days before it, and the last 30 days
 today and the twenty-nine before it. A day turns at 4 in the morning, as it
-does for the session count. All time is every session in the history.
+does for the session count, and a session counts for the day it ended on.
+All time is every session in the history.
 
-Under the periods is the total of the chosen one, as time and as a number of
-sessions. For 7 days and for all time it is the "Last 7 days" and the "All
-time" of `pomo stats`.
+Under the periods is the total of the chosen one, the time its sessions add
+up to. For 7 days and for all time it is the "Last 7 days" and the "All
+time" of `pomo stats`. The line under it holds the total against as many
+days before, with an arrow up or down, as in
+`1 h 40 min more than the 7 days before` or
+`25 min less than the 30 days before`, and
+`As much as the 7 days before` where the two are the same. Where neither has
+a session there is no line. All time has nothing before it, and its line
+says when the history begins, the day of your first session:
+`Since Friday, Aug 14`.
 
-Under the total are bars of how much you focused from day to day, in the
+Three figures go with the total: the sessions of the period, the time a day
+it has on average, and the days in a row you have focused on. The average is
+the period's time over its days, and for all time over the days from your
+first session to today. The days in a row run up to today, or up to
+yesterday while today has no session yet, and are counted in the whole
+history, whatever the period; for all time the figure is the longest run
+there has been.
+
+Under them the page has three parts, each under a title of its own and with
+a line that says what it shows of the period. With no session in the period
+the lines are left out, and the charts stand empty.
+
+"Day by day" has bars of how much you focused from day to day, in the
 theme's accent: one for each day of the period, as tall as the time of that
-day's sessions, with today's the last. A session counts for the day it ended
-on. For 7 days each bar has its day of the week under it and its time above
-it. For 30 days there are too many for that: only the dates at both ends are
-written, and the time of the tallest bar over it. All time has a bar for
-every seven days, counted back from today, so the bars don't grow by one each
-day: from the seven your earliest session is in to the seven that end today,
-which is the total of the last 7 days. It is written as the 30 days are, and
-where it has more sevens than the window has room for, its bars are the
-latest that fit, and the first date says where they begin. A day with no
-session is an empty place among the bars. A period with no session has
-nothing over the line they stand on, and its days or its dates under it as
-ever; for all time in a new Pomo those are the seven days that end today.
-They run from the right in a language read from the right.
+day's sessions, with today's the last. Its line says on how many of the days
+you focused, as in `Focus on 6 of the 7 days`. The tallest bar has its time
+over it, the latest of them where more are as tall, and a line across the
+bars stands at their average, marked `avg`. For 7 days each bar has its day
+of the week under it, today's in bold. For 30 days there are too many for
+that, and only the dates at both ends are written. A day with no session is
+an empty place among the bars.
 
-Under the bars is what the focus went to: a row for each repository whose
+All time has "Week by week" in its place, with a bar for every seven days,
+counted back from today, so the bars don't grow by one each day: from the
+seven your earliest session is in to the seven that end today, which is the
+total of the last 7 days. Its line counts those weeks, as in
+`Focus in 15 of the 17 weeks` or `Focus in each of the 17 weeks`. It is
+written as the 30 days are, and where it has more sevens than the window has
+room for, its bars are the latest that fit, and the first date says where
+they begin. In a new Pomo its dates are those of the seven days that end
+today.
+
+With the pointer on a bar, the line says what that bar's days had, as in
+`Wednesday, Dec 9 · 2 h 30 min · 6 sessions`, or for all time
+`The 7 days from Aug 14 · 9 h 10 min · 22 sessions`, and the other bars
+step back.
+
+"When you focus" shows when in the day the focus was: a row for each day of
+the week, in the order the language's week has them, from Monday in
+English, with a cell for each hour, the stronger the more you focused in
+that hour on that day. Each minute of a session counts for the hour it was
+in. The hours from 7 in the morning to 11 at night are always there, and
+earlier and later ones where you focused in them; those after midnight, up
+to 4, are the evening's, at the end of the row of the day before. Over the
+rows a bar for each hour has its time on all the days, and the two
+neighbouring hours with the most are marked. The line names them, with their
+share of the period's focus:
+`Busiest from 9:00 AM to 11:00 AM, with 55% of the focus`. With the pointer
+on an hour it says what that hour had, as in
+`Wednesday, 10:00 AM to 11:00 AM · 50 min`, and for 30 days and all time,
+where a row holds every Wednesday of the period,
+`Wednesdays, 10:00 AM to 11:00 AM · 50 min`.
+
+"Where it went" has what the focus went to: a row for each repository whose
 issues you focused on in the period, one for the local tasks together and
-one for the sessions of no task, the most time first. A row has its name, a
-bar, its time and its share of the total. The longest row's bar fills its
+one for the sessions of no task, the most time first. Its line names the
+task that took the most time, whatever its row, as in
+`Top task: Fix the crash on resume, 2 h 5 min`, and is left out where no
+session had a task. A row has its name, a spark, its time and its share of
+the total, and a bar under the name. The spark has a little bar for each bar
+of the chart above, the latest of them where it has no room for all, so it
+shows when the row had your focus; the sparks are all measured alike, and a
+window too narrow for them leaves them out. The longest row's bar fills its
 track, and the others are as much shorter as they took less. A share is a
 whole percent, each rounded by itself, so they need not add up to a hundred.
 A task is counted where `pomo stats --by-repository` counts it, whatever has
 become of it, and a row is there only when it has a session in the period.
 For all time the rows are the lines of that command.
 
-`↑` and `↓`, or `K` and `J`, move a cursor over the rows. A list longer than
-the window scrolls with it, and no row lumps together the ones that took
-little. When the period changes, the cursor stays on the row it was
-on if the new period has that row, and goes to the first row if not. With no
-session finished in the chosen period, as in a new Pomo, one line says so in
-place of the rows, and names the period.
+`↑` and `↓`, or `K` and `J`, move a cursor over the rows, and no row lumps
+together the ones that took little. The page scrolls as a whole, under the
+wheel and with the cursor, which it keeps in sight; `↑` on the first row
+goes back to the top. When the period changes, the cursor stays on the row
+it was on if the new period has that row, and goes to the first row if not.
+With no session finished in the chosen period, as in a new Pomo, one line
+says so in place of the rows, and names the period.
 
 `Enter` opens the row under the cursor into its tasks, and `Enter` again
-closes it; a click on a row does the same, and puts the cursor there. The
-tasks stand under their row, their names further in, the most time first,
-each with its name, a bar, its time and its share. Their bars are measured
-against the longest row and their shares against the period's total, as the
-rows' are, so a task of one repository can be held against a task of
-another. A task goes by the name it has now, so a renamed task or an issue
-whose title changed is one row, and a task that is done, removed or gone is
-there with its sessions; one the task list no longer knows keeps the name
-its last session was written with. The row of no task has no tasks to open.
-More than one row can be open, and the cursor moves over the tasks as it
-does over the rows. Open rows stay open when the period changes, a session
-that finishes is among its row's tasks at once, and every row is closed
-again each time the stats are shown.
+closes it; a click on a row does the same, and puts the cursor there. A row
+that opens has a chevron by its name, which turns down to the tasks while
+the row is open; the row of no task has no tasks to open, and no chevron.
+The tasks stand under their row, their names further in, the most time
+first, each with its name, a spark, a bar, its time and its share. Their
+bars are measured against the longest row and their shares against the
+period's total, as the rows' are, so a task of one repository can be held
+against a task of another. A task goes by the name it has now, so a renamed
+task or an issue whose title changed is one row, and a task that is done,
+removed or gone is there with its sessions; one the task list no longer
+knows keeps the name its last session was written with. More than one row
+can be open, and the cursor moves over the tasks as it does over the rows.
+Open rows stay open when the period changes, a session that finishes is
+among its row's tasks at once, and every row is closed again each time the
+stats are shown.
+
+The page grows with the window, up to a width a line can still be read
+across, and a wide window has it in two columns: the total and the charts on
+one side, the figures and the rows on the other. In a language read from the
+right the page runs from the right, its bars and hours too.
 
 `G` works from the task list and from the timer, and `G` again, or `Esc`,
 goes back to the view the stats were shown from. `T` leaves them as well, and
@@ -546,9 +605,9 @@ Pomo never opens on the stats. While they are up the keys of the timer and of
 the task list do nothing, so a look at the stats changes neither; the keys
 that work in every view still do.
 
-The stats keep up. A session that finishes while they are up is in the total,
-in today's bar and in its row at once, and when a new day begins they move on
-by themselves.
+The stats keep up. A session that finishes while they are up is in the
+total, in the figures, in today's bar, in its hours and in its row at once,
+and when a new day begins they move on by themselves.
 
 ## Shortcuts
 
