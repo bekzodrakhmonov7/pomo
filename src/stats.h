@@ -180,7 +180,9 @@ struct Summary {
     int sessions = 0, minutes = 0;
     QVector<Bar> bars;
     // Whether each bar has the name of its day under it: the last seven
-    // days' bars do, and the others are too many for that.
+    // days' bars do, each of their days a day of the week once, and the
+    // others are too many for that. The page has an hour's day by it too:
+    // the one day where the bars are named, and every such day where not.
     bool barsNamed = false;
     // How many of the period's bars had any focus, and how many bars the
     // period has. Both count every bar of the period, however many of them

@@ -98,7 +98,7 @@ public:
     // as a length against the same most.
     double averageLength() const { return m_inSight.averageLength; }
     // Whether each bar has the name of its day under it, as those of the
-    // last seven days have.
+    // last seven days have, whose days are each a day of the week once.
     bool barsNamed() const { return m_stats.barsNamed; }
     // How many of the period's bars had any focus, and how many bars the
     // period has, as the stats count them: every bar of the period, however

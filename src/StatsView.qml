@@ -718,7 +718,10 @@ Item {
                             // An hour the stats no longer show had no focus.
                             const hour = stats.hours.find(hour => hour.clock === view.hoveredHour)
                             const minutes = hour ? hour.minutes[(view.hoveredDay + 6) % 7] : 0
-                            const day = view.days === 7 ? Qt.locale().dayName(view.hoveredDay, Locale.LongFormat) : view.everyDay(view.hoveredDay)
+                            // A period whose bars are named by their days has
+                            // each day of the week once: the hour is of that
+                            // one day. In another it is of every such day.
+                            const day = stats.barsNamed ? Qt.locale().dayName(view.hoveredDay, Locale.LongFormat) : view.everyDay(view.hoveredDay)
                             return view.capitalized(qsTr("%1, %2 to %3").arg(day).arg(view.clockTime(view.hoveredHour)).arg(view.clockTime(view.hoveredHour + 1)))
                                 + " · " + (minutes > 0 ? view.window.span(minutes) : qsTr("no focus"))
                         }
