@@ -223,9 +223,10 @@ of what the page shows goes in the stats, and its test in `stats_tests`.
   days they are named for, and `hoursOf(weekday)` a row's hours from the
   earliest, whichever side the window is read from, each with the `clock`
   it begins at. `hourBars(w)` are the bars over the hours, from the
-  earliest of the day, which begins at four. `focusIn(w)`, each row's
-  hours in the accent with how strong they are, and the heights of
-  `hourBars(w)` are read in `theHoursOfEachDayOfTheWeekShowWhenTheFocusWas`.
+  earliest of the day, which begins at four. `focusIn(w)` is each row's
+  hours in the accent, by their clocks. `focusIn(w, "strength")`, which
+  adds how strong each is, and the heights of `hourBars(w)` are read in
+  `theHoursOfEachDayOfTheWeekShowWhenTheFocusWas`.
 - The rows: `rows(w)` is what each group's row says, as in
   `"acme/app · 1 h 15 min · 30%"`, `rows(w, "cursor")` the row the cursor
   is on, and `groups(w)` their items. With a row opened, `listed(w)` is
