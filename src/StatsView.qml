@@ -217,12 +217,29 @@ ColumnLayout {
         readonly property bool years: bars.length > 0 && bars[0].begins.slice(0, 4) !== bars[bars.length - 1].ends.slice(0, 4)
         // From the top: room for a time of two lines over the tallest bar,
         // the room the bars stand in, and the line they stand on, which
-        // has the line of their days under it.
-        readonly property real room: 56
+        // has the line of their days under it. The bars' room is a tenth
+        // of the view's height, so a low window keeps more of its room for
+        // the rows, within bounds.
+        readonly property real room: Math.round(Math.max(32, Math.min(56, view.height / 10)))
         readonly property real ground: 2 * small.height + 3 + room
+        // The room each bar has for its words, with some left between them.
+        readonly property real slot: bars.length > 0 ? width / bars.length - 8 : 0
+        // How the days of the week are named under the bars: as the
+        // language shortens them, or by their narrowest name where one of
+        // those is too wide for its room.
+        readonly property int dayNames: {
+            translator.language
+            for (let day = 0; day < 7; ++day) {
+                if (small.advanceWidth(Qt.locale().dayName(day, Locale.ShortFormat)) > slot)
+                    return Locale.NarrowFormat
+            }
+            return Locale.ShortFormat
+        }
 
+        // The words by the bars are written small, in the window's font.
         FontMetrics {
             id: small
+            font.family: view.window.font.family
             font.pixelSize: 11
         }
 
@@ -325,7 +342,7 @@ ColumnLayout {
                         horizontalAlignment: Text.AlignHCenter
                         textFormat: Text.PlainText
                         text: day.modelData.minutes === 0 ? ""
-                            : chart.daily ? chart.time(day.modelData.minutes, day.width)
+                            : chart.daily ? chart.time(day.modelData.minutes, chart.slot)
                             : day.index === chart.tallest ? view.window.span(day.modelData.minutes) : ""
                         font.pixelSize: 11
                         font.features: { "tnum": 1 }
@@ -341,7 +358,7 @@ ColumnLayout {
                         text: {
                             translator.language
                             return chart.daily ? Qt.locale().dayName(chart.dayOf(day.modelData.begins).getDay(),
-                                                                     Locale.ShortFormat) : ""
+                                                                     chart.dayNames) : ""
                         }
                         font.pixelSize: 11
                         color: view.window.soft(0.65)
