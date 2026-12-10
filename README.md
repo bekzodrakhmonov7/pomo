@@ -502,9 +502,10 @@ day: from the seven your earliest session is in to the seven that end today,
 which is the total of the last 7 days. It is written as the 30 days are, and
 where it has more sevens than the window has room for, its bars are the
 latest that fit, and the first date says where they begin. A day with no
-session is an empty place among the bars, and in a period with no session
-there is only the line they stand on. They run from the right in a language
-read from the right.
+session is an empty place among the bars. A period with no session has
+nothing over the line they stand on, and its days or its dates under it as
+ever; for all time in a new Pomo those are the seven days that end today.
+They run from the right in a language read from the right.
 
 Under the bars is what the focus went to: a row for each repository whose
 issues you focused on in the period, one for the local tasks together and
