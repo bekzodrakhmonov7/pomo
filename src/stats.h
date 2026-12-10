@@ -15,6 +15,18 @@ class TaskList;
 // Nothing else reads the history. The stats come from those files alone, so
 // no Pomo needs to be open, and nothing here runs a program or goes on the
 // network.
+//
+// The stats page's rules are here too: everything its charts show but the
+// words, the pixels and the fonts. A Summary has what doesn't depend on the
+// room the page has: the bars of the period, whether they name their days
+// and how many had focus; the hours the grid shows, how long and how strong
+// each is, and the busiest two; and each row's share and length.
+// Summary::inSight() has what does: the bars in sight with their lengths,
+// the tallest and the average, and each row's spark. Every length is minutes
+// as a share of the most: 1 for the most itself, and 0 where the most is 0.
+// The stats model only hands these to the view, which writes the words and
+// draws. A new rule of the page goes here, and its test in stats_tests,
+// through Stats::summary() and Summary::inSight().
 namespace Stats {
 
 // The day a moment belongs to. A day turns over at four in the morning, so
