@@ -23,6 +23,10 @@ Alarm::Alarm(Backend *backend, const QString &player, const QString &display, QO
     // Nothing reads what the player prints, so it isn't kept.
     m_player.setStandardOutputFile(QProcess::nullDevice());
     m_player.setStandardErrorFile(QProcess::nullDevice());
+    // What went wrong at the last ring holds until the player has started: a
+    // player that is still missing is reported once, not taken back and
+    // reported again at each ring.
+    connect(&m_player, &QProcess::started, this, [this] { report(None); });
     connect(&m_player, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
             report(Missing, QFileInfo(m_program).fileName());
@@ -169,7 +173,6 @@ void Alarm::ring(int phase) {
     if (file.isEmpty() || !QFileInfo::exists(file)) {
         report(Missing, file.isEmpty() ? QFileInfo(ThemeSound).fileName() : file);
     } else {
-        report(None);
         m_stopped = false;
         m_player.start(m_program, arguments);
     }

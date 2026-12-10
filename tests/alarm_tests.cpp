@@ -161,11 +161,12 @@ private slots:
         QVERIFY(bell.alarm->error().contains(bell.sound));
         QVERIFY(!QFile::exists(bell.played));
 
-        // The next ring that works takes the complaint back.
+        // The next ring that works takes the complaint back, once its player
+        // has started.
         writeFile(bell.sound, "any file will do");
         bell.rig.backend->toggle();
         bell.rig.pass(5 * 60000);
-        QVERIFY(bell.alarm->error().isEmpty());
+        QTRY_VERIFY(bell.alarm->error().isEmpty());
     }
 
     void reportsAPlayerThatIsMissingOrFails()
@@ -178,6 +179,32 @@ private slots:
         Alarm missing(bell.rig.backend.get(), bell.rig.dir.filePath("no-such-player"));
         missing.ring();
         QTRY_VERIFY(missing.error().contains("no-such-player is missing"));
+    }
+
+    void aMissingPlayerStaysReportedFromOneRingToTheNext()
+    {
+        // The sound is there, and the player handed over isn't, as a bare
+        // pw-play isn't where it is not installed. Each time the trouble
+        // changes, the window and the bar are told what it says now.
+        Rig rig;
+        const QString sound = rig.dir.filePath("ring.oga");
+        writeFile(sound, "any file will do");
+        QSettings(rig.dir.filePath("pomo.conf"), QSettings::IniFormat).setValue("alarm/sound", sound);
+        QStringList told;
+        Alarm alarm(rig.backend.get(), rig.dir.filePath("no-such-player"));
+        QObject::connect(&alarm, &Alarm::changed, [&] { told << alarm.error(); });
+        const QString missing = "Couldn't ring the alarm: no-such-player is missing.";
+
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QTRY_COMPARE(told, QStringList{missing});
+
+        // The ring at the end of the break finds it missing too, and the
+        // trouble isn't taken back and told again in between.
+        rig.backend->toggle();
+        rig.pass(5 * 60000);
+        QTest::qWait(200);
+        QCOMPARE(told, QStringList{missing});
     }
 
     void anAlarmWithNoPlayerRingsNothingAndReportsNothing()
