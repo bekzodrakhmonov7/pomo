@@ -506,6 +506,21 @@ on if the new period has that row, and goes to the first row if not. With no
 session finished in the chosen period, as in a new Pomo, one line says so in
 place of the rows, and names the period.
 
+`Enter` opens the row under the cursor into its tasks, and `Enter` again
+closes it; a click on a row does the same, and puts the cursor there. The
+tasks stand under their row, their names further in, the most time first,
+each with its name, a bar, its time and its share. Their bars are measured
+against the longest row and their shares against the period's total, as the
+rows' are, so a task of one repository can be held against a task of
+another. A task goes by the name it has now, so a renamed task or an issue
+whose title changed is one row, and a task that is done, removed or gone is
+there with its sessions; one the task list no longer knows keeps the name
+its last session was written with. The row of no task has no tasks to open.
+More than one row can be open, and the cursor moves over the tasks as it
+does over the rows. Open rows stay open when the period changes, a session
+that finishes is among its row's tasks at once, and every row is closed
+again each time the stats are shown.
+
 `G` works from the task list and from the timer, and `G` again, or `Esc`,
 goes back to the view the stats were shown from. `T` leaves them as well, and
 does what it would have done there: over the timer it shows the task list.
@@ -552,6 +567,7 @@ In the stats:
 | --- | --- |
 | ← → / H L | Change the period |
 | ↑ ↓ / K J | Move the cursor |
+| Enter | Open or close the row |
 | Esc | Go back |
 
 In every view:
