@@ -325,9 +325,10 @@ inline QList<QQuickItem *> items(QQuickItem *from, const QString &name) {
     return found;
 }
 
-// Whether an item is in sight inside the one that scrolls it: neither above
-// its top edge nor below its bottom one.
-inline bool inSight(QQuickItem *row, QQuickItem *scrolled) {
+// Whether an item can be seen inside the one that scrolls it: neither above
+// its top edge nor below its bottom one. (What the stats have in sight is
+// another thing, the bars a room keeps: Summary::inSight().)
+inline bool visibleIn(QQuickItem *row, QQuickItem *scrolled) {
     const qreal top = row->mapToScene(QPointF()).y(), edge = scrolled->mapToScene(QPointF()).y();
     return top >= edge - 0.5 && top + row->height() <= edge + scrolled->height() + 0.5;
 }

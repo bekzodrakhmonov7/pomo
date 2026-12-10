@@ -430,7 +430,7 @@ static QList<QQuickItem *> hourBars(const Window &w)
 // How tall the bars of each row's spark are, in pixels, from the chart's
 // first bar to its last: a line for every row from the top down, the groups'
 // and the tasks', as in "14 1 1 1 1 1 7", and an empty one for a row whose
-// spark is out of sight.
+// spark is hidden.
 static QStringList sparks(const Window &w)
 {
     QStringList sparks;
@@ -448,7 +448,7 @@ static QStringList sparks(const Window &w)
     return sparks;
 }
 
-// How many bars a row's spark has; none where it is out of sight.
+// How many bars a row's spark has; none where it is hidden.
 static int sparkBars(QQuickItem *row)
 {
     QQuickItem *spark = row ? item(row, "spark") : nullptr;
@@ -883,7 +883,7 @@ private slots:
         for (int row = 1; row <= 10; ++row) {
             QTest::keyClick(w.window, row % 2 ? Qt::Key_J : Qt::Key_Down);
             QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(std::min(row, 9))});
-            QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), page));
+            QTRY_VERIFY(underTheCursor(w) && visibleIn(underTheCursor(w), page));
         }
         QVERIFY(page->property("contentY").toReal() > 0);
 
@@ -892,7 +892,7 @@ private slots:
         for (int row = 8; row >= 0; --row) {
             QTest::keyClick(w.window, row % 2 ? Qt::Key_K : Qt::Key_Up);
             QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(row)});
-            QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), page));
+            QTRY_VERIFY(underTheCursor(w) && visibleIn(underTheCursor(w), page));
         }
         QVERIFY(page->property("contentY").toReal() > 0);
         QTest::keyClick(w.window, Qt::Key_K);
@@ -1379,7 +1379,7 @@ private slots:
         // in sight as the cursor goes down to them.
         QVERIFY(top(second) >= bottom(first));
         QTest::keyClick(w.window, Qt::Key_J);
-        QTRY_VERIFY(inSight(first, page) && inSight(second, page));
+        QTRY_VERIFY(visibleIn(first, page) && visibleIn(second, page));
         QTest::keyClick(w.window, Qt::Key_K);
         QTest::keyClick(w.window, Qt::Key_K);
         QTRY_COMPARE(page->property("contentY").toReal(), 0.0);
@@ -1588,7 +1588,7 @@ private slots:
         for (int press = 0; press < 7; ++press)
             QTest::keyClick(w.window, Qt::Key_Down);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app3 · 15 min · 5%"});
-        QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), page));
+        QTRY_VERIFY(underTheCursor(w) && visibleIn(underTheCursor(w), page));
         // Where the cursor's row is in the window, looked up each time: the
         // rows are made anew when the stats change. Nowhere for no row.
         const auto cursorAt = [&] {
@@ -1619,7 +1619,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_G);
         QTest::keyClick(w.window, Qt::Key_G);
         QTRY_COMPARE(page->property("contentY").toReal(), 0.0);
-        QVERIFY(!inSight(underTheCursor(w), page));
+        QVERIFY(!visibleIn(underTheCursor(w), page));
         finish(w.rig, "Issue 2");
         QTRY_COMPARE(says(w, "total"), QString("4 h 45 min"));
         QTRY_COMPARE(rows(w).mid(7), (QStringList{"acme/app2 · 15 min · 5%", "acme/app3 · 15 min · 5%",
@@ -2052,7 +2052,7 @@ private slots:
             QQuickItem *period = named(w).value(place);
             QVERIFY(period && period->width() > 0);
             scrollTo(w, period);
-            QVERIFY(inSight(period, pageOf(w)));
+            QVERIFY(visibleIn(period, pageOf(w)));
             QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
                               period->mapToScene(QPointF(period->width() / 2, period->height() / 2)).toPoint());
         };
@@ -2101,7 +2101,7 @@ private slots:
         for (int press = 0; press < 9; ++press)
             QTest::keyClick(w.window, Qt::Key_Down);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app1 · 25 min · 2%"});
-        QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), page));
+        QTRY_VERIFY(underTheCursor(w) && visibleIn(underTheCursor(w), page));
         const qreal scrolled = page->property("contentY").toReal();
         QVERIFY(scrolled > 0);
 
@@ -2110,7 +2110,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_H);
         QTRY_COMPARE(everyRow(w).size(), 9);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app10 · 4 h 10 min · 19%"});
-        QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), page));
+        QTRY_VERIFY(underTheCursor(w) && visibleIn(underTheCursor(w), page));
         QVERIFY(page->property("contentY").toReal() < scrolled);
 
         // From the last row of those, the second repository's, the cursor
@@ -2119,11 +2119,11 @@ private slots:
         for (int press = 0; press < 8; ++press)
             QTest::keyClick(w.window, Qt::Key_Down);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app2 · 50 min · 4%"});
-        QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), page));
+        QTRY_VERIFY(underTheCursor(w) && visibleIn(underTheCursor(w), page));
         QTest::keyClick(w.window, Qt::Key_L);
         QTRY_COMPARE(everyRow(w).size(), 10);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app2 · 50 min · 4%"});
-        QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), page));
+        QTRY_VERIFY(underTheCursor(w) && visibleIn(underTheCursor(w), page));
         QVERIFY(page->property("contentY").toReal() > 0);
         QTest::keyClick(w.window, Qt::Key_Down);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app1 · 25 min · 2%"});
@@ -2833,7 +2833,7 @@ private slots:
         QQuickItem *row = groups(w).value(0);
         QVERIFY(row);
         QTest::keyClick(w.window, Qt::Key_J);
-        QTRY_VERIFY(inSight(row, pageOf(w)));
+        QTRY_VERIFY(visibleIn(row, pageOf(w)));
         QTest::keyClick(w.window, Qt::Key_K);
         QTRY_COMPARE(pageOf(w)->property("contentY").toReal(), 0.0);
 
@@ -3325,7 +3325,7 @@ private slots:
             QQuickItem *row = everyRow(w).value(place);
             QVERIFY(row && row->width() > 0);
             scrollTo(w, row);
-            QVERIFY(inSight(row, pageOf(w)));
+            QVERIFY(visibleIn(row, pageOf(w)));
             QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
                               row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
         };
@@ -3394,7 +3394,7 @@ private slots:
             QQuickItem *row = everyRow(w).value(place);
             QVERIFY(row && row->width() > 0);
             scrollTo(w, row);
-            QVERIFY(inSight(row, pageOf(w)));
+            QVERIFY(visibleIn(row, pageOf(w)));
             QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
                               row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
         };
@@ -3775,7 +3775,7 @@ private slots:
         for (int row = 0; row < 12; ++row) {
             QTRY_COMPARE(listed(w, "cursor"), QStringList{all.at(row)});
             QVERIFY(underTheCursor(w));
-            QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), page));
+            QTRY_VERIFY(underTheCursor(w) && visibleIn(underTheCursor(w), page));
             QTest::keyClick(w.window, row % 2 ? Qt::Key_J : Qt::Key_Down);
         }
         QCOMPARE(listed(w, "cursor"), QStringList{all.last()});
@@ -3785,7 +3785,7 @@ private slots:
         for (int row = 11; row >= 0; --row) {
             QTRY_COMPARE(listed(w, "cursor"), QStringList{all.at(row)});
             QVERIFY(underTheCursor(w));
-            QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), page));
+            QTRY_VERIFY(underTheCursor(w) && visibleIn(underTheCursor(w), page));
             QTest::keyClick(w.window, row % 2 ? Qt::Key_K : Qt::Key_Up);
         }
         QCOMPARE(listed(w, "cursor"), QStringList{all.first()});
@@ -3820,7 +3820,7 @@ private slots:
         const auto inSightNow = [&] {
             QStringList shown;
             for (QQuickItem *row : everyRow(w)) {
-                if (inSight(row, page))
+                if (visibleIn(row, page))
                     shown << (row->objectName() == "groupTask" ? "  " : "") + says(row, "name");
             }
             return shown;
@@ -3960,7 +3960,7 @@ private slots:
         QQuickItem *all = named(w).value(2);
         QVERIFY(all && all->width() > 0);
         scrollTo(w, all);
-        QVERIFY(inSight(all, pageOf(w)));
+        QVERIFY(visibleIn(all, pageOf(w)));
         QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
                           all->mapToScene(QPointF(all->width() / 2, all->height() / 2)).toPoint());
         QTRY_COMPARE(listed(w), (QStringList{"Local tasks · 2 h 30 min · 40%", "  Lecture 3 · 2 h 30 min · 40%",
@@ -4066,8 +4066,8 @@ private slots:
         // the other.
         QQuickItem *page = pageOf(w);
         QVERIFY(page);
-        QTRY_VERIFY(inSight(opened, page));
-        QVERIFY(inSight(task, page));
+        QTRY_VERIFY(visibleIn(opened, page));
+        QVERIFY(visibleIn(task, page));
         QVERIFY(task->mapToScene(QPointF()).y() >= opened->mapToScene(QPointF(0, opened->height())).y());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }

@@ -414,17 +414,17 @@ private slots:
         // and the rest are further down.
         const QList<QQuickItem *> keys = items(shortcuts, "key");
         QVERIFY(keys.size() >= 13);
-        QTRY_VERIFY(inSight(keys.first(), shortcuts));
-        QVERIFY(!inSight(keys.last(), shortcuts));
+        QTRY_VERIFY(visibleIn(keys.first(), shortcuts));
+        QVERIFY(!visibleIn(keys.last(), shortcuts));
 
         // The arrows go through them, down to the last and back to the first.
-        for (int press = 0; press < 60 && !inSight(keys.last(), shortcuts); ++press)
+        for (int press = 0; press < 60 && !visibleIn(keys.last(), shortcuts); ++press)
             QTest::keyClick(w.window, Qt::Key_Down);
-        QVERIFY(inSight(keys.last(), shortcuts));
-        QVERIFY(!inSight(keys.first(), shortcuts));
-        for (int press = 0; press < 60 && !inSight(keys.first(), shortcuts); ++press)
+        QVERIFY(visibleIn(keys.last(), shortcuts));
+        QVERIFY(!visibleIn(keys.first(), shortcuts));
+        for (int press = 0; press < 60 && !visibleIn(keys.first(), shortcuts); ++press)
             QTest::keyClick(w.window, Qt::Key_Up);
-        QVERIFY(inSight(keys.first(), shortcuts));
+        QVERIFY(visibleIn(keys.first(), shortcuts));
         // They were the shortcuts' meanwhile, and not the timer's.
         QCOMPARE(w.rig.backend->total(), 25 * 60);
 
@@ -435,7 +435,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_Up);
         QCOMPARE(w.rig.backend->total(), 26 * 60);
         QTest::keyClick(w.window, Qt::Key_Question);
-        QTRY_VERIFY(inSight(keys.first(), shortcuts));
+        QTRY_VERIFY(visibleIn(keys.first(), shortcuts));
 
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }

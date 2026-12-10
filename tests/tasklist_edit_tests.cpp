@@ -187,7 +187,7 @@ private slots:
         const auto sees = [&](const QString &task) {
             for (QQuickItem *row : w.rows())
                 if (item(row, "name")->property("text").toString() == task)
-                    return inSight(row, list);
+                    return visibleIn(row, list);
             return false;
         };
         QTRY_VERIFY(sees("Task 1"));

@@ -208,7 +208,7 @@ private slots:
         const auto sees = [&](const QString &task) {
             for (QQuickItem *row : w.rows())
                 if (item(row, "name")->property("text").toString() == task)
-                    return inSight(row, list);
+                    return visibleIn(row, list);
             return false;
         };
 
@@ -618,7 +618,7 @@ private slots:
         const auto sees = [&](const QString &task) {
             for (QQuickItem *row : w.rows())
                 if (item(row, "name")->property("text").toString() == task)
-                    return inSight(row, list);
+                    return visibleIn(row, list);
             return false;
         };
         QTRY_COMPARE(w.names().mid(0, 3), (QStringList{"Task 30", "Task 1", "Task 2"}));
@@ -861,7 +861,7 @@ private slots:
         // it is out of sight.
         const auto cursorAt = [&] {
             for (QQuickItem *row : w.rows())
-                if (item(row, "cursor")->isVisible() && inSight(row, list))
+                if (item(row, "cursor")->isVisible() && visibleIn(row, list))
                     return row->mapToScene(QPointF()).y();
             return -1.0;
         };
@@ -881,7 +881,7 @@ private slots:
         const auto sees = [&](const QString &task) {
             for (QQuickItem *row : w.rows())
                 if (item(row, "name")->property("text").toString() == task)
-                    return inSight(row, list);
+                    return visibleIn(row, list);
             return false;
         };
         const qreal place = cursorAt();

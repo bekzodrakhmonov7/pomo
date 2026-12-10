@@ -173,9 +173,9 @@ one row is `item(w.rows().at(1), "name")`.
   a finished focus session, the latest first, then the rest as they were
   added. `openTasks()` and `pomo tasks` give the same order. It is not the
   order of a test's `setTask()` calls.
-- The list makes only the rows near what is in sight. In a long list
-  `w.rows()` is not every task, and a row that is made may be out of
-  sight: ask `inSight(row, list)`, as
+- The list makes only the rows near what can be seen. In a long list
+  `w.rows()` is not every task, and a row that is made may be scrolled
+  out of the list: ask `visibleIn(row, list)`, as
   `aLongTaskListIsShownWithTheCursorInSight` does.
 - The rows are made anew when the task list changes and when the layout
   turns around. Look them up again each time, with a lambda as in
@@ -245,7 +245,7 @@ of what the page shows goes in the stats, and its test in `stats_tests`.
   `groupTask`: `task` is the timer's line of the current task. Ask for a
   row's `bar`, `track` and `spark` with `item(row, ...)`: `part(w, "bar")`
   finds a day's. `sparkBars(row)` is how many bars a row's spark has, none
-  where it is out of sight. `sparks(w)`, how tall the bars of each row's
+  where the spark is hidden. `sparks(w)`, how tall the bars of each row's
   spark are in pixels, is read in `eachRowHasASparkOfWhatItHadInEachBar`,
   and `filled(w)`, how much of its track each row's bar fills, in
   `theTasksStandApartUnderTheirGroupWithBarsOnTheGroupsScale`: both with a
@@ -279,7 +279,7 @@ bin/build && TZ=America/Phoenix QT_QPA_PLATFORM=offscreen prlimit --core=1:1 bui
   period before there, `H` and the left arrow the next. Choose a period by
   a key in a language read from the left, unless the turn is what is
   tested.
-- Every row is made, in sight or further down the page, and made anew
+- Every row is made, in view or further down the page, and made anew
   whenever the stats change: look a row up again after each change. A
   resize cuts the chart and the sparks anew, and leaves the rows as they
   are.
@@ -307,9 +307,9 @@ bin/build && TZ=America/Phoenix QT_QPA_PLATFORM=offscreen prlimit --core=1:1 bui
   handed to the `Window` and `finishTenSessions(w.rig)` once its issues are
   in.
 - The page is longer than the window. What a test points at or clicks
-  lower down, it brings in sight first with `scrollTo(w, item)`, as the
-  wheel would, and `inSight(item, pageOf(w))` says whether it is. The
-  cursor brings its row in sight by itself.
+  lower down, it scrolls to first with `scrollTo(w, item)`, as the wheel
+  would, and `visibleIn(item, pageOf(w))` says whether it can be seen. The
+  cursor scrolls its row into view by itself.
 - A task's row is lower than a group's. With rows of two heights the top
   of the page can be a pixel off `contentY` 0: ask `atYBeginning`.
 
