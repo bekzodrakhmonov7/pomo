@@ -188,8 +188,10 @@ ColumnLayout {
 
     // How much was focused from day to day: a bar for each day of the
     // period, the first day's first and today's last, as tall as the day's
-    // minutes. The last seven days have the day of the week under each bar
-    // and its time above it.
+    // minutes; for all time a bar for every seven days. The last seven days
+    // have the day of the week under each bar and its time above it. The
+    // others are too many for that: they have the dates at both ends, and
+    // the time of the tallest bar over it.
     Item {
         id: chart
         objectName: "days"
@@ -200,6 +202,19 @@ ColumnLayout {
         // Whether each bar has words of its own: those of the last seven
         // days do.
         readonly property bool daily: stats.periods[stats.period] === 7
+        // The tallest bar, the latest of those as tall; -1 where no bar
+        // has any minutes.
+        readonly property int tallest: {
+            let tallest = -1
+            for (let i = 0; i < bars.length; ++i) {
+                if (bars[i].minutes > 0 && bars[i].length === 1)
+                    tallest = i
+            }
+            return tallest
+        }
+        // Whether the first day and today are of different years, which
+        // their dates then say.
+        readonly property bool years: bars.length > 0 && bars[0].begins.slice(0, 4) !== bars[bars.length - 1].ends.slice(0, 4)
         // From the top: room for a time of two lines over the tallest bar,
         // the room the bars stand in, and the line they stand on, which
         // has the line of their days under it.
@@ -217,6 +232,25 @@ ColumnLayout {
             const [year, month, day] = iso.split("-").map(Number)
             return new Date(year, month - 1, day, 12)
         }
+        // A day as the language writes it in a long date, but with the
+        // month's short name and without the day of the week, and without
+        // the year where the ends are of one year: "Mar 21", "21. März",
+        // "21 de mar". The long date's format is a run of parts: a letter
+        // repeated, a word in quotes, or what stands between those.
+        function date(iso) {
+            translator.language
+            const parts = Qt.locale().dateFormat(Locale.LongFormat).match(/'[^']*'|([A-Za-z])\1*|[^A-Za-z']+/g) || []
+            const kept = []
+            parts.forEach((part, i) => {
+                if (/^d{1,2}$|^M{3,4}$/.test(part) || (chart.years && /^y+$/.test(part)))
+                    kept.push(i)
+            })
+            const day = chart.dayOf(iso)
+            if (kept.length < 2)
+                return day.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
+            const format = parts.slice(Math.min(...kept), Math.max(...kept) + 1).join("")
+            return day.toLocaleDateString(Qt.locale(), format.replace("MMMM", "MMM"))
+        }
         // The time of a bar, in one line where it fits over the bar and in
         // two where it does not: the hours over the minutes.
         function time(minutes, width) {
@@ -233,6 +267,28 @@ ColumnLayout {
             width: parent.width
             height: 1
             color: view.window.ink(0.15)
+        }
+        // The first day of the bars and today, at the ends of that line,
+        // where the bars have no words of their own.
+        Label {
+            objectName: "since"
+            visible: text !== ""
+            anchors.left: parent.left
+            y: chart.ground + 1 + 4
+            textFormat: Text.PlainText
+            text: !chart.daily && chart.bars.length > 0 ? chart.date(chart.bars[0].begins) : ""
+            font.pixelSize: 11
+            color: view.window.soft(0.65)
+        }
+        Label {
+            objectName: "until"
+            visible: text !== ""
+            anchors.right: parent.right
+            y: chart.ground + 1 + 4
+            textFormat: Text.PlainText
+            text: !chart.daily && chart.bars.length > 0 ? chart.date(chart.bars[chart.bars.length - 1].ends) : ""
+            font.pixelSize: 11
+            color: view.window.soft(0.65)
         }
 
         Row {
@@ -257,15 +313,20 @@ ColumnLayout {
                         height: chart.room * day.modelData.length
                         color: theme.accent
                     }
+                    // Its time: of each day of the seven, in its own room,
+                    // and of the tallest of the others, in one line over
+                    // its neighbours and inside the line the bars stand on.
                     Label {
                         objectName: "above"
                         visible: text !== ""
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        x: Math.max(-day.x, Math.min(chart.width - day.x - width, (day.width - width) / 2))
                         anchors.bottom: bar.top
                         anchors.bottomMargin: 3
                         horizontalAlignment: Text.AlignHCenter
                         textFormat: Text.PlainText
-                        text: chart.daily && day.modelData.minutes > 0 ? chart.time(day.modelData.minutes, day.width) : ""
+                        text: day.modelData.minutes === 0 ? ""
+                            : chart.daily ? chart.time(day.modelData.minutes, day.width)
+                            : day.index === chart.tallest ? view.window.span(day.modelData.minutes) : ""
                         font.pixelSize: 11
                         font.features: { "tnum": 1 }
                         lineHeight: 0.9

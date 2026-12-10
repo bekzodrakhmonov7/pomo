@@ -1763,6 +1763,61 @@ private slots:
         QVERIFY(item(days(w).last(), "bar")->height() > 0);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void theLastThirtyDaysAndAllTimeShowOnlyTheEndsAndTheTallestBarsTime()
+    {
+        // Three focus sessions on the 10th of March, two on the 30th, and
+        // one today, the 19th of April.
+        Window w(fortyDays);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(days(w).size(), 7);
+        QCOMPARE(says(w, "since"), QString());
+        QCOMPARE(says(w, "until"), QString());
+
+        // The last thirty days have thirty bars, from the 21st of March to
+        // today, with nothing written by any of them but the tallest, the
+        // 30th's, which has its time over it. The dates at both ends are
+        // under them.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(periods(w, "chosen"), QStringList{"30 days"});
+        QTRY_COMPARE(days(w).size(), 30);
+        QStringList above(30);
+        above[9] = "50 min";
+        QCOMPARE(written(w, "above"), above);
+        QCOMPARE(written(w, "under"), QStringList(30));
+        QList<int> thirty(30, 0);
+        thirty[9] = 100;
+        thirty[29] = 50;
+        QTRY_COMPARE(heights(w), thirty);
+        QCOMPARE(says(w, "since"), QString("Mar 21"));
+        QCOMPARE(says(w, "until"), QString("Apr 19"));
+
+        // All time has a bar for every seven days counted back from today,
+        // from the seven the 10th of March is in, which begins on the 9th,
+        // and they are written as the thirty days are. Its last bar is the
+        // last seven days.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(periods(w, "chosen"), QStringList{"All time"});
+        QTRY_COMPARE(days(w).size(), 6);
+        QCOMPARE(written(w, "above"), (QStringList{"1 h 15 min", "", "", "", "", ""}));
+        QCOMPARE(written(w, "under"), QStringList(6));
+        QTRY_COMPARE(heights(w), (QList<int>{100, 0, 0, 67, 0, 33}));
+        QCOMPARE(says(w, "since"), QString("Mar 9"));
+        QCOMPARE(says(w, "until"), QString("Apr 19"));
+
+        // And back on the seven days each bar has its own words again, and
+        // the ends have none.
+        QTest::keyClick(w.window, Qt::Key_H);
+        QTest::keyClick(w.window, Qt::Key_H);
+        QTRY_COMPARE(days(w).size(), 7);
+        QCOMPARE(written(w, "under"), (QStringList{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}));
+        QCOMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "", "25 min"}));
+        QCOMPARE(says(w, "since"), QString());
+        QCOMPARE(says(w, "until"), QString());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)
