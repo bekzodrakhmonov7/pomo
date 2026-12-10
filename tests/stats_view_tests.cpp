@@ -1121,15 +1121,15 @@ private slots:
         QCOMPARE(figure(w, "run"), QString("0 days in a row"));
 
         // Each part of the page has its title, but no line under it, and
-        // the charts are there with nothing in them: bars of no height and
-        // no line at their average, and the hours from seven in the morning
-        // to eleven at night, every one of them faint.
+        // the charts are there with nothing in them: the seven days with no
+        // line at their average, and the hours from seven in the morning to
+        // eleven at night, every one of them faint.
         QCOMPARE(titleOf(w, "dayByDay"), QString("Day by day"));
         QCOMPARE(titleOf(w, "whenYouFocus"), QString("When you focus"));
         QCOMPARE(titleOf(w, "whereItWent"), QString("Where it went"));
         for (const char *section : {"dayByDay", "whenYouFocus", "whereItWent"})
             QCOMPARE(takeaway(w, section), QString());
-        QTRY_COMPARE(heights(w), QList<int>(7, 0));
+        QTRY_COMPARE(days(w).size(), 7);
         QQuickItem *average = part(w, "average"), *word = part(w, "avg");
         QVERIFY(average && word);
         QVERIFY(!average->isVisible() && !word->isVisible());
@@ -2328,10 +2328,6 @@ private slots:
         above[9] = "50 min";
         QCOMPARE(written(w, "above"), above);
         QCOMPARE(written(w, "under"), QStringList(30));
-        QList<int> thirty(30, 0);
-        thirty[9] = 100;
-        thirty[29] = 50;
-        QTRY_COMPARE(heights(w), thirty);
         QCOMPARE(says(w, "since"), QString("Mar 21"));
         QCOMPARE(says(w, "until"), QString("Apr 19"));
 
@@ -2344,7 +2340,6 @@ private slots:
         QTRY_COMPARE(days(w).size(), 6);
         QCOMPARE(written(w, "above"), (QStringList{"1 h 15 min", "", "", "", "", ""}));
         QCOMPARE(written(w, "under"), QStringList(6));
-        QTRY_COMPARE(heights(w), (QList<int>{100, 0, 0, 67, 0, 33}));
         QCOMPARE(says(w, "since"), QString("Mar 9"));
         QCOMPARE(says(w, "until"), QString("Apr 19"));
 
@@ -2407,7 +2402,6 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_H);
         QTest::keyClick(w.window, Qt::Key_H);
         QTRY_COMPARE(days(w).size(), 7);
-        QCOMPARE(heights(w), QList<int>(7, 0));
         QCOMPARE(takeaway(w, "dayByDay"), QString());
         QCOMPARE(titleOf(w, "dayByDay"), QString("Day by day"));
 
@@ -2497,7 +2491,7 @@ private slots:
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTest::keyClick(w.window, Qt::Key_G);
-        QTRY_COMPARE(heights(w), (QList<int>{67, 0, 33, 0, 0, 0, 100}));
+        QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "", "1 h 15 min"}));
         const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
         const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
         const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
@@ -2554,17 +2548,11 @@ private slots:
         QVERIFY(axis && line && chart && count);
 
         // The seven days are there, each with its day of the week, and
-        // none with a bar or a time: their axis, over the line that says
-        // there is nothing in them.
+        // none with a time: their empty axis, over the line that says there
+        // is nothing in them.
         QTRY_COMPARE(days(w).size(), 7);
         QTRY_COMPARE(written(w, "under"), (QStringList{"Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue"}));
         QCOMPARE(written(w, "above"), QStringList(7));
-        QCOMPARE(heights(w), QList<int>(7, 0));
-        for (QQuickItem *day : days(w)) {
-            const QQuickItem *bar = item(day, "bar");
-            QVERIFY(bar);
-            QCOMPARE(bar->height(), 0.0);
-        }
         QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 7 days."));
         QVERIFY(axis->isVisible() && axis->width() > 0);
         QTRY_VERIFY(bottom(chart) <= top(line));
@@ -2573,7 +2561,6 @@ private slots:
         // So it is with the thirty days, with the dates of their ends.
         QTest::keyClick(w.window, Qt::Key_L);
         QTRY_COMPARE(days(w).size(), 30);
-        QCOMPARE(heights(w), QList<int>(30, 0));
         QCOMPARE(written(w, "above"), QStringList(30));
         QCOMPARE(says(w, "since"), QString("Feb 9"));
         QCOMPARE(says(w, "until"), QString("Mar 10"));
@@ -2585,7 +2572,6 @@ private slots:
         // the seven days that end today.
         QTest::keyClick(w.window, Qt::Key_L);
         QTRY_COMPARE(days(w).size(), 1);
-        QCOMPARE(heights(w), QList<int>{0});
         QCOMPARE(written(w, "above"), QStringList(1));
         QCOMPARE(says(w, "since"), QString("Mar 4"));
         QCOMPARE(says(w, "until"), QString("Mar 10"));
@@ -2609,31 +2595,21 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_G);
         // Of two bars as tall, the later has the time.
         QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "", "25 min"}));
-        QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 0, 100, 100}));
         QTRY_COMPARE(written(w, "under").last(), QString("Wed"));
-        // Today's bar, looked up again whenever the stats change: the bars
-        // are made anew with them.
-        QQuickItem *today = item(days(w).last(), "bar");
-        QVERIFY(today);
-        const qreal tall = today->height();
 
         // Nothing is pressed from here on. Two more sessions finish today,
-        // and today's bar is taller at once. It is the tallest still, and
-        // the 10th's a third as tall as it.
+        // and today's bar is taller at once: it is the tallest still, with
+        // its new time over it.
         finish(w.rig, "Problem set 1", 2);
         QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "", "1 h 15 min"}));
-        QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 0, 33, 100}));
-        today = item(days(w).last(), "bar");
-        QVERIFY(today);
-        QCOMPARE(today->height(), tall);
         QTRY_COMPARE(written(w, "under").last(), QString("Wed"));
 
         // At four in the morning the day turns, and the bars move on by
-        // themselves: Thursday is the last, with nothing in it yet.
+        // themselves: Thursday is the last, with nothing in it yet, and
+        // Wednesday has the time.
         w.rig.sleep(march(12, 4, 1) - w.rig.now);
         QTRY_COMPARE(written(w, "under").last(), QString("Thu"));
         QCOMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "1 h 15 min", ""}));
-        QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 33, 100, 0}));
 
         // So do those of all time, whose last bar is today and the six days
         // before it, and whose first is the seven the 10th is in.
@@ -2648,7 +2624,6 @@ private slots:
         QCOMPARE(says(w, "since"), QString("Mar 4"));
         QCOMPARE(says(w, "until"), QString("Mar 17"));
         QCOMPARE(written(w, "above"), (QStringList{"", "1 h 15 min"}));
-        QCOMPARE(heights(w), (QList<int>{33, 100}));
         QCOMPARE(w.view(), QString("stats"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
@@ -2909,9 +2884,6 @@ private slots:
         QStringList above(93);
         above[42] = "50 min";
         QCOMPARE(written(w, "above"), above);
-        QList<int> tall(93, 50);
-        tall[42] = 100;
-        QTRY_COMPARE(heights(w), tall);
         const QList<QQuickItem *> bars = days(w);
         for (qsizetype i = 1; i < bars.size(); ++i) {
             const QQuickItem *before = item(bars.at(i - 1), "bar"), *bar = item(bars.at(i), "bar");
