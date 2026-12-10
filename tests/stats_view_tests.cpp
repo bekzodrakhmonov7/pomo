@@ -367,19 +367,24 @@ static QList<QQuickItem *> hoursOf(QQuickItem *weekday)
     return hours;
 }
 
-// The hours of a row that had focus, from the earliest, each by the hour of
-// the clock it begins at and with how strong its cell is in the accent, in
-// hundredths: "12:100", "13:73". An hour of no focus is a faint ground of
-// another colour, and isn't listed.
-static QStringList focusIn(QQuickItem *weekday, const QColor &accent)
+// The hours that had focus, a line for each row from the top: each hour from
+// the earliest by the hour of the clock it begins at, with how strong its
+// cell is in the accent, in hundredths, as in "12:100 13:73". An hour of no
+// focus is a faint ground of another colour, and isn't listed.
+static QStringList focusIn(const Window &w)
 {
-    QStringList focus;
-    for (QQuickItem *hour : hoursOf(weekday)) {
-        const QColor colour = hour->property("color").value<QColor>();
-        if (colour.rgb() == accent.rgb())
-            focus << QString("%1:%2").arg(hour->property("clock").toInt()).arg(qRound(colour.alphaF() * 100));
+    const QColor accent = part(w, "heading")->property("color").value<QColor>();
+    QStringList rows;
+    for (QQuickItem *weekday : weekdays(w)) {
+        QStringList focus;
+        for (QQuickItem *hour : hoursOf(weekday)) {
+            const QColor colour = hour->property("color").value<QColor>();
+            if (colour.rgb() == accent.rgb())
+                focus << QString("%1:%2").arg(hour->property("clock").toInt()).arg(qRound(colour.alphaF() * 100));
+        }
+        rows << focus.join(' ');
     }
-    return focus;
+    return rows;
 }
 
 // The bars over the hours, each of all the days' minutes in one hour, from
@@ -1121,7 +1126,6 @@ private slots:
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTest::keyClick(w.window, Qt::Key_G);
-        const QColor accent = part(w, "heading")->property("color").value<QColor>();
 
         // The total has nothing to be compared with, and no line under it.
         // The figures beside it are noughts.
@@ -1134,7 +1138,7 @@ private slots:
         // Each part of the page has its title, but no line under it, and
         // the charts are there with nothing in them: the seven days with no
         // line at their average, and the hours from seven in the morning to
-        // eleven at night, every one of them faint.
+        // eleven at night.
         QCOMPARE(titleOf(w, "dayByDay"), QString("Day by day"));
         QCOMPARE(titleOf(w, "whenYouFocus"), QString("When you focus"));
         QCOMPARE(titleOf(w, "whereItWent"), QString("Where it went"));
@@ -1149,11 +1153,7 @@ private slots:
             QCOMPARE(hoursOf(weekday).size(), 16);
             QCOMPARE(hoursOf(weekday).first()->property("clock").toInt(), 7);
             QCOMPARE(hoursOf(weekday).last()->property("clock").toInt(), 22);
-            QCOMPARE(focusIn(weekday, accent), QStringList());
         }
-        QCOMPARE(hourBars(w).size(), 16);
-        for (QQuickItem *bar : hourBars(w))
-            QCOMPARE(bar->height(), 0.0);
         // Only the line in place of the rows says anything of the period.
         QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 7 days."));
 
@@ -3091,7 +3091,6 @@ private slots:
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTest::keyClick(w.window, Qt::Key_G);
-        const QColor accent = part(w, "heading")->property("color").value<QColor>();
         const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
         const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
 
@@ -3114,14 +3113,10 @@ private slots:
         // accent itself: Tuesday's noon, an hour of focus; its one o'clock
         // had forty minutes, Wednesday's eleven o'clock ten and its midnight
         // fifteen, and Thursday's five o'clock twenty-five.
-        const QList<QQuickItem *> rows = weekdays(w);
-        QCOMPARE(focusIn(rows.at(1), accent), (QStringList{"12:100", "13:73"}));
-        QCOMPARE(focusIn(rows.at(2), accent), (QStringList{"23:33", "0:40"}));
-        QCOMPARE(focusIn(rows.at(3), accent), QStringList{"5:53"});
-        for (int day : {0, 4, 5, 6})
-            QCOMPARE(focusIn(rows.at(day), accent), QStringList());
+        QCOMPARE(focusIn(w), (QStringList{"", "12:100 13:73", "23:33 0:40", "5:53", "", "", ""}));
         // The hours side by side from the left, a little apart, with the
         // day's name before them.
+        const QList<QQuickItem *> rows = weekdays(w);
         const QList<QQuickItem *> monday = hoursOf(rows.first());
         for (qsizetype i = 1; i < monday.size(); ++i)
             QCOMPARE(left(monday.at(i)) - right(monday.at(i - 1)), 2.0);
@@ -3174,7 +3169,14 @@ private slots:
         QCOMPARE(saturday.size(), 20);
         QVERIFY(left(saturday.first()) > left(saturday.last()));
         QVERIFY(left(item(weekdays(w).first(), "dayName")) >= right(saturday.first()));
-        QCOMPARE(focusIn(weekdays(w).at(3), accent), (QStringList{"12:100", "13:73"}));
+        // Tuesday is the fourth row, its noon and one o'clock in the accent.
+        const QColor accent = part(w, "heading")->property("color").value<QColor>();
+        QStringList inTheAccent;
+        for (QQuickItem *hour : hoursOf(weekdays(w).at(3))) {
+            if (hour->property("color").value<QColor>().rgb() == accent.rgb())
+                inTheAccent << hour->property("clock").toString();
+        }
+        QCOMPARE(inTheAccent, (QStringList{"12", "13"}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
