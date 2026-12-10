@@ -1991,6 +1991,57 @@ private slots:
         QCOMPARE(of(3, "bar")->width(), of(5, "bar")->width());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void theCursorMovesOverTheTasksOfAnOpenedRowAndALongListScrollsWithIt()
+    {
+        // Ten local tasks, "Lecture 1" to "Lecture 10", with focus sessions
+        // of five minutes: one for the first, two for the second, and so on
+        // to ten for the tenth; and one of no task.
+        Window w([](Rig &rig) {
+            rig.backend->adjust(-20);
+            for (int n = 1; n <= 10; ++n)
+                finish(rig, QString("Lecture %1").arg(n), n);
+            finish(rig, "");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(listed(w), (QStringList{"Local tasks · 4 h 35 min · 98%", "No task · 5 min · 2%"}));
+
+        // The local tasks are opened: more rows than the window has room
+        // for, every task in a row of its own.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        const QStringList all{"Local tasks · 4 h 35 min · 98%", "  Lecture 10 · 50 min · 18%", "  Lecture 9 · 45 min · 16%",
+                              "  Lecture 8 · 40 min · 14%",     "  Lecture 7 · 35 min · 13%",  "  Lecture 6 · 30 min · 11%",
+                              "  Lecture 5 · 25 min · 9%",      "  Lecture 4 · 20 min · 7%",   "  Lecture 3 · 15 min · 5%",
+                              "  Lecture 2 · 10 min · 4%",      "  Lecture 1 · 5 min · 2%",    "No task · 5 min · 2%"};
+        QQuickItem *list = part(w, "groups");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 12);
+        QTRY_VERIFY(list->height() > 0);
+        QTRY_VERIFY(list->property("contentHeight").toReal() > list->height());
+
+        // The cursor goes down over the tasks to the row of no task, row by
+        // row, and the list scrolls to keep its row in sight.
+        for (int row = 0; row < 12; ++row) {
+            QTRY_COMPARE(listed(w, "cursor"), QStringList{all.at(row)});
+            QVERIFY(underTheCursor(w));
+            QTRY_VERIFY(inSight(underTheCursor(w), list));
+            QTest::keyClick(w.window, row % 2 ? Qt::Key_J : Qt::Key_Down);
+        }
+        QCOMPARE(listed(w, "cursor"), QStringList{all.last()});
+        QVERIFY(list->property("contentY").toReal() > 0);
+        // And back up, to the top.
+        for (int row = 11; row >= 0; --row) {
+            QTRY_COMPARE(listed(w, "cursor"), QStringList{all.at(row)});
+            QVERIFY(underTheCursor(w));
+            QTRY_VERIFY(inSight(underTheCursor(w), list));
+            QTest::keyClick(w.window, row % 2 ? Qt::Key_K : Qt::Key_Up);
+        }
+        QCOMPARE(listed(w, "cursor"), QStringList{all.first()});
+        QVERIFY(list->property("atYBeginning").toBool());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)

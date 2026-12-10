@@ -249,10 +249,17 @@ ColumnLayout {
             // it does this once it has, and again in a window made smaller.
             // The rows are laid out first: asked for a row before it has
             // any, a list starts from that row instead of the top.
+            //
+            // Rows of two heights, a group's and a task's, leave the list
+            // unsure of its length until the rows near the cursor's are
+            // made, and the first move can stop short of the end: it is made
+            // twice.
             function reveal() {
                 if (height > 0) {
-                    forceLayout()
-                    positionViewAtIndex(view.cursor, ListView.Contain)
+                    for (let twice = 0; twice < 2; ++twice) {
+                        forceLayout()
+                        positionViewAtIndex(view.cursor, ListView.Contain)
+                    }
                 }
             }
             onHeightChanged: reveal()
