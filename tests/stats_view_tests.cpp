@@ -2942,6 +2942,87 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theDatesHaveTheYearOnlyWhereThePeriodRunsIntoAnotherYear()
+    {
+        // A focus session on Tuesday the 10th of March 2026, which is today.
+        Window w([](Rig &rig) { finish(rig, "Lecture 3"); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        scrollTo(w, part(w, "days"));
+        // The middle of a bar's room, where the pointer is put on it.
+        const auto on = [&](int bar) {
+            QQuickItem *day = days(w).value(bar);
+            return day ? day->mapToScene(QPointF(day->width() / 2, day->height() / 2)).toPoint() : QPoint();
+        };
+
+        // All time runs since today, a day of this year: the line that says
+        // so has no year, in Persian as in English.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(says(w, "comparison"), QString("Since Tuesday, Mar 10"));
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_COMPARE(says(w, "comparison"), QString("Since سه‌شنبه ۱۰ مارس"));
+        write(w.rig.dir.filePath("language"), "en\n");
+        QTRY_COMPARE(says(w, "comparison"), QString("Since Tuesday, Mar 10"));
+
+        // Three hundred days go by, and another session is finished on
+        // Monday the 4th of January 2027. All time now runs since a day of
+        // last year: the line has that day's year, and the dates at the ends
+        // of the bars, from the seven that begins on the 10th of March to
+        // today, have theirs, and so does the line of the pointer on a bar.
+        daysLater(w.rig, 300);
+        finish(w.rig, "Lecture 3");
+        QTRY_COMPARE(says(w, "comparison"), QString("Since Tuesday, Mar 10, 2026"));
+        QTRY_COMPARE(days(w).size(), 43);
+        QCOMPARE(says(w, "since"), QString("Mar 10, 2026"));
+        QCOMPARE(says(w, "until"), QString("Jan 4, 2027"));
+        QTest::mouseMove(w.window, on(0));
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("The 7 days from Mar 10, 2026 · 25 min · 1 session"));
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(says(w, "comparison"), QString("Seit Dienstag, 10. März 2026"));
+        QCOMPARE(says(w, "since"), QString("10. März 2026"));
+        QCOMPARE(says(w, "until"), QString("4. Jan. 2027"));
+        QCOMPARE(takeaway(w, "dayByDay"), QString("Die 7 Tage ab 10. März 2026 · 25 Min. · 1 Einheit"));
+        // Persian is read from the right, where the first bar is the
+        // rightmost: the pointer is put on it there.
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_COMPARE(says(w, "comparison"), QString("Since سه‌شنبه ۱۰ مارس ۲۰۲۶"));
+        QCOMPARE(says(w, "since"), QString("۱۰ مارس ۲۰۲۶"));
+        QCOMPARE(says(w, "until"), QString("۴ ژانویه ۲۰۲۷"));
+        QTRY_VERIFY(on(0).x() > on(42).x());
+        QTest::mouseMove(w.window, on(0));
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("The ۷ days from ۱۰ مارس ۲۰۲۶ · ۲۵ min · ۱ session"));
+        QTest::mouseMove(w.window, QPoint(2, 2));
+
+        // The last thirty days run from the 6th of December, and have the
+        // years at their ends too.
+        write(w.rig.dir.filePath("language"), "en\n");
+        QTRY_COMPARE(says(w, "comparison"), QString("Since Tuesday, Mar 10, 2026"));
+        QTest::keyClick(w.window, Qt::Key_H);
+        QTRY_COMPARE(days(w).size(), 30);
+        QCOMPARE(says(w, "since"), QString("Dec 6, 2026"));
+        QCOMPARE(says(w, "until"), QString("Jan 4, 2027"));
+
+        // The last seven days run from Tuesday the 29th of December: each
+        // bar has its day under it, with no year, and the line of the
+        // pointer on a bar has the year.
+        QTest::keyClick(w.window, Qt::Key_H);
+        QTRY_COMPARE(days(w).size(), 7);
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon"}));
+        QTest::mouseMove(w.window, on(0));
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("Tuesday, Dec 29, 2026 · no focus"));
+        QTest::mouseMove(w.window, on(6));
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("Monday, Jan 4, 2027 · 25 min · 1 session"));
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("Montag, 4. Jan. 2027 · 25 Min. · 1 Einheit"));
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_VERIFY(on(6).x() < on(0).x());
+        QTest::mouseMove(w.window, on(6));
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("دوشنبه ۴ ژانویه ۲۰۲۷ · ۲۵ min · ۱ session"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theHoursOfEachDayOfTheWeekShowWhenTheFocusWas()
     {
         // Four focus sessions from noon on Tuesday the 10th of March; one
