@@ -59,15 +59,11 @@ QVariantList StatsModel::periods() const {
 }
 
 QVariantList StatsModel::bars() const {
-    int most = 0;
-    for (const Stats::Bar &bar : m_stats.bars)
-        most = std::max(most, bar.minutes);
     QVariantList bars;
     for (const Stats::Bar &bar : m_stats.bars) {
         bars << QVariantMap{{"begins", bar.begins.toString(Qt::ISODate)},
                             {"ends", bar.ends.toString(Qt::ISODate)},
-                            {"minutes", bar.minutes},
-                            {"length", most > 0 ? double(bar.minutes) / most : 0.0}};
+                            {"minutes", bar.minutes}};
     }
     return bars;
 }

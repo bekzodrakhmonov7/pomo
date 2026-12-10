@@ -46,9 +46,7 @@ public:
 
     // How much was focused from day to day in the period: its bars, as the
     // stats give them, the first day's first and today's last. Each has its
-    // first day and its last, as in "2026-03-10", its minutes, and how tall
-    // it is: 1 for the bar with the most minutes, the others as much less
-    // as they took less, and 0 for every bar where none took any.
+    // first day and its last, as in "2026-03-10", and its minutes.
     QVariantList bars() const;
 
     // What the group of a row is known by while the rows change places: its

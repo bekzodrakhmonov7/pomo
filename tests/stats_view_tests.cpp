@@ -1755,7 +1755,7 @@ private slots:
         // the week under it. A day with no session is a bar all the same,
         // with nothing in it and nothing above it.
         QTRY_COMPARE(days(w).size(), 7);
-        QCOMPARE(written(w, "under"), (QStringList{"Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon"}));
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon"}));
         QCOMPARE(written(w, "above"), (QStringList{"50 min", "", "25 min", "", "", "", "1 h 15 min"}));
         // A bar is as tall as its day's minutes: today's, with the most,
         // is the tallest, and the 10th's is two thirds of it.
@@ -1812,7 +1812,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_H);
         QTest::keyClick(w.window, Qt::Key_H);
         QTRY_COMPARE(days(w).size(), 7);
-        QCOMPARE(written(w, "under"), (QStringList{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}));
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}));
         QCOMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "", "25 min"}));
         QCOMPARE(says(w, "since"), QString());
         QCOMPARE(says(w, "until"), QString());
@@ -1835,7 +1835,7 @@ private slots:
         // none with a bar or a time: their axis, over the line that says
         // there is nothing in them.
         QTRY_COMPARE(days(w).size(), 7);
-        QCOMPARE(written(w, "under"), (QStringList{"Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue"}));
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue"}));
         QCOMPARE(written(w, "above"), QStringList(7));
         QCOMPARE(heights(w), QList<int>(7, 0));
         for (QQuickItem *day : days(w))
@@ -1884,7 +1884,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_G);
         QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "25 min", "25 min"}));
         QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 0, 100, 100}));
-        QCOMPARE(written(w, "under").last(), QString("Wed"));
+        QTRY_COMPARE(written(w, "under").last(), QString("Wed"));
         const qreal tall = item(days(w).last(), "bar")->height();
 
         // Nothing is pressed from here on. Two more sessions finish today,
@@ -1894,7 +1894,7 @@ private slots:
         QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "25 min", "1 h 15 min"}));
         QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 0, 33, 100}));
         QCOMPARE(item(days(w).last(), "bar")->height(), tall);
-        QCOMPARE(written(w, "under").last(), QString("Wed"));
+        QTRY_COMPARE(written(w, "under").last(), QString("Wed"));
 
         // At four in the morning the day turns, and the bars move on by
         // themselves: Thursday is the last, with nothing in it yet.
@@ -2081,7 +2081,7 @@ private slots:
                                                        "2 Std. 30 Min.", "2 Std. 55 Min.", "3 Std. 20 Min.",
                                                        "3 Std. 45 Min."}));
         QCOMPARE(says(days(w).last(), "above"), QString("3 Std.\n45 Min."));
-        QCOMPARE(written(w, "under"), (QStringList{"Di.", "Mi.", "Do.", "Fr.", "Sa.", "So.", "Mo."}));
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Di.", "Mi.", "Do.", "Fr.", "Sa.", "So.", "Mo."}));
         QTRY_COMPARE(fits(by("above")), QByteArray());
         QCOMPARE(fits(by("under")), QByteArray());
         QVERIFY(top(item(days(w).last(), "bar")) >= bottom(item(days(w).last(), "above")));
@@ -2118,6 +2118,59 @@ private slots:
         QTRY_COMPARE(days(w).size(), 7);
         QTRY_COMPARE(fits(by("above")), QByteArray());
         QCOMPARE(fits(by("under")), QByteArray());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void allTimeShowsAsManyOfTheLatestSevensAsThereIsRoomFor()
+    {
+        // A focus session every seven days for a hundred and twenty sevens,
+        // up to today, the 10th of March 2026: twenty-five minutes each,
+        // but fifty for the one of fifty sevens ago, and a hundred for the
+        // earliest, more than two years ago.
+        Window w([](Rig &rig) {
+            QFile history(rig.backend->historyFile());
+            QVERIFY(history.open(QIODevice::Append));
+            for (int seven = 119; seven >= 0; --seven) {
+                const int minutes = seven == 119 ? 100 : seven == 50 ? 50 : 25;
+                history.write(QString("%1T12:00:00\t%2\tLecture 3\n")
+                                  .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
+                                  .arg(minutes)
+                                  .toUtf8());
+            }
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(says(w, "count"), QString("120 sessions"));
+
+        // The window has no room for a hundred and twenty bars that can be
+        // told apart: it has the latest hundred and one, from the seven of
+        // a hundred sevens ago to the one that ends today. The tallest of
+        // those is the one of fifty sevens ago, with its time over it.
+        QTRY_COMPARE(days(w).size(), 101);
+        QCOMPARE(says(w, "since"), QString("Apr 3, 2024"));
+        QCOMPARE(says(w, "until"), QString("Mar 10, 2026"));
+        QStringList above(101);
+        above[50] = "50 min";
+        QCOMPARE(written(w, "above"), above);
+        QList<int> tall(101, 50);
+        tall[50] = 100;
+        QTRY_COMPARE(heights(w), tall);
+        const QList<QQuickItem *> bars = days(w);
+        for (qsizetype i = 1; i < bars.size(); ++i) {
+            const qreal gap = item(bars.at(i), "bar")->mapToScene(QPointF()).x()
+                              - item(bars.at(i - 1), "bar")->mapToScene(QPointF(item(bars.at(i - 1), "bar")->width(), 0)).x();
+            QVERIFY2(gap >= 1 && item(bars.at(i), "bar")->width() >= 1, qPrintable(QString::number(i)));
+        }
+
+        // A narrower window has room for fewer.
+        w.window->resize(360, 480);
+        QTRY_COMPARE(days(w).size(), 76);
+        QCOMPARE(says(w, "since"), QString("Sep 25, 2024"));
+        QCOMPARE(says(w, "until"), QString("Mar 10, 2026"));
+        QCOMPARE(says(days(w).at(25), "above"), QString("50 min"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 };

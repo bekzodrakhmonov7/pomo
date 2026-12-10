@@ -198,16 +198,23 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: ground + 1 + 4 + small.height
 
-        readonly property var bars: stats.bars
+        // The bars there is room for. All time can have more sevens than
+        // can be told apart, at four pixels each: then it has the latest
+        // of them, as many as there is room for, and its first date says
+        // where they begin.
+        readonly property int fit: Math.max(1, Math.floor(width / 4))
+        readonly property var bars: stats.bars.length > fit ? stats.bars.slice(stats.bars.length - fit) : stats.bars
         // Whether each bar has words of its own: those of the last seven
         // days do.
         readonly property bool daily: stats.periods[stats.period] === 7
-        // The tallest bar, the latest of those as tall; -1 where no bar
-        // has any minutes.
+        // The most minutes a bar has, which the tallest stand for, and the
+        // tallest bar, the latest of those as tall; -1 where no bar has any
+        // minutes.
+        readonly property int most: bars.reduce((most, bar) => Math.max(most, bar.minutes), 0)
         readonly property int tallest: {
             let tallest = -1
             for (let i = 0; i < bars.length; ++i) {
-                if (bars[i].minutes > 0 && bars[i].length === 1)
+                if (most > 0 && bars[i].minutes === most)
                     tallest = i
             }
             return tallest
@@ -327,7 +334,7 @@ ColumnLayout {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: chart.ground - height
                         width: Math.max(1, Math.min(day.width * 0.6, 28))
-                        height: chart.room * day.modelData.length
+                        height: chart.most > 0 ? chart.room * day.modelData.minutes / chart.most : 0
                         color: theme.accent
                     }
                     // Its time: of each day of the seven, in its own room,
