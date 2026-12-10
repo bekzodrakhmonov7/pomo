@@ -198,19 +198,14 @@ Item {
         return Math.round(Math.max(least, Math.min(most, view.window.width * share)))
     }
 
-    // Noon, where the window is, on a day as the stats write it,
-    // "2026-03-10".
-    function noonOf(iso) {
-        const [year, month, day] = iso.split("-").map(Number)
-        return new Date(year, month - 1, day, 12)
-    }
     // A day as the language writes it in a long date, but with the month's
     // short name and without the day of the week or the year: "Mar 21",
     // "21. März", "21 de mar". With the day of the week where it is asked
     // for, "Saturday, Mar 21", and with the year where that is: "Mar 21,
-    // 2025". The long date's format is a run of parts: a letter repeated, a
-    // word in quotes, or what stands between those.
-    function dateOf(iso, weekday, year) {
+    // 2025". The day is noon of it where the window is, as the stats hand
+    // every day over. The long date's format is a run of parts: a letter
+    // repeated, a word in quotes, or what stands between those.
+    function dateOf(day, weekday, year) {
         translator.language
         const parts = Qt.locale().dateFormat(Locale.LongFormat).match(/'[^']*'|([A-Za-z])\1*|[^A-Za-z']+/g) || []
         const kept = []
@@ -218,7 +213,6 @@ Item {
             if (/^d{1,2}$|^M{3,4}$/.test(part) || (weekday && /^d{4}$/.test(part)) || (year && /^y+$/.test(part)))
                 kept.push(i)
         })
-        const day = noonOf(iso)
         if (kept.length < 2)
             return day.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
         const format = parts.slice(Math.min(...kept), Math.max(...kept) + 1).join("")
@@ -428,7 +422,11 @@ Item {
                             }
                         }
                         // Where neither period has a session there is
-                        // nothing to compare, and the line is left out.
+                        // nothing to compare, and the line is left out. All
+                        // time says the day its history begins with, with
+                        // the year where that isn't today's; a history with
+                        // no session begins on no day, a date that is not a
+                        // number, and has no line either.
                         Label {
                             id: comparison
                             objectName: "comparison"
@@ -438,10 +436,10 @@ Item {
                             text: {
                                 translator.language
                                 if (view.days === 0) {
-                                    if (stats.first === "" || stats.bars.length === 0)
+                                    if (isNaN(stats.first) || stats.bars.length === 0)
                                         return ""
                                     const today = stats.bars[stats.bars.length - 1].ends
-                                    return qsTr("Since %1").arg(view.dateOf(stats.first, true, stats.first.slice(0, 4) !== today.slice(0, 4)))
+                                    return qsTr("Since %1").arg(view.dateOf(stats.first, true, stats.first.getFullYear() !== today.getFullYear()))
                                 }
                                 if (stats.minutes === 0 && stats.before === 0)
                                     return ""
@@ -560,7 +558,7 @@ Item {
                         }
                         // Whether the first day and today are of different
                         // years, which their dates then say.
-                        readonly property bool yearsDiffer: bars.length > 0 && bars[0].begins.slice(0, 4) !== bars[bars.length - 1].ends.slice(0, 4)
+                        readonly property bool yearsDiffer: bars.length > 0 && bars[0].begins.getFullYear() !== bars[bars.length - 1].ends.getFullYear()
                         // The format the days of the week are named in under
                         // the bars: as the language shortens them, or by
                         // their narrowest name where one of those is too wide
@@ -647,8 +645,7 @@ Item {
                                             textFormat: Text.PlainText
                                             text: {
                                                 translator.language
-                                                return chart.daily ? Qt.locale().dayName(view.noonOf(day.modelData.begins).getDay(),
-                                                                                         chart.dayFormat) : ""
+                                                return chart.daily ? Qt.locale().dayName(day.modelData.begins.getDay(), chart.dayFormat) : ""
                                             }
                                             font.pixelSize: 11
                                             font.weight: day.today ? Font.DemiBold : Font.Normal

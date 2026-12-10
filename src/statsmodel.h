@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QDateTime>
 #include <QSet>
 
 #include "backend.h"
@@ -22,6 +23,10 @@
 // A row also says what its group or task took in each bar of the period: its
 // spark.
 //
+// Every day it hands over is noon of that day where the window is, which the
+// view writes as it comes, and never has to parse. QML has a QDate as the
+// start of its day in UTC, which west of UTC is the evening before.
+//
 // It follows the timer, which writes the history and owns the task list: a
 // focus session that just finished is in the total and the rows at once.
 class StatsModel : public QAbstractListModel {
@@ -32,7 +37,7 @@ class StatsModel : public QAbstractListModel {
     Q_PROPERTY(int minutes READ minutes NOTIFY changed)
     Q_PROPERTY(QVariantList bars READ bars NOTIFY changed)
     Q_PROPERTY(int before READ before NOTIFY changed)
-    Q_PROPERTY(QString first READ first NOTIFY changed)
+    Q_PROPERTY(QDateTime first READ first NOTIFY changed)
     Q_PROPERTY(int daily READ daily NOTIFY changed)
     Q_PROPERTY(int run READ run NOTIFY changed)
     Q_PROPERTY(int longest READ longest NOTIFY changed)
@@ -65,17 +70,17 @@ public:
 
     // How much was focused from day to day in the period: its bars, as the
     // stats give them, the first day's first and today's last. Each has its
-    // first day and its last, as in "2026-03-10", its sessions and their
-    // minutes, and the most minutes one group has in it, which the sparks
-    // of the rows are measured against.
-    QVariantList bars() const;
+    // first day and its last, its sessions and their minutes, and the most
+    // minutes one group has in it, which the sparks of the rows are measured
+    // against.
+    QVariantList bars() const { return m_bars; }
 
     // The minutes of the period before, as many days as the chosen period
     // has: 0 for all time, which has none before it.
     int before() const { return m_stats.before; }
-    // The day the history begins with, as in "2026-03-10"; empty while it
-    // has no session.
-    QString first() const;
+    // The day the history begins with; none while it has no session, a
+    // time that isn't valid, which QML has as a date that is not a number.
+    QDateTime first() const { return m_first; }
     // The minutes a day the period has on average.
     int daily() const { return m_stats.daily; }
     // The days in a row with a finished session up to today, or up to
@@ -138,6 +143,12 @@ private:
     int m_period = 0;
     // The stats as the timer last gave them.
     Stats::Summary m_stats;
+    // Their bars and the day the history begins with, as QML is handed
+    // them, made once with each new stats: the view reads them over and
+    // over, and noon of a day takes a fifth of a millisecond to make in a
+    // zone with no daylight saving to come, such as Phoenix or Tokyo.
+    QVariantList m_bars;
+    QDateTime m_first;
     // The groups that are open, by what each is known by.
     QSet<QString> m_open;
     QVector<Row> m_rows;
