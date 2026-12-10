@@ -249,10 +249,12 @@ measure or to click by their place. A task's row has the objectName
 
 A stand-in is a shell script made with `script(path, body)` that notes its
 arguments in a file of the rig's directory, which the test reads. `Bell`
-and `Hush` are that for the alarm's player and for the shell. A `Window`'s
-`Desktop` hands `true` to its `Alarm` and its `Quiet`, and a `Gh` to its
-GitHub source, which is off until `pomo.conf` says otherwise and reads it
-as it is made:
+is that for the alarm's player and its on-screen display: `bell.played` is
+what was played, and `bell.shown` what was shown while the alarm was off.
+`Hush` is that for the shell. A `Window`'s `Desktop` names no player and no
+display, so its `Alarm` rings and shows nothing; it hands `true` to its
+`Quiet`, and a `Gh` to its GitHub source, which is off until `pomo.conf`
+says otherwise and reads it as it is made:
 
 ```cpp
 Window w([](Rig &rig) {
@@ -301,13 +303,12 @@ are the guard's.
 What it catches:
 
 - A test that runs one of the nine programs, by its name or through a part
-  made without it: quiet focus with no shell, an alarm with no player, or a
-  `Backend` with no notifier, which sends through
-  `omarchy-notification-send` and takes the notification down through
-  `omarchy-shell`. The stand-in notes the call and exits with 1, and
-  `cleanup()` fails the test: "Reached the guard's stand-in for a program
-  of the desktop, where a test hands Pomo one of its own: omarchy-shell
-  notifications isDnd".
+  made without it: quiet focus with no shell, or a `Backend` with no
+  notifier, which sends through `omarchy-notification-send` and takes the
+  notification down through `omarchy-shell`. The stand-in notes the call
+  and exits with 1, and `cleanup()` fails the test: "Reached the guard's
+  stand-in for a program of the desktop, where a test hands Pomo one of its
+  own: omarchy-shell notifications isDnd".
 - A stand-in reached where no `cleanup()` of `PomoTest`'s looks after it:
   in `initTestCase()` or `cleanupTestCase()`, or in a class with a
   `cleanup()` of its own. The program fails as it exits, after QtTest's
@@ -381,8 +382,8 @@ the size, `-t nord -l de` picks one of Omarchy's themes and languages, and
   named as Qt names it: `Down`, `Return`, `?`, `Ctrl+Z`. Text typed into a
   line is out of its reach, and so is a click. A key that no enabled
   shortcut has does nothing, and the picture is saved all the same.
-- **A look runs no `gh` and no hooks**, and `true` stands in for the alarm and
-  for quiet focus, so nothing from GitHub is in the picture.
+- **A look runs no `gh`, no hooks and nothing of the alarm's**, and `true`
+  stands in for quiet focus, so nothing from GitHub is in the picture.
 - **The stats view is `-k G`, and its days are the real ones.** `-k "G L"`
   is its last thirty days and `-k "G L L"` all time, and `J` after those
   moves the cursor. With `-l fa`, which is read from the right, they are

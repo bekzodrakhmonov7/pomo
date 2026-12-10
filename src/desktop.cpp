@@ -5,6 +5,15 @@
 
 Desktop Desktop::ofThisComputer() {
     Desktop desktop;
+    // Left alone, the alarm rings nothing and shows nothing, so they are
+    // named by their bare names, looked up on the PATH as they start: the
+    // player that is there as Pomo starts, pw-play or else paplay, and
+    // omarchy-osd. With neither player it is pw-play, which the alarm then
+    // says is missing.
+    const bool paplayAlone = QStandardPaths::findExecutable("pw-play").isEmpty()
+                             && !QStandardPaths::findExecutable("paplay").isEmpty();
+    desktop.alarmPlayer = paplayAlone ? "paplay" : "pw-play";
+    desktop.alarmDisplay = "omarchy-osd";
     // Left alone, it refreshes no bar.
     desktop.controlShell = QStandardPaths::findExecutable("omarchy-shell");
     // Left alone, no hook hears the timer, so they are named: omarchy-hook
@@ -29,9 +38,7 @@ Desktop Desktop::ofThisComputer() {
 Desktop Desktop::forALook(const QString &files) {
     Desktop desktop;
     desktop.runtimeDirectory = files + "/run";
-    // A look is silent and leaves Do Not Disturb alone: `true` stands in for
-    // the sound player and for the shell.
-    desktop.alarmPlayer = "true";
+    // A look leaves Do Not Disturb alone: `true` stands in for the shell.
     desktop.quietShell = "true";
     // A look goes nowhere near GitHub, whatever its pomo.conf says: it runs
     // no gh. It shows the issues its files hold and asks for no others, and

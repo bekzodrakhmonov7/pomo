@@ -42,18 +42,17 @@ private slots:
 
     void aMutedAlarmShowsItselfInstead()
     {
-        Rig rig;
-        const QString shown = rig.dir.filePath("shown");
-        Alarm alarm(rig.backend.get(), "true", script(rig.dir.filePath("osd"), "echo \"$@\" >> '" + shown.toUtf8() + "'\n"));
-        rig.backend->toggle();
-        rig.pass(25 * 60000);
+        Bell bell;
+        bell.rig.backend->toggle();
+        bell.rig.pass(25 * 60000);
+        QTRY_COMPARE(readFile(bell.played), bell.sound + "\n");
         QTest::qWait(200);
-        QVERIFY(!QFile::exists(shown));
+        QVERIFY(!QFile::exists(bell.shown));
 
-        alarm.setEnabled(false);
-        rig.backend->toggle();
-        rig.pass(5 * 60000);
-        QTRY_COMPARE(readFile(shown), QString("-m Time to focus -d 6000\n"));
+        bell.alarm->setEnabled(false);
+        bell.rig.backend->toggle();
+        bell.rig.pass(5 * 60000);
+        QTRY_COMPARE(readFile(bell.shown), QString("-m Time to focus -d 6000\n"));
     }
 
     void theEndOfABreakMayHaveItsOwnSoundAndVolume()
@@ -134,6 +133,8 @@ private slots:
 
         bell.rig.backend->toggle();
         bell.rig.pass(5 * 60000);
+        // Shown instead, and not played.
+        QTRY_COMPARE(readFile(bell.shown), QString("-m Time to focus -d 6000\n"));
         QVERIFY(!bell.alarm->ringing());
         QVERIFY(!QFile::exists(bell.played));
 
@@ -178,6 +179,22 @@ private slots:
         Alarm missing(bell.rig.backend.get(), bell.rig.dir.filePath("no-such-player"));
         missing.ring();
         QTRY_VERIFY(missing.error().contains("no-such-player is missing"));
+    }
+
+    void anAlarmWithNoPlayerRingsNothingAndReportsNothing()
+    {
+        // A sound to play, and no player to play it with. A player looked up
+        // on the PATH would be the guard's stand-in.
+        Rig rig;
+        const QString sound = rig.dir.filePath("ring.oga");
+        writeFile(sound, "any file will do");
+        QSettings(rig.dir.filePath("pomo.conf"), QSettings::IniFormat).setValue("alarm/sound", sound);
+        Alarm alarm(rig.backend.get());
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QVERIFY(!alarm.ringing());
+        QTest::qWait(200);
+        QVERIFY(alarm.error().isEmpty());
     }
 
     void reportsAMissingNotifier()

@@ -39,7 +39,8 @@ static QStringList fields(const Desktop &desktop)
     const std::pair<const char *, QString> paths[] = {
         {"languageFile", desktop.languageFile}, {"themeDirectory", desktop.themeDirectory},
         {"runtimeDirectory", desktop.runtimeDirectory}, {"alarmPlayer", desktop.alarmPlayer},
-        {"quietShell", desktop.quietShell}, {"controlShell", desktop.controlShell}, {"gh", desktop.gh},
+        {"alarmDisplay", desktop.alarmDisplay}, {"quietShell", desktop.quietShell},
+        {"controlShell", desktop.controlShell}, {"gh", desktop.gh},
         {"hookRunner", desktop.hookRunner}, {"hooksDirectory", desktop.hooksDirectory},
         {"hyprctl", desktop.hyprctl}, {"hyprlandEvents", desktop.hyprlandEvents}};
     for (const auto &[field, path] : paths) {
@@ -63,10 +64,12 @@ private slots:
     {
         StandIns path;
         const Hyprland none;
-        // omarchy-hook by its bare name, and Omarchy's hooks folder under the
-        // home folder, which in a test program is the guard's.
+        // The alarm's player and display by their bare names, omarchy-hook by
+        // its own, and Omarchy's hooks folder under the home folder, which in
+        // a test program is the guard's.
         QCOMPARE(fields(Desktop::ofThisComputer()),
-                 (QStringList{"controlShell " + path.dir.filePath("omarchy-shell"), "hookRunner omarchy-hook",
+                 (QStringList{"alarmPlayer pw-play", "alarmDisplay omarchy-osd",
+                              "controlShell " + path.dir.filePath("omarchy-shell"), "hookRunner omarchy-hook",
                               "hooksDirectory " + guard.home + "/.config/omarchy/hooks"}));
     }
 
@@ -75,7 +78,32 @@ private slots:
         StandIns path({"omarchy-shell"});
         const Hyprland none;
         QCOMPARE(fields(Desktop::ofThisComputer()),
-                 (QStringList{"hookRunner omarchy-hook", "hooksDirectory " + guard.home + "/.config/omarchy/hooks"}));
+                 (QStringList{"alarmPlayer pw-play", "alarmDisplay omarchy-osd", "hookRunner omarchy-hook",
+                              "hooksDirectory " + guard.home + "/.config/omarchy/hooks"}));
+    }
+
+    void theAppsDesktopHasTheAlarmRingThroughPwPlayOrElsePaplay()
+    {
+        // Chosen as Pomo starts, and named by their bare names, which are
+        // looked up on the PATH each time the alarm rings or shows itself:
+        // omarchy-osd shows it while it is off.
+        const auto alarm = [] {
+            const Desktop desktop = Desktop::ofThisComputer();
+            return QStringList{desktop.alarmPlayer, desktop.alarmDisplay};
+        };
+        {
+            StandIns path;
+            QCOMPARE(alarm(), (QStringList{"pw-play", "omarchy-osd"}));
+        }
+        {
+            StandIns path({"pw-play"});
+            QCOMPARE(alarm(), (QStringList{"paplay", "omarchy-osd"}));
+        }
+        // With neither player and no display, pw-play and omarchy-osd all the
+        // same: one installed later is found when the alarm next needs it,
+        // and until then the window says that pw-play is missing.
+        StandIns path({"pw-play", "paplay", "omarchy-osd"});
+        QCOMPARE(alarm(), (QStringList{"pw-play", "omarchy-osd"}));
     }
 
     void theAppsDesktopFindsTheHooksFolderFromTheHomeFolder()
@@ -91,6 +119,7 @@ private slots:
     void theAppsDesktopAsksHyprlandOnlyInAHyprlandSession()
     {
         StandIns path;
+        const QString player = "alarmPlayer pw-play", display = "alarmDisplay omarchy-osd";
         const QString shell = "controlShell " + path.dir.filePath("omarchy-shell");
         const QString runner = "hookRunner omarchy-hook";
         const QString hooks = "hooksDirectory " + guard.home + "/.config/omarchy/hooks";
@@ -99,21 +128,20 @@ private slots:
             // in the runtime folder, which in a test program is the guard's.
             const Hyprland hyprland("pomo-tests");
             QCOMPARE(fields(Desktop::ofThisComputer()),
-                     (QStringList{shell, runner, hooks, "hyprctl hyprctl",
+                     (QStringList{player, display, shell, runner, hooks, "hyprctl hyprctl",
                                   "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock"}));
         }
         const Hyprland none;
-        QCOMPARE(fields(Desktop::ofThisComputer()), (QStringList{shell, runner, hooks}));
+        QCOMPARE(fields(Desktop::ofThisComputer()), (QStringList{player, display, shell, runner, hooks}));
     }
 
-    void aLookRunsNoGhAndNoHooksAndHandsTrueForThePlayerAndTheShell()
+    void aLookRunsNoGhNoHooksAndNoAlarmAndHandsTrueForTheShell()
     {
         // Every program is there to be found, and a look names none.
         StandIns path;
         const Hyprland none;
         QCOMPARE(fields(Desktop::forALook("/tmp/look")),
-                 (QStringList{"runtimeDirectory /tmp/look/run", "alarmPlayer true", "quietShell true",
-                              "githubOffline"}));
+                 (QStringList{"runtimeDirectory /tmp/look/run", "quietShell true", "githubOffline"}));
     }
 
     void aLookKeepsTheRoundingOfTheHyprlandItIsDrawnOn()
@@ -123,7 +151,7 @@ private slots:
         StandIns path;
         const Hyprland hyprland("pomo-tests");
         QCOMPARE(fields(Desktop::forALook("/tmp/look")),
-                 (QStringList{"runtimeDirectory /tmp/look/run", "alarmPlayer true", "quietShell true", "hyprctl hyprctl",
+                 (QStringList{"runtimeDirectory /tmp/look/run", "quietShell true", "hyprctl hyprctl",
                               "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock", "githubOffline"}));
     }
 };

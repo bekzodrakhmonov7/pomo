@@ -167,19 +167,22 @@ inline QString script(const QString &path, const QByteArray &body) {
 
 // An Alarm on a Rig's timer. Its stand-in for pw-play notes what it was asked
 // to play in `played`, then keeps playing for the seconds given, or leaves at
-// once with the exit code given.
+// once with the exit code given. Its stand-in for the on-screen display notes
+// in `shown` what the alarm shows while it is off.
 struct Bell {
     Rig rig;
     QString sound = rig.dir.filePath("ring.oga");
     QString played = rig.dir.filePath("played");
+    QString shown = rig.dir.filePath("shown");
     std::unique_ptr<Alarm> alarm;
     explicit Bell(int seconds = 0, int exitCode = 0) {
         writeFile(sound, "any file will do");
         QSettings(rig.dir.filePath("pomo.conf"), QSettings::IniFormat).setValue("alarm/sound", sound);
         const QByteArray ending = seconds > 0 ? "exec sleep " + QByteArray::number(seconds)
                                               : "exit " + QByteArray::number(exitCode);
-        alarm = std::make_unique<Alarm>(rig.backend.get(), script(rig.dir.filePath("player"),
-            "echo \"$@\" >> '" + played.toUtf8() + "'\n" + ending + "\n"));
+        alarm = std::make_unique<Alarm>(rig.backend.get(),
+            script(rig.dir.filePath("player"), "echo \"$@\" >> '" + played.toUtf8() + "'\n" + ending + "\n"),
+            script(rig.dir.filePath("display"), "echo \"$@\" >> '" + shown.toUtf8() + "'\n"));
     }
 };
 
@@ -370,10 +373,10 @@ struct Window {
     // makes the Pomo on it. Its timer is the rig's, made before the lock:
     // the app claims the lock before it makes its timer, and that order is
     // the app's to keep. Its desktop has the rig's files and folders, `true`
-    // for the alarm's player and quiet focus's shell, and the stand-in for
-    // gh; no shell refreshes a bar, no hook hears the timer, no Hyprland is
-    // asked, so the corners stay sharp, and the GitHub source goes online
-    // once pomo.conf switches it on.
+    // for quiet focus's shell, and the stand-in for gh; the alarm rings and
+    // shows nothing, no shell refreshes a bar, no hook hears the timer, no
+    // Hyprland is asked, so the corners stay sharp, and the GitHub source
+    // goes online once pomo.conf switches it on.
     static std::unique_ptr<Pomo> open(Rig &rig, const Gh &gh, const std::function<void(Rig &)> &before) {
         if (before)
             before(rig);
@@ -381,7 +384,6 @@ struct Window {
         desktop.languageFile = rig.dir.filePath("language");
         desktop.themeDirectory = rig.dir.path();
         desktop.runtimeDirectory = rig.dir.filePath("run");
-        desktop.alarmPlayer = "true";
         desktop.quietShell = "true";
         desktop.gh = gh.program;
         return std::make_unique<Pomo>(rig.backend.get(), Control::claim(desktop.runtimeDirectory), desktop);

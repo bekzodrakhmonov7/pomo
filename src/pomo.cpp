@@ -13,7 +13,7 @@ Pomo::Pomo(Backend *backend, std::unique_ptr<QLockFile> lock, const Desktop &des
     : translator(desktop.languageFile),
       theme(desktop.themeDirectory, desktop.hyprctl, desktop.hyprlandEvents),
       control(backend, std::move(lock), desktop.runtimeDirectory),
-      alarm(backend, desktop.alarmPlayer),
+      alarm(backend, desktop.alarmPlayer, desktop.alarmDisplay),
       quiet(backend, desktop.quietShell),
       hooks(backend, desktop.hookRunner, desktop.hooksDirectory),
       tasks(backend),

@@ -148,6 +148,9 @@ printf '{"phase":0,"running":true,"endsAt":%s,"remainingMs":3000,"totalMs":15000
 printf '2026-03-09T12:25:00\t40\tLecture 3\n2026-03-10T12:25:00\t50\tProblem set 1\n' >> "$XDG_STATE_HOME/pomo/history.log"
 "$P" resume &
 until_true "grep -qs '\"phase\":\"short_break\"' \"$state\""
+# The alarm has been off since `pomo alarm off` above, so the end of the
+# session is shown on the screen instead of rung.
+ok "with the alarm off, the end shows on screen" 'until_true "grep -qx \"omarchy-osd -m Time for a break -d 6000\" \"$log\""'
 ok "a finished session is counted for its task" '"$P" stats --by-task | grep -Eq "^ +2 sessions +1 h +5 min  Lecture 3$"'
 ok "in one line with the older one of its name" '[ "$("$P" stats --by-task | grep -c "Lecture 3$")" -eq 1 ]'
 ok "an older one of no task is under its name" '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 50 min  Problem set 1$"'

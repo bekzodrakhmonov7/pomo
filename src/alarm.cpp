@@ -18,13 +18,6 @@ const char *const ThemeSound = "sounds/freedesktop/stereo/alarm-clock-elapsed.og
 Alarm::Alarm(Backend *backend, const QString &player, const QString &display, QObject *parent)
     : QObject(parent), m_backend(backend), m_settingsFile(backend->settingsFile()), m_program(player),
       m_display(display) {
-    if (m_program.isEmpty() && m_display.isEmpty())
-        m_display = QStandardPaths::findExecutable("omarchy-osd");
-    if (m_program.isEmpty())
-        m_program = QStandardPaths::findExecutable("pw-play");
-    if (m_program.isEmpty())
-        m_program = QStandardPaths::findExecutable("paplay");
-
     m_enabled = QSettings(m_settingsFile, QSettings::IniFormat).value("alarm/enabled", true).toBool();
 
     // Nothing reads what the player prints, so it isn't kept.
@@ -155,7 +148,8 @@ void Alarm::setEnabled(bool enabled) {
 }
 
 void Alarm::ring(int phase) {
-    if (!m_enabled)
+    // With no player there is nothing to ring with, and nothing wrong.
+    if (!m_enabled || m_program.isEmpty())
         return;
     if (ringing()) {
         m_stopped = true;
@@ -172,9 +166,7 @@ void Alarm::ring(int phase) {
                           ? "--volume=" + QString::number(volume * 65536 / 100)
                           : "--volume=" + QString::number(volume / 100.0, 'f', 2));
     arguments << file;
-    if (m_program.isEmpty()) {
-        report(Missing, "pw-play");
-    } else if (file.isEmpty() || !QFileInfo::exists(file)) {
+    if (file.isEmpty() || !QFileInfo::exists(file)) {
         report(Missing, file.isEmpty() ? QFileInfo(ThemeSound).fileName() : file);
     } else {
         report(None);
