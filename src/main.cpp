@@ -207,7 +207,8 @@ static int printTasks() {
 }
 
 // A line of the stats by task or by repository: the sessions, the time they
-// add up to, and whose they are.
+// add up to, and whose they are. Both name the sessions of no task so.
+static const char NoTask[] = "(no task)";
 static void printTaken(int sessions, int minutes, const QString &name) {
     QTextStream(stdout) << QString::number(sessions).rightJustified(4) << (sessions == 1 ? " session   " : " sessions  ")
                         << QString::number(minutes / 60).rightJustified(3) << " h "
@@ -218,7 +219,7 @@ static int printTaskStats() {
     // The history has what was done and the task list what each task is
     // called now; both are files, so no Pomo needs to be open.
     for (const Stats::TaskTotal &total : Stats::byTask(stateDirectory()))
-        printTaken(total.sessions, total.minutes, total.task.isEmpty() ? QString("(no task)") : total.task);
+        printTaken(total.sessions, total.minutes, total.task.isEmpty() ? QString(NoTask) : total.task);
     return 0;
 }
 
@@ -229,7 +230,7 @@ static int printRepositoryStats() {
     for (const Stats::Group &group : Stats::byRepository(stateDirectory())) {
         printTaken(group.sessions, group.minutes,
                    group.kind == Stats::Group::Repository ? group.name
-                   : group.kind == Stats::Group::LocalTasks ? QString("(local tasks)") : QString("(no task)"));
+                   : group.kind == Stats::Group::LocalTasks ? QString("(local tasks)") : QString(NoTask));
     }
     return 0;
 }
