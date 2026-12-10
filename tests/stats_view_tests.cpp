@@ -65,11 +65,41 @@ static QStringList rows(const Window &w, const QString &showing = {})
     return rows;
 }
 
-// The row the cursor is on; null when it is on none, or on more than one.
+// Every row of the stats view, from the top down: the groups' and those of
+// the tasks of the opened groups, which the list has made.
+static QList<QQuickItem *> everyRow(const Window &w)
+{
+    QQuickItem *view = item(w.window->contentItem(), "stats");
+    if (!view)
+        return {};
+    QList<QQuickItem *> rows = items(view, "group") + items(view, "groupTask");
+    std::stable_sort(rows.begin(), rows.end(), [](QQuickItem *a, QQuickItem *b) {
+        return a->mapToScene(QPointF()).y() < b->mapToScene(QPointF()).y();
+    });
+    return rows;
+}
+
+// What every row says, from the top down, as rows() has it, with the row of
+// a task indented: "  Fix the crash on resume · 50 min · 20%". With the name
+// of a part, only the rows where that part shows: "cursor".
+static QStringList listed(const Window &w, const QString &showing = {})
+{
+    QStringList listed;
+    for (QQuickItem *row : everyRow(w)) {
+        const QQuickItem *shown = showing.isEmpty() ? row : item(row, showing);
+        if (shown && shown->isVisible())
+            listed << (row->objectName() == "groupTask" ? "  " : "") + says(row, "name") + " · " + says(row, "time")
+                          + " · " + says(row, "share");
+    }
+    return listed;
+}
+
+// The row the cursor is on, a group's or a task's; null when it is on none,
+// or on more than one.
 static QQuickItem *underTheCursor(const Window &w)
 {
     QList<QQuickItem *> under;
-    for (QQuickItem *row : groups(w)) {
+    for (QQuickItem *row : everyRow(w)) {
         const QQuickItem *cursor = item(row, "cursor");
         if (cursor && cursor->isVisible())
             under << row;
@@ -184,6 +214,30 @@ static void fortyDaysWithIssues(Rig &rig)
     finish(rig, "", 2);
     daysLater(rig, 20);
     finish(rig, "Lecture 3");
+}
+
+// Three issues assigned to me, in two repositories: "Fix the crash on
+// resume" and "Draw the icon" in acme/app, and "Write up the meeting" in
+// home/notes. Handed to a Window, to be done before it opens.
+static void assignThreeIssues(Rig &rig)
+{
+    switchGitHubOn(rig);
+    Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"), Gh::issue("acme/app", 15, "Draw the icon"),
+                        Gh::issue("home/notes", 3, "Write up the meeting")});
+}
+
+// Ten focus sessions of 25 minutes for those three issues, once a window has
+// them, and for two local tasks and no task: two for the first issue, one for
+// the second, four for the third, one for each local task and one of no
+// task. Every group has a row, and every task one in its group.
+static void finishTenSessions(Rig &rig)
+{
+    finish(rig, "Fix the crash on resume", 2);
+    finish(rig, "Draw the icon");
+    finish(rig, "Write up the meeting", 4);
+    finish(rig, "Lecture 3");
+    finish(rig, "Problem set 1");
+    finish(rig, "");
 }
 
 // The stats view in the window: G and the way back, the periods, the total
@@ -1693,6 +1747,67 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_G);
         QCOMPARE(w.view(), QString("stats"));
         QCOMPARE(periods(w, "chosen") << says(w, "total") << says(w, "count"), seven);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void enterOpensARowIntoItsTasksAndClosesItAgain()
+    {
+        Window w(assignThreeIssues);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks().size(), 3);
+        finishTenSessions(w.rig);
+        QTest::keyClick(w.window, Qt::Key_G);
+        const QStringList closed{"home/notes · 1 h 40 min · 40%", "acme/app · 1 h 15 min · 30%",
+                                 "Local tasks · 50 min · 20%", "No task · 25 min · 10%"};
+        QTRY_COMPARE(listed(w), closed);
+
+        // Enter on the row of a repository opens it: its tasks stand under
+        // it, each with its name, its time and its share. Enter again
+        // closes it.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(listed(w), (QStringList{"home/notes · 1 h 40 min · 40%", "  Write up the meeting · 1 h 40 min · 40%",
+                                             "acme/app · 1 h 15 min · 30%", "Local tasks · 50 min · 20%",
+                                             "No task · 25 min · 10%"}));
+        QCOMPARE(listed(w, "cursor"), QStringList{"home/notes · 1 h 40 min · 40%"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(listed(w), closed);
+
+        // A repository of two issues has them both, the most minutes first,
+        // and the local tasks open the same way, by either Enter key. Both
+        // stay open, side by side.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(listed(w).size(), 6);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"Local tasks · 50 min · 20%"});
+        QTest::keyClick(w.window, Qt::Key_Enter);
+        const QStringList both{"home/notes · 1 h 40 min · 40%",
+                               "acme/app · 1 h 15 min · 30%",
+                               "  Fix the crash on resume · 50 min · 20%",
+                               "  Draw the icon · 25 min · 10%",
+                               "Local tasks · 50 min · 20%",
+                               "  Lecture 3 · 25 min · 10%",
+                               "  Problem set 1 · 25 min · 10%",
+                               "No task · 25 min · 10%"};
+        QTRY_COMPARE(listed(w), both);
+        QCOMPARE(listed(w, "cursor"), QStringList{"Local tasks · 50 min · 20%"});
+
+        // A key held down opens or closes the row once.
+        QTest::keyPress(w.window, Qt::Key_Return);
+        for (int repeat = 0; repeat < 3; ++repeat) {
+            QKeyEvent again(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r", true);
+            QCoreApplication::sendEvent(w.window, &again);
+        }
+        QTest::keyRelease(w.window, Qt::Key_Return);
+        QTRY_COMPARE(listed(w).size(), 6);
+        QTest::qWait(50);
+        QCOMPARE(listed(w).size(), 6);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(listed(w), both);
+        QCOMPARE(w.view(), QString("stats"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 };

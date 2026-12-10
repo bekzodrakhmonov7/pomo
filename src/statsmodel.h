@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QSet>
 
 #include "backend.h"
 
@@ -12,6 +13,12 @@
 // and how long its bar is: 1 for the row with the most minutes, and for the
 // others as much less as they took less.
 //
+// A group can be opened: the rows of its tasks then stand under its own, the
+// most minutes first. A task's row is of the kind "task", has the task's
+// name, and its share and its bar are measured as the groups' are, against
+// the period's total and the longest group. A group stays open while the
+// stats change under it, a new period included, until it is closed.
+//
 // It follows the timer, which writes the history and owns the task list: a
 // focus session that just finished is in the total and the rows at once.
 class StatsModel : public QAbstractListModel {
@@ -22,7 +29,7 @@ class StatsModel : public QAbstractListModel {
     Q_PROPERTY(int minutes READ minutes NOTIFY changed)
 
 public:
-    enum Role { KindRole = Qt::UserRole + 1, NameRole, MinutesRole, ShareRole, LengthRole };
+    enum Role { KindRole = Qt::UserRole + 1, NameRole, MinutesRole, ShareRole, LengthRole, OpenRole };
 
     explicit StatsModel(Backend *backend, QObject *parent = nullptr);
 
@@ -43,11 +50,21 @@ public:
     int sessions() const { return m_stats.sessions; }
     int minutes() const { return m_stats.minutes; }
 
-    // What the group of a row is known by while the rows change places: its
-    // kind and, for a repository, its owner and name. Empty for a row there
-    // isn't. And the row a group is in, -1 for one that has none.
-    Q_INVOKABLE QString groupAt(int row) const;
-    Q_INVOKABLE int rowOf(const QString &group) const;
+    // What the group or the task of a row is known by while the rows change
+    // places: a group by its kind and, for a repository, its owner and name,
+    // and a task by its group and its own id. Empty for a row there isn't.
+    // And the row that one is in, -1 for one that has none.
+    Q_INVOKABLE QString keyAt(int row) const;
+    Q_INVOKABLE int rowOf(const QString &key) const;
+
+    // Opens the group of a row, or closes it where it is open. The row of
+    // no task has no tasks to open, and a task's row is no group: those,
+    // and a row there isn't, change nothing. The rows of the tasks come in
+    // under the group's, or leave from under it: the rows above stay where
+    // they are.
+    Q_INVOKABLE void openOrClose(int row);
+    // Closes every group.
+    Q_INVOKABLE void closeAll();
 
     // Adds the stats up anew, for the moment it is now. The view asks for
     // this as it comes up: the timer tells of a new day only once it has
@@ -58,8 +75,17 @@ signals:
     void changed();
 
 private:
+    // A row: a group, by its place among the groups of the stats, and for
+    // a task's row the task's place among the group's tasks.
+    struct Row { int group = 0, task = -1; };
+    // The rows the groups and those of them that are open make.
+    QVector<Row> rows() const;
+
     Backend *m_backend;
     int m_period = 0;
     // The stats as the timer last gave them.
     Stats::Summary m_stats;
+    // The groups that are open, by what each is known by.
+    QSet<QString> m_open;
+    QVector<Row> m_rows;
 };

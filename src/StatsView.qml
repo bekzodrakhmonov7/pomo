@@ -22,12 +22,14 @@ ColumnLayout {
     // As far apart as the window keeps the view from what is under it.
     spacing: 18
 
-    // The cursor: the row it is on. Each time the stats come up they are of
-    // the last seven days, whichever period was chosen before, and added up
-    // anew, for the day it is by then; and the cursor is on the first row,
-    // with the list at its top.
+    // The cursor: the row it is on, a group's or a task's. Each time the
+    // stats come up they are of the last seven days, whichever period was
+    // chosen before, and added up anew, for the day it is by then; every
+    // group is closed, and the cursor is on the first row, with the list at
+    // its top.
     property int cursor: 0
     onUpChanged: if (up) {
+        stats.closeAll()
         stats.period = 0
         stats.refresh()
         cursor = 0
@@ -38,20 +40,20 @@ ColumnLayout {
 
     // The stats order their rows themselves, and may do so under the cursor,
     // when a focus session finishes while they are up: the cursor is on a
-    // group, and goes where the group's row goes. The group is noted before
+    // group or a task, and goes where its row goes. That is noted before
     // the rows change and found again right after. One that has no session
-    // any more, on a new day, leaves the cursor in its row, for the group
-    // that comes up into it. The list notes its place at the same moment,
-    // and settles there once the rows are made.
-    property string cursorGroup: ""
+    // any more, on a new day, leaves the cursor in its row, for the one that
+    // comes up into it. The list notes its place at the same moment, and
+    // settles there once the rows are made.
+    property string cursorKey: ""
     Connections {
         target: stats
         function onModelAboutToBeReset() {
-            view.cursorGroup = stats.groupAt(view.cursor)
+            view.cursorKey = stats.keyAt(view.cursor)
             list.place = list.contentY
         }
         function onModelReset() {
-            const row = stats.rowOf(view.cursorGroup)
+            const row = stats.rowOf(view.cursorKey)
             if (row >= 0)
                 view.cursor = row
             Qt.callLater(list.settle)
@@ -64,14 +66,23 @@ ColumnLayout {
 
     // Chooses a period, by its place among the three; a place past either
     // end is none, and changes nothing. Another period has other rows. The
-    // cursor stays on its group where that has a row there too, as above,
-    // and goes to the first row where it has none: what stood in the
+    // cursor stays on its row where the period has that row too, as above,
+    // and goes to the first row where it has not: what stood in the
     // cursor's row before says nothing about the row that is there now.
+    // The groups that are open stay open.
     function choose(period) {
-        const group = stats.groupAt(cursor)
+        const key = stats.keyAt(cursor)
         stats.period = period
-        if (stats.rowOf(group) < 0)
+        if (stats.rowOf(key) < 0)
             cursor = 0
+    }
+
+    // Opens the group in a row into its tasks, or closes it, and puts the
+    // cursor on it. The rows of its tasks come in under it, or leave, and
+    // the rows above stay where they are.
+    function openOrClose(row) {
+        cursor = row
+        stats.openOrClose(row)
     }
 
     // The stats view's shortcuts. They are off while the shortcuts are over
@@ -87,6 +98,12 @@ ColumnLayout {
     Shortcut { sequences: ["Right", "L"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.choose(stats.period + view.rightwards) }
     Shortcut { sequences: ["Left", "H"]; context: Qt.ApplicationShortcut; enabled: view.listening; onActivated: view.choose(stats.period - view.rightwards) }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false; onActivated: view.window.leaveStats() }
+    // Opens the row under the cursor, or closes it. Held, it would open and
+    // close it on and on, so it acts once.
+    Shortcut {
+        sequences: ["Return", "Enter"]; context: Qt.ApplicationShortcut; enabled: view.listening; autoRepeat: false
+        onActivated: view.openOrClose(view.cursor)
+    }
 
     // The same keys with what each does, as the shortcuts list them.
     readonly property var keys: [
@@ -244,15 +261,18 @@ ColumnLayout {
             // which makes its rows anew.
             onEffectiveLayoutDirectionChanged: Qt.callLater(list.reveal)
 
+            // A row is a group's or, under a group that is open, a task's.
             delegate: Item {
                 id: row
-                objectName: "group"
+                objectName: task ? "groupTask" : "group"
                 required property int index
                 required property string kind
                 required property string name
                 required property int minutes
                 required property int share
                 required property real length
+                required property bool open
+                readonly property bool task: kind === "task"
                 width: ListView.view.width
                 height: 48
 
@@ -276,16 +296,16 @@ ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 10
 
-                        // A repository goes by its owner and name; the
-                        // other two groups have the window's words for
-                        // them. A name too long for the row is cut short,
-                        // never wrapped, and starts on the left, which a
-                        // mirrored window turns to the right.
+                        // A repository goes by its owner and name, and a
+                        // task by its own; the other two groups have the
+                        // window's words for them. A name too long for the
+                        // row is cut short, never wrapped, and starts on the
+                        // left, which a mirrored window turns to the right.
                         Label {
                             objectName: "name"
                             Layout.fillWidth: true
                             textFormat: Text.PlainText
-                            text: row.kind === "repository" ? row.name
+                            text: row.kind === "repository" || row.task ? row.name
                                 : row.kind === "localTasks" ? qsTr("Local tasks") : qsTr("No task")
                             horizontalAlignment: Text.AlignLeft
                             elide: Text.ElideRight
