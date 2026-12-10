@@ -452,7 +452,7 @@ int main(int argc, char *argv[]) {
         // A look goes nowhere near GitHub, whatever its pomo.conf says: it runs
         // no gh. It shows the issues its files hold and asks for no others, and
         // with nobody to close an issue, none is marked done in it.
-        desktop.offline = true;
+        desktop.githubOffline = true;
         // A look runs nobody's scripts.
         desktop.hooks = false;
     } else {

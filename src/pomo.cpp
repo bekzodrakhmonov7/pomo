@@ -21,7 +21,7 @@ Pomo::Pomo(Backend *backend, std::unique_ptr<QLockFile> lock, const Desktop &des
       github(backend, desktop.gh) {
     control.setShell(desktop.controlShell);
     control.attach(&alarm, &quiet);
-    if (desktop.offline)
+    if (desktop.githubOffline)
         github.stayOffline();
 
     // Every qsTr() binding is re-evaluated when the Omarchy language changes.
@@ -33,16 +33,16 @@ Pomo::Pomo(Backend *backend, std::unique_ptr<QLockFile> lock, const Desktop &des
     QObject::connect(&translator, &Translator::changed, &quiet, &Quiet::changed);
     QObject::connect(&translator, &Translator::changed, &github, &GitHub::errorChanged);
     // The names Main.qml reads the parts by.
-    QQmlContext *names = engine.rootContext();
-    names->setContextProperty("translator", &translator);
-    names->setContextProperty("theme", &theme);
-    names->setContextProperty("backend", backend);
-    names->setContextProperty("tasks", &tasks);
-    names->setContextProperty("stats", &stats);
-    names->setContextProperty("alarm", &alarm);
-    names->setContextProperty("quiet", &quiet);
-    names->setContextProperty("control", &control);
-    names->setContextProperty("github", &github);
+    QQmlContext *context = engine.rootContext();
+    context->setContextProperty("translator", &translator);
+    context->setContextProperty("theme", &theme);
+    context->setContextProperty("backend", backend);
+    context->setContextProperty("tasks", &tasks);
+    context->setContextProperty("stats", &stats);
+    context->setContextProperty("alarm", &alarm);
+    context->setContextProperty("quiet", &quiet);
+    context->setContextProperty("control", &control);
+    context->setContextProperty("github", &github);
 }
 
 QQuickWindow *Pomo::load(bool hidden) {

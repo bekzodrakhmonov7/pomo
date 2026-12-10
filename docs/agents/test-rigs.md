@@ -76,10 +76,15 @@ month after, for the thirty days. `daysLater(rig, 6)` lets six days go by
 with Pomo open and makes that first press, so `finish()` works after it as
 it did on the first day.
 
-In a `Window` the `Backend` has read `pomo.conf` before `before` runs.
-The `Alarm`, `Quiet` and the GitHub source are made after `before`, and
-read what it writes there. For phase lengths of its own a test writes the
-file and makes a `Backend` by hand, as
+Of a `Window`'s parts only the timer, the `Backend`, is made before
+`before` runs, and it has read `pomo.conf` by then. Every other part is
+made after `before` and starts from what it left, `pomo.conf` included:
+the translator, the theme, `Control`, the `Alarm`, `Quiet`, the task
+list's model, the stats model and the GitHub source. None of them is
+there to hear what `before` does to the timer: a phase that runs out in
+`before` rings no alarm, and its notification is in `rig.notes` at once,
+with no quiet focus to hold it back. For phase lengths of its own a test
+writes the file and makes a `Backend` by hand, as
 `theLongBreakComesAfterAsManySessionsAsPomoConfSays` does.
 
 ## Finishing a focus session quickly
@@ -213,14 +218,15 @@ measure or to click by their place. A task's row has the objectName
   tested.
 - The list makes only the rows in sight, and makes them anew whenever the
   stats change. Look a row up again after each change.
-- The model of a `Window` is made after `before` runs, and starts from
-  the history `before` left. It follows the timer from then on, a session
-  that finishes and a day that turns, and the view asks for it anew each
-  time it comes up. Days that go by with `rig.sleep()` reach it at once,
-  since that ticks the timer. A clock set by hand (`w.rig.now = ...`) is
-  a night with the lid closed over a timer that stands still, which no
-  tick follows: it reaches the view with the next `G`, or by itself within
-  a real second, when `Backend` next looks at the clock
+- The model of a `Window` is made after `before` runs, like every part
+  but the timer, and starts from the history `before` left. It follows
+  the timer from then on, a session that finishes and a day that turns,
+  and the view asks for it anew each time it comes up. Days that go by
+  with `rig.sleep()` reach it at once, since that ticks the timer. A clock
+  set by hand (`w.rig.now = ...`) is a night with the lid closed over a
+  timer that stands still, which no tick follows: it reaches the view with
+  the next `G`, or by itself within a real second, when `Backend` next
+  looks at the clock
   (`theStatsMoveOnByThemselvesAfterANightWithTheLidClosed`).
 - One `Window` at a time. Two that are alive tie every key, as in
   [traps.md](traps.md): a second one goes in a block of its own, or the

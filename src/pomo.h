@@ -43,17 +43,20 @@ struct Desktop {
     QString gh;
     // Whether the GitHub source stays offline, whatever pomo.conf says, and
     // whether the user's hooks hear what the timer does.
-    bool offline = false;
+    bool githubOffline = false;
     bool hooks = true;
 };
 
 // One Pomo: the parts its window reads, made on a timer in one order and
 // linked to each other, the names the window reads them by, and the window.
 //
-// Whoever makes one claims the lock first and makes the timer after, as
-// Control::claim says, and hands both over with the desktop the Pomo runs
-// on. The window is loaded in a second step, by load(): whoever wants what
-// the QML warns about connects to the engine in between.
+// Whoever makes one makes the timer and claims the lock, and hands both over
+// with the desktop the Pomo runs on. The order is the app's to keep: it
+// claims the lock before it makes the timer, as Control::claim says, and the
+// smoke script's lines on two Pomos started in the same moment guard that.
+// The window tests' rig makes its timer first. The window is loaded in a
+// second step, by load(): whoever wants what the QML warns about connects to
+// the engine in between.
 class Pomo {
     // The translator, installed in the application the moment it is made,
     // before the other parts: what they translate as they are made, such as

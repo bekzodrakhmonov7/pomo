@@ -59,7 +59,7 @@ hand each of them a path: a rig does, and a class made by hand gets
 from a field of `Desktop` in `src/pomo.h` that `Pomo` hands it, and gets
 a stand-in in the rigs: in the `Window` rig's `Desktop` too, as `gh` gets
 its `Gh` there. For a look `main()` fills the field with `true`, or keeps
-the class offline, as `Desktop::offline` keeps the GitHub source.
+the class offline, as `Desktop::githubOffline` keeps the GitHub source.
 
 `PomoTest::initTestCase()` and `cleanup()` are private slots. A test class
 that declares either one replaces it and cannot call it, and the guard is

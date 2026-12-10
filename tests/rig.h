@@ -31,7 +31,6 @@
 #include "pomo.h"
 #include "quiet.h"
 #include "stats.h"
-#include "statsmodel.h"
 #include "taskmodel.h"
 #include "theme.h"
 #include "translator.h"
@@ -339,6 +338,9 @@ inline bool inSight(QQuickItem *row, QQuickItem *scrolled) {
 struct Window {
     Rig rig;
     Gh gh{rig.dir};
+    // Before the Pomo, so that it outlives the engine, which may still warn
+    // as it closes the window.
+    QStringList warnings;
     // Made once the test has had its say: all but the timer read what it
     // left, as the parts of a Pomo opened on those files do.
     std::unique_ptr<Pomo> pomo;
@@ -349,14 +351,12 @@ struct Window {
     Alarm &alarm;
     Quiet &quiet;
     TaskModel &tasks;
-    StatsModel &stats;
     GitHub &github;
     QQmlApplicationEngine &engine;
-    QStringList warnings;
     QQuickWindow *window = nullptr;
     explicit Window(const std::function<void(Rig &)> &before = {}, const Rig *left = nullptr)
         : rig(left), pomo(open(rig, gh, before)), translator(pomo->translator), theme(pomo->theme),
-          control(pomo->control), alarm(pomo->alarm), quiet(pomo->quiet), tasks(pomo->tasks), stats(pomo->stats),
+          control(pomo->control), alarm(pomo->alarm), quiet(pomo->quiet), tasks(pomo->tasks),
           github(pomo->github), engine(pomo->engine) {
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
             for (const QQmlError &error : errors)
@@ -366,10 +366,12 @@ struct Window {
     }
 
     // Runs `before`, then claims the lock in the rig's runtime folder and
-    // makes the Pomo on it, as the app makes its own. Its desktop has the
-    // rig's files and folders, `true` for the alarm's player and quiet
-    // focus's shell, the stand-in for gh, and no hooks; no shell refreshes a
-    // bar, and the GitHub source goes online once pomo.conf switches it on.
+    // makes the Pomo on it. Its timer is the rig's, made before the lock:
+    // the app claims the lock before it makes its timer, and that order is
+    // the app's to keep. Its desktop has the rig's files and folders, `true`
+    // for the alarm's player and quiet focus's shell, the stand-in for gh,
+    // and no hooks; no shell refreshes a bar, and the GitHub source goes
+    // online once pomo.conf switches it on.
     static std::unique_ptr<Pomo> open(Rig &rig, const Gh &gh, const std::function<void(Rig &)> &before) {
         if (before)
             before(rig);
