@@ -114,8 +114,14 @@ ok "task with an unknown switch exits 1"  '! "$P" task --bogus 2>/dev/null'
 ok "tasks lists the current task first"   '[ "$("$P" tasks)" = "$(printf "Lecture 3\nLecture 3: inverses")" ]'
 ok "naming a task again makes no second"  '"$P" task Lecture   3: inverses && [ "$("$P" task)" = "Lecture 3: inverses" ] && [ "$("$P" tasks | wc -l)" -eq 2 ]'
 "$P" task Lecture 3
+# Omarchy's hooks. With no pomo hook in the hooks folder, the runner was not
+# asked when focus started, long enough ago for it to have answered. With
+# one, it hears the pause, with the task.
+ok "with no pomo hook the hooks' runner is never asked" '! grep -q "^omarchy-hook " "$log"'
+mkdir -p "$HOME/.config/omarchy/hooks"; echo '#!/bin/bash' > "$HOME/.config/omarchy/hooks/pomo"
 "$P" pause; "$P" pause; "$P" status >/dev/null; rc=$?
 ok "pause pauses, once"                   '[ $rc -eq 1 ]'
+ok "with a pomo hook the runner hears it" 'until_true "grep -qx \"omarchy-hook pomo pause focus Lecture 3\" \"$log\""'
 ok "the other commands answer"            '"$P" reset && "$P" skip && "$P" undo && "$P" redo && "$P" longer && "$P" shorter && "$P" new && "$P" alarm off && "$P" quiet off && "$P" quiet on'
 "$P" start
 ok "quit ends a Pomo with a phase running" '"$P" quit && until_true "! alive $pid"'
@@ -278,12 +284,14 @@ for file in tasks.json timer.json history.log; do cp "$XDG_STATE_HOME/pomo/$file
 printf '[github]\nenabled=true\n' > "$look/pomo.conf"
 looked() { XDG_STATE_HOME="$box/look" "$P" tasks; }
 ok "a look is shown an issue"             '[ "$(looked | head -n 1)" = "$issue" ]'
-asked="$(grep -c "^gh " "$log")"
+asked="$(grep -c "^gh " "$log")"; hooked="$(grep -c "^omarchy-hook " "$log")"
 OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="X T Space ?" \
   OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 timeout 30 "$P"
 ok "a look saves a screenshot"            '[ -s "$look/o.png" ]'
 ok "X in a look leaves the issue as it is" '[ "$(looked | head -n 1)" = "$issue" ] && [ "$(looked | wc -l)" -eq 4 ]'
 ok "and a look runs no gh"                '[ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
+# Space started focus, and the hooks folder has had a pomo hook since above.
+ok "nor the hooks' runner"                '[ "$(grep -c "^omarchy-hook " "$log")" -eq "$hooked" ]'
 
 # Switched off again, the task list holds local tasks only and GitHub is asked
 # nothing. The issues are set aside: they are back with the source, before

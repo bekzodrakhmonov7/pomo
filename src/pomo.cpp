@@ -15,7 +15,7 @@ Pomo::Pomo(Backend *backend, std::unique_ptr<QLockFile> lock, const Desktop &des
       control(backend, std::move(lock), desktop.runtimeDirectory),
       alarm(backend, desktop.alarmPlayer),
       quiet(backend, desktop.quietShell),
-      hooks(desktop.hooks ? std::make_unique<Hooks>(backend) : nullptr),
+      hooks(backend, desktop.hookRunner, desktop.hooksDirectory),
       tasks(backend),
       stats(backend),
       github(backend, desktop.gh) {

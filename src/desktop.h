@@ -9,11 +9,11 @@
 // acts on the desktop.
 //
 // A field left alone is what the desktop has: an empty path is the desktop's
-// own file or folder, or the program found on the PATH, the user's hooks
-// hear the timer, and the GitHub source goes online once pomo.conf switches
-// it on. The exceptions are the shell that refreshes the bar, hyprctl and
-// Hyprland's event socket: left alone, no bar is refreshed and no Hyprland
-// is asked, so ofThisComputer() names them.
+// own file or folder, or the program found on the PATH, and the GitHub source
+// goes online once pomo.conf switches it on. The exceptions are the shell
+// that refreshes the bar, the hooks' runner and folder, hyprctl and
+// Hyprland's event socket: left alone, no bar is refreshed, no hook hears the
+// timer and no Hyprland is asked, so ofThisComputer() names them.
 struct Desktop {
     // The file Omarchy keeps its language in, and the folder of its current
     // theme.
@@ -29,14 +29,16 @@ struct Desktop {
     QString quietShell;
     QString controlShell;
     QString gh;
+    // The program that runs the user's hooks, and the folder they keep them
+    // in, which has to hold a pomo hook for the program to be started.
+    QString hookRunner;
+    QString hooksDirectory;
     // hyprctl, which the theme asks for Hyprland's rounding, and the path of
     // Hyprland's event socket, which tells the theme when to ask again.
     QString hyprctl;
     QString hyprlandEvents;
-    // Whether the GitHub source stays offline, whatever pomo.conf says, and
-    // whether the user's hooks hear what the timer does.
+    // Whether the GitHub source stays offline, whatever pomo.conf says.
     bool githubOffline = false;
-    bool hooks = true;
 
     // The one list of the desktop's programs that a Pomo runs, by their names
     // on the PATH: gh, the Omarchy shell, the alarm's two players and its
@@ -49,10 +51,11 @@ struct Desktop {
                                                "hyprctl"};
 
     // The desktop the app runs on. Control's shell is looked for on the
-    // PATH, so that the bar is refreshed, and in a Hyprland session, as
-    // Hyprland's instance variable says, hyprctl and the event socket are
-    // named, so that the corners follow Hyprland's rounding. The rest is
-    // left alone.
+    // PATH, so that the bar is refreshed. omarchy-hook and Omarchy's hooks
+    // folder are named, so that the user's hooks hear the timer, and in a
+    // Hyprland session, as Hyprland's instance variable says, hyprctl and the
+    // event socket are named, so that the corners follow Hyprland's rounding.
+    // The rest is left alone.
     static Desktop ofThisComputer();
     // A look's: its runtime folder is in the look's files, `true` stands in
     // for the alarm's player and quiet focus's shell, and it runs no gh and

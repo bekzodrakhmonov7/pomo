@@ -2,16 +2,12 @@
 
 #include "backend.h"
 
-#include <QDir>
 #include <QFileInfo>
 #include <QProcess>
-#include <QStandardPaths>
 
-Hooks::Hooks(Backend *backend, const QString &runner, QObject *parent)
-    : QObject(parent), m_backend(backend), m_runner(runner), m_always(!runner.isEmpty()),
+Hooks::Hooks(Backend *backend, const QString &runner, const QString &directory, QObject *parent)
+    : QObject(parent), m_backend(backend), m_runner(runner), m_directory(directory),
       m_running(backend->running()), m_phase(backend->phase()) {
-    if (m_runner.isEmpty())
-        m_runner = QStandardPaths::findExecutable("omarchy-hook");
     connect(backend, &Backend::stateChanged, this, &Hooks::changed);
     connect(backend, &Backend::timeUp, this, [this](int phase) { run("end", phase); });
 }
@@ -32,11 +28,11 @@ void Hooks::changed() {
 }
 
 void Hooks::run(const QString &event, int phase) {
-    if (m_runner.isEmpty())
+    if (m_runner.isEmpty() || m_directory.isEmpty())
         return;
     // Most people have no hook; nothing is started for them.
-    const QString hooks = QDir::homePath() + "/.config/omarchy/hooks/pomo";
-    if (!m_always && !QFileInfo::exists(hooks) && !QFileInfo::exists(hooks + ".d"))
+    const QString hook = m_directory + "/pomo";
+    if (!QFileInfo::exists(hook) && !QFileInfo::exists(hook + ".d"))
         return;
     static const char *phases[] = {"focus", "short_break", "long_break"};
     QStringList words{"pomo", event, phases[std::clamp(phase, 0, 2)]};

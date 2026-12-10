@@ -370,10 +370,10 @@ struct Window {
     // makes the Pomo on it. Its timer is the rig's, made before the lock:
     // the app claims the lock before it makes its timer, and that order is
     // the app's to keep. Its desktop has the rig's files and folders, `true`
-    // for the alarm's player and quiet focus's shell, the stand-in for gh,
-    // and no hooks; no shell refreshes a bar, no Hyprland is asked, so the
-    // corners stay sharp, and the GitHub source goes online once pomo.conf
-    // switches it on.
+    // for the alarm's player and quiet focus's shell, and the stand-in for
+    // gh; no shell refreshes a bar, no hook hears the timer, no Hyprland is
+    // asked, so the corners stay sharp, and the GitHub source goes online
+    // once pomo.conf switches it on.
     static std::unique_ptr<Pomo> open(Rig &rig, const Gh &gh, const std::function<void(Rig &)> &before) {
         if (before)
             before(rig);
@@ -384,7 +384,6 @@ struct Window {
         desktop.alarmPlayer = "true";
         desktop.quietShell = "true";
         desktop.gh = gh.program;
-        desktop.hooks = false;
         return std::make_unique<Pomo>(rig.backend.get(), Control::claim(desktop.runtimeDirectory), desktop);
     }
 

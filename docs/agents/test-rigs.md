@@ -21,11 +21,11 @@ state it needs already is, and leaves what the next step expects.
 | `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, and what each period takes in: the last seven days, the last thirty and all time, with the turn of the day at four, and their bars by day and by seven; the tasks inside each group, under the names they have now | `Rig`; for issues, `Window` and its `gh` |
 | `alarm_tests` | The alarm and the notification at the end of a phase | `Bell` |
 | `quiet_tests` | Quiet focus (Do Not Disturb) | `Hush` |
-| `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, a `Control` made by hand |
+| `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, the hooks and a `Control` made by hand |
 | `widget_tests` | The bar widget and its card: `BarModel`, plain text, the widget's catalogs, the version | `BarModel`, `widgetFiles()` |
 | `theme_tests` | The theme | a `Theme` made by hand |
 | `language_tests` | The translator and the window's catalogs | a `Translator` made by hand |
-| `desktop_tests` | The description of the desktop a Pomo runs on: the programs `Desktop::ofThisComputer()` names for the app, Hyprland's in a Hyprland session alone, and what `Desktop::forALook()` keeps a look away from and what it keeps | a `PATH` of stand-ins, looked up and never run, and Hyprland's instance variable, set or unset by each test |
+| `desktop_tests` | The description of the desktop a Pomo runs on: the programs `Desktop::ofThisComputer()` names for the app, the hooks' folder found from the home folder, Hyprland's in a Hyprland session alone, and what `Desktop::forALook()` keeps a look away from and what it keeps | a `PATH` of stand-ins, looked up and never run, Hyprland's instance variable, set or unset by each test of a whole description, and a home folder moved apart from the config folder |
 | `window_tests` | The window itself: the timer's view, keys, the shortcuts overlay | `Window` |
 | `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
 | `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |
@@ -270,6 +270,16 @@ code written to `w.gh.broken`, 4 for nobody signed in; one that is not
 installed is `QFile::remove(w.gh.program)`; one that takes its time is the
 file `w.gh.held`, or `searchHeld` and `tellingHeld` for one kind of call.
 
+The hooks are made by hand on a `Rig`, and handed a stand-in for their
+runner and a folder of the rig's directory. They start the runner only
+while that folder has a `pomo` hook or a `pomo.d` folder in it, so a test
+writes one there before the timer does what the runner is to hear, as
+`hooksHearWhatTheTimerDoes` does, and leaves it out to show that the runner
+is never started, as `withNoHookInTheFolderTheRunnerIsNeverStarted` does.
+What the hook holds doesn't matter: the runner is what is started, and on
+the desktop it is what runs the hook. A `Window`'s `Desktop` names no
+runner and no folder, so its hooks start nothing.
+
 In the smoke script the stand-ins are in `$box/bin`, and each call is a
 line of `$log`.
 
@@ -307,9 +317,8 @@ What it catches:
   the bar's refresh) may note its call after its test's `cleanup()` has
   looked: the next test fails for it, or the program as it exits.
 - A test that forgets a file or a folder: `pomo.conf`, the timer, the task
-  list, the history, the language, the theme, the hooks' folder, the lock
-  and the socket are then found in the throwaway folder, and none of the
-  maintainer's is.
+  list, the history, the language, the theme, the lock and the socket are
+  then found in the throwaway folder, and none of the maintainer's is.
 
 It doesn't catch a program run by a path of its own, one that is not in
 `Desktop::programs`, or what a path names that the four variables don't
@@ -321,9 +330,8 @@ It leaves Hyprland's instance variable as the session has it: set in the
 maintainer's session, unset in CI's and the smoke script's. A test whose
 outcome depends on it says which it means with a `Hyprland` of the rig,
 `Hyprland hyprland("pomo-tests")` or `Hyprland none`, which puts the
-variable back when it goes. Every test of `Desktop::ofThisComputer()` and
-`Desktop::forALook()` does, and so does
-`themeAsksOnlyTheHyprlandItIsHanded`.
+variable back when it goes. Every test of `desktop_tests` that compares a
+whole description does, and so does `themeAsksOnlyTheHyprlandItIsHanded`.
 
 ## Waiting on real things
 

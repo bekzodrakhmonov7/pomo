@@ -18,6 +18,18 @@ struct StandIns {
     ~StandIns() { qputenv("PATH", before); }
 };
 
+// A variable of the environment set while this lasts, and put back when it
+// goes: in a test program, to what the guard set.
+struct Variable {
+    const char *name;
+    const QByteArray before;
+    Variable(const char *name, const QString &value) : name(name), before(qgetenv(name))
+    {
+        qputenv(name, value.toUtf8());
+    }
+    ~Variable() { qputenv(name, before); }
+};
+
 // What a description says: a line for each field that isn't left alone,
 // with the path or the program it names, or the switch it turns. A new field
 // of Desktop needs its line here.
@@ -28,6 +40,7 @@ static QStringList fields(const Desktop &desktop)
         {"languageFile", desktop.languageFile}, {"themeDirectory", desktop.themeDirectory},
         {"runtimeDirectory", desktop.runtimeDirectory}, {"alarmPlayer", desktop.alarmPlayer},
         {"quietShell", desktop.quietShell}, {"controlShell", desktop.controlShell}, {"gh", desktop.gh},
+        {"hookRunner", desktop.hookRunner}, {"hooksDirectory", desktop.hooksDirectory},
         {"hyprctl", desktop.hyprctl}, {"hyprlandEvents", desktop.hyprlandEvents}};
     for (const auto &[field, path] : paths) {
         if (!path.isEmpty())
@@ -35,15 +48,13 @@ static QStringList fields(const Desktop &desktop)
     }
     if (desktop.githubOffline)
         lines << "githubOffline";
-    if (!desktop.hooks)
-        lines << "no hooks";
     return lines;
 }
 
 // The description of the desktop a Pomo runs on, as the app takes it for the
 // desktop and for a look. These tests look programs up, and run none. What
 // the app's description names depends on whether the session is Hyprland's,
-// so each test says which it means.
+// so each test of a whole description says which it means.
 class DesktopTests : public PomoTest {
     Q_OBJECT
 
@@ -52,31 +63,47 @@ private slots:
     {
         StandIns path;
         const Hyprland none;
+        // omarchy-hook by its bare name, and Omarchy's hooks folder under the
+        // home folder, which in a test program is the guard's.
         QCOMPARE(fields(Desktop::ofThisComputer()),
-                 QStringList{"controlShell " + path.dir.filePath("omarchy-shell")});
+                 (QStringList{"controlShell " + path.dir.filePath("omarchy-shell"), "hookRunner omarchy-hook",
+                              "hooksDirectory " + guard.home + "/.config/omarchy/hooks"}));
     }
 
     void withoutOmarchyShellTheAppsDesktopRefreshesNoBar()
     {
         StandIns path({"omarchy-shell"});
         const Hyprland none;
-        QCOMPARE(fields(Desktop::ofThisComputer()), QStringList());
+        QCOMPARE(fields(Desktop::ofThisComputer()),
+                 (QStringList{"hookRunner omarchy-hook", "hooksDirectory " + guard.home + "/.config/omarchy/hooks"}));
+    }
+
+    void theAppsDesktopFindsTheHooksFolderFromTheHomeFolder()
+    {
+        // Where omarchy-hook looks for the hooks, whatever the config folder
+        // variable says. The guard's config folder is in its home, so here
+        // the two are moved apart.
+        QTemporaryDir home, config;
+        const Variable homeFolder("HOME", home.path()), configFolder("XDG_CONFIG_HOME", config.path());
+        QCOMPARE(Desktop::ofThisComputer().hooksDirectory, home.path() + "/.config/omarchy/hooks");
     }
 
     void theAppsDesktopAsksHyprlandOnlyInAHyprlandSession()
     {
         StandIns path;
         const QString shell = "controlShell " + path.dir.filePath("omarchy-shell");
+        const QString runner = "hookRunner omarchy-hook";
+        const QString hooks = "hooksDirectory " + guard.home + "/.config/omarchy/hooks";
         {
             // hyprctl by its bare name, and the event socket of the instance
             // in the runtime folder, which in a test program is the guard's.
             const Hyprland hyprland("pomo-tests");
             QCOMPARE(fields(Desktop::ofThisComputer()),
-                     (QStringList{shell, "hyprctl hyprctl",
+                     (QStringList{shell, runner, hooks, "hyprctl hyprctl",
                                   "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock"}));
         }
         const Hyprland none;
-        QCOMPARE(fields(Desktop::ofThisComputer()), QStringList{shell});
+        QCOMPARE(fields(Desktop::ofThisComputer()), (QStringList{shell, runner, hooks}));
     }
 
     void aLookRunsNoGhAndNoHooksAndHandsTrueForThePlayerAndTheShell()
@@ -85,8 +112,8 @@ private slots:
         StandIns path;
         const Hyprland none;
         QCOMPARE(fields(Desktop::forALook("/tmp/look")),
-                 (QStringList{"runtimeDirectory /tmp/look/run", "alarmPlayer true", "quietShell true", "githubOffline",
-                              "no hooks"}));
+                 (QStringList{"runtimeDirectory /tmp/look/run", "alarmPlayer true", "quietShell true",
+                              "githubOffline"}));
     }
 
     void aLookKeepsTheRoundingOfTheHyprlandItIsDrawnOn()
@@ -97,8 +124,7 @@ private slots:
         const Hyprland hyprland("pomo-tests");
         QCOMPARE(fields(Desktop::forALook("/tmp/look")),
                  (QStringList{"runtimeDirectory /tmp/look/run", "alarmPlayer true", "quietShell true", "hyprctl hyprctl",
-                              "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock", "githubOffline",
-                              "no hooks"}));
+                              "hyprlandEvents " + guard.runtime + "/hypr/pomo-tests/.socket2.sock", "githubOffline"}));
     }
 };
 

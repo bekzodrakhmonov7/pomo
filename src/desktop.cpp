@@ -1,11 +1,18 @@
 #include "desktop.h"
 
+#include <QDir>
 #include <QStandardPaths>
 
 Desktop Desktop::ofThisComputer() {
     Desktop desktop;
     // Left alone, it refreshes no bar.
     desktop.controlShell = QStandardPaths::findExecutable("omarchy-shell");
+    // Left alone, no hook hears the timer, so they are named: omarchy-hook
+    // by its bare name, looked up on the PATH as it starts, and the folder
+    // it runs the hooks from, Omarchy's under the home folder, whatever
+    // XDG_CONFIG_HOME says.
+    desktop.hookRunner = "omarchy-hook";
+    desktop.hooksDirectory = QDir::homePath() + "/.config/omarchy/hooks";
     // Left alone, no Hyprland is asked, so in a Hyprland session they are
     // named: hyprctl by its bare name, looked up on the PATH as it starts,
     // and the event socket of the session's instance, where Hyprland keeps
@@ -30,8 +37,6 @@ Desktop Desktop::forALook(const QString &files) {
     // no gh. It shows the issues its files hold and asks for no others, and
     // with nobody to close an issue, none is marked done in it.
     desktop.githubOffline = true;
-    // A look runs nobody's scripts.
-    desktop.hooks = false;
     // A look keeps the rounding of the Hyprland it is drawn on: it asks the
     // hyprctl the app would, and hears the same event socket.
     const Desktop computer = ofThisComputer();

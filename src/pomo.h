@@ -51,8 +51,7 @@ public:
     Control control;
     Alarm alarm;
     Quiet quiet;
-    // Only where the desktop has hooks.
-    std::unique_ptr<Hooks> hooks;
+    Hooks hooks;
     // The task list, a row for each task, for the window to show.
     TaskModel tasks;
     // And the stats, for its stats view.
