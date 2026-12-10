@@ -42,19 +42,32 @@ QVector<Session> sessionsIn(const QString &stateDirectory) {
     return sessions;
 }
 
-// Whether a session is in the days that end with today: today and as many
-// days before it as make that number. A session counts for the day its end
-// belongs to. One from a day after today, written while the clock was set
-// ahead, is in none of them.
-bool inTheLast(int days, const Session &session, const QDate &today) {
-    const qint64 ago = Stats::dayOf(session.ended.toMSecsSinceEpoch()).daysTo(today);
-    return ago >= 0 && ago < days;
+// Those of the sessions that are in the days that end with today: today and
+// as many days before it as make that number. A session counts for the day
+// its end belongs to. One from a day after today, written while the clock
+// was set ahead, is in none of them.
+QVector<Session> inTheLast(int days, const QVector<Session> &sessions, const QDate &today) {
+    QVector<Session> in;
+    for (const Session &session : sessions) {
+        const qint64 ago = Stats::dayOf(session.ended.toMSecsSinceEpoch()).daysTo(today);
+        if (ago >= 0 && ago < days)
+            in.append(session);
+    }
+    return in;
 }
 
-// Whether a session is in a period that ends with today. All time has
-// every session, also one from a day after today.
-bool inPeriod(Stats::Period period, const Session &session, const QDate &today) {
-    return period == Stats::AllTime || inTheLast(Stats::daysOf(period), session, today);
+// Those in a period that ends with today. All time has every session, also
+// one from a day after today.
+QVector<Session> inPeriod(Stats::Period period, const QVector<Session> &sessions, const QDate &today) {
+    return period == Stats::AllTime ? sessions : inTheLast(Stats::daysOf(period), sessions, today);
+}
+
+// The minutes those sessions add up to.
+int minutesOf(const QVector<Session> &sessions) {
+    int minutes = 0;
+    for (const Session &session : sessions)
+        minutes += session.minutes;
+    return minutes;
 }
 
 // The entry of a list that `same` picks out, added at the end as `fresh`
@@ -181,21 +194,12 @@ int Stats::daysOf(Period period) {
 }
 
 Stats::Counts Stats::counts(const QString &stateDirectory, qint64 now) {
-    Counts counts;
+    // The last seven days and all time are the sessions of those periods,
+    // as the stats view has them.
     const QDate today = dayOf(now);
-    for (const Session &session : sessionsIn(stateDirectory)) {
-        ++counts.all;
-        counts.allMinutes += session.minutes;
-        if (inTheLast(daysOf(LastSevenDays), session, today)) {
-            ++counts.week;
-            counts.weekMinutes += session.minutes;
-        }
-        if (inTheLast(1, session, today)) {
-            ++counts.today;
-            counts.todayMinutes += session.minutes;
-        }
-    }
-    return counts;
+    const QVector<Session> all = inPeriod(AllTime, sessionsIn(stateDirectory), today);
+    const QVector<Session> week = inPeriod(LastSevenDays, all, today), todays = inTheLast(1, all, today);
+    return {int(todays.size()), int(week.size()), int(all.size()), minutesOf(todays), minutesOf(week), minutesOf(all)};
 }
 
 QVector<Stats::TaskTotal> Stats::byTask(const QString &stateDirectory) {
@@ -218,15 +222,10 @@ Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint
     // The sessions of the period first: the total and the groups are both
     // added up from those, so they are of the same days.
     const QDate today = dayOf(now);
-    QVector<Session> sessions;
-    for (const Session &session : sessionsIn(stateDirectory)) {
-        if (inPeriod(period, session, today))
-            sessions.append(session);
-    }
+    const QVector<Session> sessions = inPeriod(period, sessionsIn(stateDirectory), today);
     Summary summary;
     summary.sessions = sessions.size();
-    for (const Session &session : sessions)
-        summary.minutes += session.minutes;
+    summary.minutes = minutesOf(sessions);
     summary.bars = barsOf(period, sessions, today);
     summary.groups = byRepositoryOf(sessions, TaskList(stateDirectory));
     return summary;
