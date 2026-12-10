@@ -2103,6 +2103,52 @@ private slots:
         QCOMPARE(listed(w, "cursor"), QStringList{"Local tasks · 50 min · 6%"});
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void everyRowIsClosedEachTimeTheStatsAreShown()
+    {
+        Window w(assignThreeIssues);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks().size(), 3);
+        finishTenSessions(w.rig);
+        const QStringList closed{"home/notes · 1 h 40 min · 40%", "acme/app · 1 h 15 min · 30%",
+                                 "Local tasks · 50 min · 20%", "No task · 25 min · 10%"};
+        // Opens the first row and the second, with the cursor left on a task
+        // of the second.
+        const auto openTwo = [&] {
+            QTest::keyClick(w.window, Qt::Key_Return);
+            QTest::keyClick(w.window, Qt::Key_J);
+            QTest::keyClick(w.window, Qt::Key_J);
+            QTest::keyClick(w.window, Qt::Key_Return);
+            QTest::keyClick(w.window, Qt::Key_J);
+            QTRY_COMPARE(listed(w).size(), 7);
+            QCOMPARE(listed(w, "cursor"), QStringList{"  Fix the crash on resume · 50 min · 20%"});
+        };
+
+        // Left with G, or with Esc, or with T, the stats come up again with
+        // every row closed and the cursor on the first.
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(listed(w), closed);
+        openTwo();
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(w.view(), QString("tasks"));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(listed(w), closed);
+        QCOMPARE(listed(w, "cursor"), QStringList{closed.first()});
+        openTwo();
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QCOMPARE(w.view(), QString("tasks"));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(listed(w), closed);
+        QCOMPARE(listed(w, "cursor"), QStringList{closed.first()});
+        openTwo();
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("timer"));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(listed(w), closed);
+        QCOMPARE(listed(w, "cursor"), QStringList{closed.first()});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)
