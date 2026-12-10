@@ -301,9 +301,9 @@ ColumnLayout {
         // two where it does not: the hours over the minutes.
         function time(minutes, width) {
             const whole = view.window.span(minutes)
-            const h = Math.floor(minutes / 60), m = minutes % 60
-            return small.advanceWidth(whole) <= width || h === 0 || m === 0 ? whole
-                : qsTr("%1 h").arg(view.window.digits(h)) + "\n" + qsTr("%1 min").arg(view.window.digits(m))
+            const hours = minutes - minutes % 60
+            return small.advanceWidth(whole) <= width || hours === 0 || hours === minutes ? whole
+                : view.window.span(hours) + "\n" + view.window.span(minutes - hours)
         }
 
         // The line the bars stand on.
