@@ -18,9 +18,13 @@
 // Hyprland's event socket: left alone, the alarm rings and shows nothing,
 // quiet focus silences nothing, no bar is refreshed and no notification taken
 // down, the GitHub source stays offline, no hook hears the timer, the timer
-// sends no notification, and no Hyprland is asked. No part looks a program
-// up on the PATH by itself: ofThisComputer() is the one place the desktop's
-// programs are found.
+// sends no notification, and no Hyprland is asked. So ofThisComputer() names
+// them, the one place the desktop's programs are found: no part looks a
+// program up on the PATH by itself. It names each by its bare name, which is
+// looked up on the PATH each time the program starts: one installed while
+// Pomo is open is found at its next use, and one that is missing fails to
+// start, which the window reports for the alarm's player, quiet focus's
+// shell, gh and the notification sender.
 //
 // A new program is a field here, which whoever makes its part hands it
 // (Pomo, or the app for the timer's); its name in programs, which gives it a
@@ -72,18 +76,13 @@ struct Desktop {
                                                "omarchy-hook", "omarchy-notification-send", "notify-send",
                                                "hyprctl"};
 
-    // The desktop the app runs on. pw-play, or paplay where there is no
-    // pw-play, and omarchy-osd are named, so that the alarm rings, or shows
-    // itself while it is off. omarchy-shell is named, so that quiet focus
-    // silences notifications, the bar is refreshed and a notification that
-    // was answered is taken down. gh is named, so that the GitHub source
-    // reaches GitHub once pomo.conf switches it on. omarchy-hook and
-    // Omarchy's hooks folder are named, so that the user's hooks hear the
-    // timer. Omarchy's notification sender, or notify-send where there is
-    // none, is named, so that the end of a phase is told in a notification.
-    // In a Hyprland session, as Hyprland's instance variable says, hyprctl
-    // and the event socket are named, so that the corners follow Hyprland's
-    // rounding. The rest is left alone.
+    // The desktop the app runs on, with its programs named: for the alarm
+    // pw-play, or paplay where there is no pw-play, and omarchy-osd;
+    // omarchy-shell; gh; omarchy-hook and Omarchy's hooks folder; Omarchy's
+    // notification sender, or notify-send where there is none; and in a
+    // Hyprland session alone, as Hyprland's instance variable says, hyprctl
+    // and the session's event socket. A choice is made once, as Pomo starts.
+    // The rest is left alone.
     static Desktop ofThisComputer();
     // A look's: its runtime folder is in the look's files, and it runs no gh,
     // no shell, no hooks, nothing of the alarm's and no notification sender.
