@@ -2216,6 +2216,54 @@ private slots:
         QTRY_COMPARE(listed(w, "cursor"), QStringList{"home/notes · 1 h 40 min · 27%"});
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void aSessionThatFinishesWithARowOpenIsInItsTasksAtOnce()
+    {
+        Window w(assignThreeIssues);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks().size(), 3);
+        finishTenSessions(w.rig);
+        w.window->resize(460, 900);
+        QTest::keyClick(w.window, Qt::Key_G);
+
+        // The repository of two issues is opened, and the cursor put on the
+        // issue that took less.
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"  Draw the icon · 25 min · 10%"});
+
+        // Nothing is pressed from here on. Two focus sessions finish for
+        // that issue: it is the longer of the two now, and its repository
+        // the longest row, which is open still. The cursor has gone with
+        // the issue.
+        finish(w.rig, "Draw the icon", 2);
+        QTRY_COMPARE(listed(w), (QStringList{"acme/app · 2 h 5 min · 42%", "  Draw the icon · 1 h 15 min · 25%",
+                                             "  Fix the crash on resume · 50 min · 17%", "home/notes · 1 h 40 min · 33%",
+                                             "Local tasks · 50 min · 17%", "No task · 25 min · 8%"}));
+        QCOMPARE(says(w, "total"), QString("5 h"));
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"  Draw the icon · 1 h 15 min · 25%"});
+
+        // With the local tasks open as well, four sessions finish for a
+        // local task there was none of: it has a row among them at once,
+        // the first, and they are the longest group.
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(listed(w).size(), 8);
+        finish(w.rig, "Essay outline", 4);
+        QTRY_COMPARE(listed(w), (QStringList{"Local tasks · 2 h 30 min · 38%", "  Essay outline · 1 h 40 min · 25%",
+                                             "  Lecture 3 · 25 min · 6%", "  Problem set 1 · 25 min · 6%",
+                                             "acme/app · 2 h 5 min · 31%", "  Draw the icon · 1 h 15 min · 19%",
+                                             "  Fix the crash on resume · 50 min · 13%", "home/notes · 1 h 40 min · 25%",
+                                             "No task · 25 min · 6%"}));
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"Local tasks · 2 h 30 min · 38%"});
+        QCOMPARE(w.view(), QString("stats"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)
