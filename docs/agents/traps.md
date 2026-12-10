@@ -127,10 +127,14 @@ them needs its lines there. `main()` takes its `Desktop` from
 for a look, and hands the timer the description's notifier and dismisser.
 What those say is tested in `desktop_tests`, and what a Pomo does on them
 by the smoke script and a look alone: the window tests make their `Pomo` on
-a `Desktop` of the rig's own. The commands' own programs are `main()`'s
-too, looked up there and not in `Desktop`: `omarchy` for `widget install`
-and `widget remove`, and `pomo` for a command that starts a Pomo out of
-sight.
+a `Desktop` of the rig's own. On its `PATH` of stand-ins the smoke script
+shows the built Pomo run each program the description names there, and
+`hyprctl` in a look it draws in a made-up Hyprland session. `paplay` and
+`notify-send`, named only where `pw-play` or Omarchy's sender is missing,
+are chosen in `desktop_tests`, and no built Pomo runs them in a test. The
+commands' own programs are `main()`'s too, looked up there and not in
+`Desktop`: `omarchy` for `widget install` and `widget remove`, and `pomo`
+for a command that starts a Pomo out of sight.
 
 `src/resources.qrc` lists each file by name. A catalog left out of it
 passes the catalog tests, which read `src/i18n` from the disk, and is

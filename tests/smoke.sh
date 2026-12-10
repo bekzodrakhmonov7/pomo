@@ -181,6 +181,18 @@ ok "the notification stays while the break waits" '! grep -q "notifications dism
 "$P" start
 ok "and is taken down once the break is started" 'until_true "grep -qx \"omarchy-shell -q notifications dismiss Time for a break\" \"$log\""'
 
+# The break runs out as well, here three seconds after Pomo is back, with the
+# alarm on again and a sound of its own in pomo.conf: it rings, through the
+# player Pomo found as it started.
+"$P" alarm on
+"$P" quit; until_true "[ ! -e \"$state\" ]"
+echo "any file will do" > "$box/ring.oga"
+sed -i "/^\[alarm\]\$/a sound=$box/ring.oga" "$XDG_CONFIG_HOME/pomo/pomo.conf"
+printf '{"phase":1,"running":true,"endsAt":%s,"remainingMs":3000,"totalMs":300000,"completed":1,"task":"Lecture 3"}' \
+  "$(( $(date +%s%3N) + 3000 ))" > "$XDG_STATE_HOME/pomo/timer.json"
+"$P" resume &
+ok "with the alarm on, the end of the break rings through pw-play" 'until_true "grep -qx \"pw-play $box/ring.oga\" \"$log\""'
+
 # The order of the task list: the session above was for the task added second.
 "$P" task Reading
 ok "tasks lists a task just named first"  '[ "$("$P" tasks)" = "$(printf "Reading\nLecture 3\nLecture 3: inverses")" ]'
@@ -297,12 +309,16 @@ looked() { XDG_STATE_HOME="$box/look" "$P" tasks; }
 ok "a look is shown an issue"             '[ "$(looked | head -n 1)" = "$issue" ]'
 asked="$(grep -c "^gh " "$log")"; hooked="$(grep -c "^omarchy-hook " "$log")"
 OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="X T Space ?" \
-  OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 timeout 30 "$P"
+  OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 HYPRLAND_INSTANCE_SIGNATURE=pomo-smoke timeout 30 "$P"
 ok "a look saves a screenshot"            '[ -s "$look/o.png" ]'
 ok "X in a look leaves the issue as it is" '[ "$(looked | head -n 1)" = "$issue" ] && [ "$(looked | wc -l)" -eq 4 ]'
 ok "and a look runs no gh"                '[ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
 # Space started focus, and the hooks folder has had a pomo hook since above.
 ok "nor the hooks' runner"                '[ "$(grep -c "^omarchy-hook " "$log")" -eq "$hooked" ]'
+# The look was drawn in a Hyprland session, a made-up one with no event
+# socket, the first Pomo here in one: it keeps the rounding of the Hyprland
+# it is drawn on, which it asks hyprctl for, as the app does.
+ok "but asks hyprctl for Hyprland's rounding" 'grep -qx "hyprctl -j getoption decoration:rounding" "$log"'
 
 # Switched off again, the task list holds local tasks only and GitHub is asked
 # nothing. The issues are set aside: they are back with the source, before
