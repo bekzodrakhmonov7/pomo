@@ -368,6 +368,8 @@ private:
     bool startOverIfANewDayBegan();
     // Says so when the clock is in another day than at the last look.
     void noteTheDay();
+    // The folder the saved timer is in, with the history and the task list.
+    QString stateDirectory() const;
     void record(qint64 endedMs, qint64 lengthMs);
     void makeCurrent(const QString &id);
     // Whether a focus phase is under way: running, or paused partway.

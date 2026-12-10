@@ -64,7 +64,7 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
       m_notifier(notifier ? notifier : [](const QString &title, const QString &body) {
           return sendNotification(title, body, tr("Start"));
       }),
-      m_tasks(QFileInfo(m_stateFile).absolutePath(), m_clock) {
+      m_tasks(stateDirectory(), m_clock) {
     // Only the real notification is one to take down again.
     if (!notifier)
         m_dismisser = [](const QString &title) {
@@ -128,8 +128,12 @@ QString Backend::defaultSettingsFile() {
     return QDir::homePath() + "/.config/pomo/pomo.conf";
 }
 
+QString Backend::stateDirectory() const {
+    return QFileInfo(m_stateFile).absolutePath();
+}
+
 QString Backend::historyFile() const {
-    return QFileInfo(m_stateFile).absolutePath() + "/history.log";
+    return stateDirectory() + "/history.log";
 }
 
 // Yesterday's sessions are not today's: the first look at the timer on a new
@@ -388,7 +392,7 @@ static QVector<Backend::TaskRow> rowsOf(const QString &stateDirectory, const Tas
 }
 
 QVector<Backend::TaskRow> Backend::taskRows() const {
-    return rowsOf(QFileInfo(m_stateFile).absolutePath(), m_tasks, m_taskId);
+    return rowsOf(stateDirectory(), m_tasks, m_taskId);
 }
 
 QVector<Backend::TaskRow> Backend::taskRows(const QString &stateDirectory, bool gitHub) {
@@ -401,7 +405,7 @@ QVector<Backend::TaskRow> Backend::taskRows(const QString &stateDirectory, bool 
 }
 
 Stats::Summary Backend::stats(Stats::Period period) const {
-    return Stats::summary(QFileInfo(m_stateFile).absolutePath(), period, m_clock());
+    return Stats::summary(stateDirectory(), period, m_clock());
 }
 
 // Picks up where the last Pomo left off.
@@ -478,7 +482,7 @@ void Backend::loadTimer(const QJsonObject &state) {
 }
 
 bool Backend::saveState() {
-    QDir().mkpath(QFileInfo(m_stateFile).absolutePath());
+    QDir().mkpath(stateDirectory());
     const QJsonObject state{
         {"phase", int(m_phase)},
         {"running", m_running},
