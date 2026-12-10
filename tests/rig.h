@@ -256,14 +256,15 @@ struct Shell {
 struct Hush : Shell {
     Rig rig;
     QString note = rig.dir.filePath("silenced");
-    // The shell the Quiet is handed: the stand-in, unless a test hands another.
-    QString shell = program;
+    // The path the Quiet is handed for its shell: the stand-in's, unless a
+    // test hands another.
+    QString handed = program;
     std::unique_ptr<Quiet> quiet;
     explicit Hush(const QByteArray &initially = "off", bool start = true) : Shell(initially) {
         if (start)
             open();
     }
-    void open() { quiet = std::make_unique<Quiet>(rig.backend.get(), shell); }
+    void open() { quiet = std::make_unique<Quiet>(rig.backend.get(), handed); }
 
     // Waits until the shell has answered everything asked of it so far.
     bool settle() {

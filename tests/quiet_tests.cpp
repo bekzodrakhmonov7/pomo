@@ -116,7 +116,7 @@ private slots:
         hush.rig.backend->toggle();
         QTRY_VERIFY(hush.quiet->holding());
 
-        QFile::remove(hush.shell);
+        QFile::remove(hush.handed);
         QElapsedTimer closing;
         closing.start();
         hush.quiet.reset();
@@ -174,7 +174,7 @@ private slots:
     void reportsAMissingShell()
     {
         Hush hush("off", false);
-        hush.shell = hush.rig.dir.filePath("no-such-shell");
+        hush.handed = hush.rig.dir.filePath("no-such-shell");
         hush.open();
         hush.rig.backend->toggle();
         QTRY_VERIFY(hush.quiet->error().contains("Couldn't silence notifications"));
@@ -293,7 +293,7 @@ private slots:
         Hush hush("off", false);
         // It does what it is asked, then reports failure, as a shell that
         // answers too late does.
-        hush.shell = script(hush.rig.dir.filePath("late-shell"),
+        hush.handed = script(hush.rig.dir.filePath("late-shell"),
             "echo \"$2${3:+ $3}\" >> '" + hush.calls.toUtf8() + "'\n"
             "case \"$2\" in\n"
             "  isDnd) cat '" + hush.dnd.toUtf8() + "' ;;\n"
