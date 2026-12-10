@@ -23,6 +23,7 @@
 #include "alarm.h"
 #include "backend.h"
 #include "control.h"
+#include "desktop.h"
 #include "github.h"
 #include "hooks.h"
 #include <QJsonArray>

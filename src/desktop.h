@@ -1,0 +1,52 @@
+#pragma once
+
+#include <QString>
+
+// What a Pomo is told of the desktop it runs on: the files and folders it
+// follows and keeps its own in, the programs it runs, and what it stays away
+// from. The app takes one from ofThisComputer() for the desktop, or from
+// forALook() for a look, which has files of its own and runs nothing that
+// acts on the desktop.
+//
+// A field left alone is what the desktop has: an empty path is the desktop's
+// own file or folder, or the program found on the PATH, the user's hooks
+// hear the timer, and the GitHub source goes online once pomo.conf switches
+// it on. The one exception is the shell that refreshes the bar: left alone,
+// it refreshes no bar, so ofThisComputer() finds omarchy-shell for it.
+struct Desktop {
+    // The file Omarchy keeps its language in, and the folder of its current
+    // theme.
+    QString languageFile;
+    QString themeDirectory;
+    // The folder of the lock, the control socket and the state file the bar
+    // reads.
+    QString runtimeDirectory;
+    // The program the alarm rings with, the shell quiet focus asks for Do Not
+    // Disturb, the shell Control tells of a new state so that the bar is
+    // refreshed, and gh.
+    QString alarmPlayer;
+    QString quietShell;
+    QString controlShell;
+    QString gh;
+    // Whether the GitHub source stays offline, whatever pomo.conf says, and
+    // whether the user's hooks hear what the timer does.
+    bool githubOffline = false;
+    bool hooks = true;
+
+    // The one list of the desktop's programs that a Pomo runs, by their names
+    // on the PATH: gh, the Omarchy shell, the alarm's two players and its
+    // on-screen display, the hooks' runner, the two senders of a
+    // notification, and hyprctl. One with no field above is found by the part
+    // that runs it, as one whose field is left alone is.
+    static constexpr const char *programs[] = {"gh", "omarchy-shell", "pw-play", "paplay", "omarchy-osd",
+                                               "omarchy-hook", "omarchy-notification-send", "notify-send",
+                                               "hyprctl"};
+
+    // The desktop the app runs on. Only Control's shell is looked for, on
+    // the PATH, so that the bar is refreshed: the rest is left alone.
+    static Desktop ofThisComputer();
+    // A look's: its runtime folder is in the look's files, `true` stands in
+    // for the alarm's player and quiet focus's shell, and it runs no gh and
+    // no hooks. Its language and theme are the desktop's own.
+    static Desktop forALook(const QString &files);
+};

@@ -25,6 +25,7 @@ state it needs already is, and leaves what the next step expects.
 | `widget_tests` | The bar widget and its card: `BarModel`, plain text, the widget's catalogs, the version | `BarModel`, `widgetFiles()` |
 | `theme_tests` | The theme | a `Theme` made by hand |
 | `language_tests` | The translator and the window's catalogs | a `Translator` made by hand |
+| `desktop_tests` | The description of the desktop a Pomo runs on: the programs `Desktop::ofThisComputer()` names for the app, and what `Desktop::forALook()` keeps a look away from | a `PATH` of stand-ins, looked up and never run |
 | `window_tests` | The window itself: the timer's view, keys, the shortcuts overlay | `Window` |
 | `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
 | `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |

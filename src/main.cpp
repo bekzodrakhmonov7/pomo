@@ -26,6 +26,7 @@
 
 #include "backend.h"
 #include "control.h"
+#include "desktop.h"
 #include "github.h"
 #include "pomo.h"
 #include "stats.h"
@@ -442,23 +443,7 @@ int main(int argc, char *argv[]) {
         throwaway = std::make_unique<QTemporaryDir>();
         lookFiles = throwaway->path();
     }
-    Desktop desktop;
-    if (looking) {
-        desktop.runtimeDirectory = lookFiles + "/run";
-        // A look is silent and leaves Do Not Disturb alone: `true` stands in
-        // for the sound player and for the shell.
-        desktop.alarmPlayer = "true";
-        desktop.quietShell = "true";
-        // A look goes nowhere near GitHub, whatever its pomo.conf says: it runs
-        // no gh. It shows the issues its files hold and asks for no others, and
-        // with nobody to close an issue, none is marked done in it.
-        desktop.githubOffline = true;
-        // A look runs nobody's scripts.
-        desktop.hooks = false;
-    } else {
-        // The one field the desktop fills in: left alone, it refreshes no bar.
-        desktop.controlShell = QStandardPaths::findExecutable("omarchy-shell");
-    }
+    const Desktop desktop = looking ? Desktop::forALook(lookFiles) : Desktop::ofThisComputer();
 
     // One Pomo at a time: a second launch brings the first one forward.
     if (!looking && !hidden && Control::send("show"))
