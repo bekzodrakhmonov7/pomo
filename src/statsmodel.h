@@ -19,6 +19,9 @@
 // the period's total and the longest group. A group stays open while the
 // stats change under it, a new period included, until it is closed.
 //
+// A row also says what its group or task took in each bar of the period: its
+// spark.
+//
 // It follows the timer, which writes the history and owns the task list: a
 // focus session that just finished is in the total and the rows at once.
 class StatsModel : public QAbstractListModel {
@@ -28,9 +31,18 @@ class StatsModel : public QAbstractListModel {
     Q_PROPERTY(int sessions READ sessions NOTIFY changed)
     Q_PROPERTY(int minutes READ minutes NOTIFY changed)
     Q_PROPERTY(QVariantList bars READ bars NOTIFY changed)
+    Q_PROPERTY(int before READ before NOTIFY changed)
+    Q_PROPERTY(QString first READ first NOTIFY changed)
+    Q_PROPERTY(int daily READ daily NOTIFY changed)
+    Q_PROPERTY(int run READ run NOTIFY changed)
+    Q_PROPERTY(int longest READ longest NOTIFY changed)
+    Q_PROPERTY(QVariantList hours READ hours NOTIFY changed)
+    Q_PROPERTY(int busiest READ busiest NOTIFY changed)
+    Q_PROPERTY(int busiestShare READ busiestShare NOTIFY changed)
+    Q_PROPERTY(QVariantMap top READ top NOTIFY changed)
 
 public:
-    enum Role { KindRole = Qt::UserRole + 1, NameRole, MinutesRole, ShareRole, LengthRole, OpenRole };
+    enum Role { KindRole = Qt::UserRole + 1, NameRole, MinutesRole, ShareRole, LengthRole, OpenRole, SparkRole };
 
     explicit StatsModel(Backend *backend, QObject *parent = nullptr);
 
@@ -53,8 +65,38 @@ public:
 
     // How much was focused from day to day in the period: its bars, as the
     // stats give them, the first day's first and today's last. Each has its
-    // first day and its last, as in "2026-03-10", and its minutes.
+    // first day and its last, as in "2026-03-10", its sessions and their
+    // minutes, and the most minutes one group has in it, which the sparks
+    // of the rows are measured against.
     QVariantList bars() const;
+
+    // The minutes of the period before, as many days as the chosen period
+    // has: 0 for all time, which has none before it.
+    int before() const { return m_stats.before; }
+    // The day the history begins with, as in "2026-03-10"; empty while it
+    // has no session.
+    QString first() const;
+    // The minutes a day the period has on average.
+    int daily() const { return m_stats.daily; }
+    // The days in a row with a finished session up to today, or up to
+    // yesterday while today has none yet, and the most there have been in
+    // a row: of the whole history, whatever the period.
+    int run() const { return m_stats.run; }
+    int longest() const { return m_stats.longest; }
+    // When the focus of the period was: the hours of a day, from four in
+    // the morning on, each with the hour of the clock it begins at as
+    // "clock", and as "minutes" its minutes on each day of the week,
+    // Monday's first.
+    QVariantList hours() const;
+    // The two neighbouring hours with the most minutes between them: the
+    // place of the first among the hours, -1 where no hour has any, and
+    // their share of the period's total.
+    int busiest() const { return m_stats.busiest; }
+    int busiestShare() const { return m_stats.share(m_stats.busiestMinutes); }
+    // The task the period has the most minutes of, whatever its group: its
+    // "name" and its "minutes". Empty where no session of the period has a
+    // task.
+    QVariantMap top() const;
 
     // What the group or the task of a row is known by while the rows change
     // places: a group by its kind and, for a repository, its owner and name,

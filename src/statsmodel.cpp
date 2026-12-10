@@ -1,5 +1,7 @@
 #include "statsmodel.h"
 
+#include <algorithm>
+
 namespace {
 
 // A group's kind as its row says it, and what the group is known by.
@@ -52,13 +54,19 @@ QVariant StatsModel::data(const QModelIndex &index, int role) const {
         return most > 0 ? double(minutes) / most : 0.0;
     }
     case OpenRole: return !task && m_open.contains(keyOf(group));
+    case SparkRole: {
+        QVariantList spark;
+        for (const int bar : task ? task->bars : group.bars)
+            spark << bar;
+        return spark;
+    }
     default: return {};
     }
 }
 
 QHash<int, QByteArray> StatsModel::roleNames() const {
     return {{KindRole, "kind"}, {NameRole, "name"}, {MinutesRole, "minutes"}, {ShareRole, "share"},
-            {LengthRole, "length"}, {OpenRole, "open"}};
+            {LengthRole, "length"}, {OpenRole, "open"}, {SparkRole, "spark"}};
 }
 
 QVariantList StatsModel::periods() const {
@@ -70,12 +78,39 @@ QVariantList StatsModel::periods() const {
 
 QVariantList StatsModel::bars() const {
     QVariantList bars;
-    for (const Stats::Bar &bar : m_stats.bars) {
+    for (int place = 0; place < m_stats.bars.size(); ++place) {
+        const Stats::Bar &bar = m_stats.bars.at(place);
+        int mostOfAGroup = 0;
+        for (const Stats::Group &group : m_stats.groups)
+            mostOfAGroup = std::max(mostOfAGroup, group.bars.value(place));
         bars << QVariantMap{{"begins", bar.begins.toString(Qt::ISODate)},
                             {"ends", bar.ends.toString(Qt::ISODate)},
-                            {"minutes", bar.minutes}};
+                            {"sessions", bar.sessions},
+                            {"minutes", bar.minutes},
+                            {"mostOfAGroup", mostOfAGroup}};
     }
     return bars;
+}
+
+QString StatsModel::first() const {
+    return m_stats.first.isValid() ? m_stats.first.toString(Qt::ISODate) : QString();
+}
+
+QVariantList StatsModel::hours() const {
+    QVariantList hours;
+    for (const Stats::Hour &hour : m_stats.hours) {
+        QVariantList minutes;
+        for (const int each : hour.minutes)
+            minutes << each;
+        hours << QVariantMap{{"clock", hour.clock}, {"minutes", minutes}};
+    }
+    return hours;
+}
+
+QVariantMap StatsModel::top() const {
+    if (m_stats.top.id.isEmpty() && m_stats.top.task.isEmpty())
+        return {};
+    return {{"name", m_stats.top.task}, {"minutes", m_stats.top.minutes}};
 }
 
 void StatsModel::setPeriod(int period) {
