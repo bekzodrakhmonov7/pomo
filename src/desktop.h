@@ -26,12 +26,14 @@
 // (Pomo, or the app for the timer's); its name in programs, which gives it a
 // stand-in of the tests' guard; its bare name in ofThisComputer(), as a
 // constant that listed() takes from programs, which doesn't compile for a
-// name the list doesn't hold; nothing in forALook(), so that a look runs it
-// only once someone decides it should; a line in the smoke script, which
-// shows that the built Pomo runs it, unless it is named only where another
-// is missing, as paplay and notify-send are, whose choice desktop_tests
-// shows instead; and a stand-in of a test's own where a test needs it run,
-// in the Window rig's Desktop if a window test does.
+// name the list doesn't hold; its line in fields() of desktop_tests, without
+// which the tests that compare a whole description don't see it; nothing in
+// forALook(), so that a look runs it only once someone decides it should; a
+// line in the smoke script, which shows that the built Pomo runs it, unless
+// it is named only where another is missing, as paplay and notify-send are,
+// whose choice desktop_tests shows instead; and a stand-in of a test's own
+// where a test needs it run, in the Window rig's Desktop if a window test
+// does.
 struct Desktop {
     // The file Omarchy keeps its language in, and the folder of its current
     // theme.
