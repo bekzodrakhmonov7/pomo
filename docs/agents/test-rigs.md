@@ -26,7 +26,7 @@ state it needs already is, and leaves what the next step expects.
 | `theme_tests` | The theme | a `Theme` made by hand |
 | `language_tests` | The translator and the window's catalogs | a `Translator` made by hand |
 | `desktop_tests` | The description of the desktop a Pomo runs on: the programs `Desktop::ofThisComputer()` names for the app, the hooks' folder found from the home folder, Hyprland's in a Hyprland session alone, and what `Desktop::forALook()` keeps a look away from and what it keeps; what the timer's notifier and dismisser, `Desktop::notifier()` and `Desktop::dismisser()`, run their programs with, and a sender that is missing; the GitHub source on the app's `gh` while it is not installed, and once it is | a `PATH` of stand-ins, looked up and never run but for a `gh` put there later, which notes that it was asked, Hyprland's instance variable, set or unset by each test of a whole description, a home folder moved apart from the config folder, and stand-ins handed by their full paths that note how they were run |
-| `window_tests` | The window itself: the timer's view, keys, the shortcuts overlay | `Window` |
+| `window_tests` | The window itself: the timer's view, keys, the shortcuts overlay; the bar told of each change | `Window`; for the bar, its stand-in shell, `w.shell` |
 | `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
 | `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |
 | `tasklist_edit_tests` | `A`, `E`, `Delete` and taking them back | `Window` |
