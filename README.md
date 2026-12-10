@@ -489,7 +489,22 @@ Under the periods is the total of the chosen one, as time and as a number of
 sessions. For 7 days and for all time it is the "Last 7 days" and the "All
 time" of `pomo stats`.
 
-Under the total is what the focus went to: a row for each repository whose
+Under the total are bars of how much you focused from day to day, in the
+theme's accent: one for each day of the period, as tall as the time of that
+day's sessions, with today's the last. A session counts for the day it ended
+on. For 7 days each bar has its day of the week under it and its time above
+it. For 30 days there are too many for that: only the dates at both ends are
+written, and the time of the tallest bar over it. All time has a bar for
+every seven days, counted back from today, so the bars don't grow by one each
+day: from the seven your earliest session is in to the seven that end today,
+which is the total of the last 7 days. It is written as the 30 days are, and
+where it has more sevens than the window has room for, its bars are the
+latest that fit, and the first date says where they begin. A day with no
+session is an empty place among the bars, and in a period with no session
+there is only the line they stand on. They run from the right in a language
+read from the right.
+
+Under the bars is what the focus went to: a row for each repository whose
 issues you focused on in the period, one for the local tasks together and
 one for the sessions of no task, the most time first. A row has its name, a
 bar, its time and its share of the total. The longest row's bar fills its
@@ -513,8 +528,9 @@ Pomo never opens on the stats. While they are up the keys of the timer and of
 the task list do nothing, so a look at the stats changes neither; the keys
 that work in every view still do.
 
-The stats keep up. A session that finishes while they are up is in the total
-and in its row at once, and when a new day begins they move on by themselves.
+The stats keep up. A session that finishes while they are up is in the total,
+in today's bar and in its row at once, and when a new day begins they move on
+by themselves.
 
 ## Shortcuts
 
