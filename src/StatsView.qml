@@ -495,8 +495,10 @@ Item {
                     objectName: "dayByDay"
                     title: view.days > 0 ? qsTr("Day by day") : qsTr("Week by week")
                     // On how many of the period's days, or sevens, there was
-                    // any focus; with the pointer on a bar, that bar's days
-                    // and what they had.
+                    // any focus, as the stats count them: of the whole
+                    // period, however many bars the chart has room for.
+                    // With the pointer on a bar, that bar's days and what
+                    // they had.
                     takeaway: {
                         translator.language
                         const bar = view.hoveredBar >= 0 && view.hoveredBar < chart.bars.length ? chart.bars[view.hoveredBar] : null
@@ -508,10 +510,10 @@ Item {
                         }
                         if (stats.minutes === 0)
                             return ""
-                        const on = stats.bars.filter(bar => bar.minutes > 0).length
-                        return view.days > 0 ? qsTr("Focus on %Ln of the %1 days", "", on).arg(view.window.digits(view.days))
-                            : on === stats.bars.length ? qsTr("Focus in each of the %Ln weeks", "", on)
-                            : qsTr("Focus in %Ln of the %1 weeks", "", on).arg(view.window.digits(stats.bars.length))
+                        const on = stats.barsWithFocus
+                        return view.days > 0 ? qsTr("Focus on %Ln of the %1 days", "", on).arg(view.window.digits(stats.barsInPeriod))
+                            : on === stats.barsInPeriod ? qsTr("Focus in each of the %Ln weeks", "", on)
+                            : qsTr("Focus in %Ln of the %1 weeks", "", on).arg(view.window.digits(stats.barsInPeriod))
                     }
 
                     // How much was focused from day to day: a bar for each

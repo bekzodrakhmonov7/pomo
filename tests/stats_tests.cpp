@@ -113,6 +113,15 @@ static QStringList barsWithSessionsOf(Stats::Period period, const QTemporaryDir 
     return lines;
 }
 
+// How many of the bars of a period had any focus, of what a Pomo saved in
+// that directory, asked at that moment, and how many bars the period has:
+// "3 of 7".
+static QString barsWithFocusOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    const Stats::Summary stats = Stats::summary(dir.path(), period, now);
+    return QString("%1 of %2").arg(stats.barsWithFocus).arg(stats.barsInPeriod);
+}
+
 // What each group and each of its tasks took in each bar of a period, of
 // what a Pomo saved in that directory, asked at that moment: a line for each
 // in the order the stats give them, a task's indented, with the minutes of
@@ -835,6 +844,63 @@ private slots:
         // A bar of seven days has the sessions of all seven.
         QCOMPARE(barsWithSessionsOf(Stats::AllTime, rig.dir, rig.now),
                  QStringList{"2026-03-10: 4 sessions, 155 min"});
+    }
+
+    void aPeriodCountsItsBarsWithFocusAndAllItsBars()
+    {
+        // A new Pomo has no history: none of the seven days had focus, none
+        // of the thirty, and not the one seven of all time.
+        Rig rig;
+        QCOMPARE(barsWithFocusOf(Stats::LastSevenDays, rig.dir, rig.now), QString("0 of 7"));
+        QCOMPARE(barsWithFocusOf(Stats::LastThirtyDays, rig.dir, rig.now), QString("0 of 30"));
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, rig.now), QString("0 of 1"));
+
+        // Two focus sessions on Tuesday the 10th of March, one on Thursday
+        // the 12th, and three on Monday the 16th, which is today: three of
+        // the seven days had focus, and three of the thirty. All time has
+        // one seven so far, which had.
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 2);
+        finish(rig, "Problem set 1");
+        daysLater(rig, 4);
+        finish(rig, "Lecture 3", 3);
+        QCOMPARE(barsWithFocusOf(Stats::LastSevenDays, rig.dir, rig.now), QString("3 of 7"));
+        QCOMPARE(barsWithFocusOf(Stats::LastThirtyDays, rig.dir, rig.now), QString("3 of 30"));
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, rig.now), QString("1 of 1"));
+
+        // On the 17th the 10th is one of the thirty days, and no longer of
+        // the seven. All time's sevens are counted back from the 17th: two,
+        // and both had focus. A week later the latest of three has had
+        // none, and so have the seven days.
+        QCOMPARE(barsWithFocusOf(Stats::LastSevenDays, rig.dir, march(17, 12)), QString("2 of 7"));
+        QCOMPARE(barsWithFocusOf(Stats::LastThirtyDays, rig.dir, march(17, 12)), QString("3 of 30"));
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, march(17, 12)), QString("2 of 2"));
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, march(24, 12)), QString("2 of 3"));
+        QCOMPARE(barsWithFocusOf(Stats::LastSevenDays, rig.dir, march(24, 12)), QString("0 of 7"));
+    }
+
+    void allTimeCountsEverySevenOfALongHistory()
+    {
+        // A focus session every seven days for a hundred and twenty sevens,
+        // more than two years, up to today, the 10th of March 2026: none in
+        // the twenty sevens from sixty sevens ago to seventy-nine.
+        Rig rig;
+        QByteArray history;
+        for (int seven = 119; seven >= 0; --seven) {
+            if (seven < 60 || seven >= 80)
+                history += QString("%1T12:00:00\t25\tLecture 3\n")
+                               .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
+                               .toUtf8();
+        }
+        writeHistory(rig, history);
+
+        // All time counts every one of the hundred and twenty sevens, the
+        // earliest as well as today's, and the hundred that had focus.
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, rig.now), QString("100 of 120"));
+        // Of the same history the seven days had focus today alone, and the
+        // thirty on the five days a seven apart that end with today.
+        QCOMPARE(barsWithFocusOf(Stats::LastSevenDays, rig.dir, rig.now), QString("1 of 7"));
+        QCOMPARE(barsWithFocusOf(Stats::LastThirtyDays, rig.dir, rig.now), QString("5 of 30"));
     }
 
     void eachGroupAndEachOfItsTasksHaveTheirMinutesInEachBar()

@@ -139,6 +139,10 @@ double lengthOf(double minutes, double most);
 struct Summary {
     int sessions = 0, minutes = 0;
     QVector<Bar> bars;
+    // How many of the period's bars had any focus, and how many bars the
+    // period has. Both count every bar of the period, however many of them
+    // a chart has room for: they are what the line over the chart says.
+    int barsWithFocus = 0, barsInPeriod = 0;
     QVector<Group> groups;
     // The minutes of the period before this one: the seven days before the
     // last seven, and the thirty before the last thirty. Nothing comes

@@ -332,6 +332,9 @@ Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint
     summary.minutes = minutesOf(sessions);
     const Bars bars = barsOf(period, sessions, today);
     summary.bars = bars.bars;
+    summary.barsInPeriod = summary.bars.size();
+    summary.barsWithFocus = int(std::count_if(summary.bars.begin(), summary.bars.end(),
+                                              [](const Bar &bar) { return bar.minutes > 0; }));
     summary.groups = byRepositoryOf(sessions, tasks);
     addBarsTo(summary.groups, bars, sessions, tasks);
     summary.hours = hoursOf(sessions);
