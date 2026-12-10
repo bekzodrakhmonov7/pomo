@@ -1,10 +1,16 @@
 #include "rig.h"
 
+// The stats view of the window; null where it has none.
+static QQuickItem *statsView(const Window &w)
+{
+    return item(w.window->contentItem(), "stats");
+}
+
 // A part of the stats view, by its objectName: "heading", "total", "count".
 // Null when the view has no such part.
 static QQuickItem *part(const Window &w, const QString &name)
 {
-    QQuickItem *view = item(w.window->contentItem(), "stats");
+    QQuickItem *view = statsView(w);
     return view ? item(view, name) : nullptr;
 }
 
@@ -19,7 +25,7 @@ static QString says(const Window &w, const QString &name)
 // days first, whichever side the window is read from.
 static QList<QQuickItem *> named(const Window &w)
 {
-    QQuickItem *view = item(w.window->contentItem(), "stats");
+    QQuickItem *view = statsView(w);
     return view ? items(view, "period") : QList<QQuickItem *>();
 }
 
@@ -40,7 +46,7 @@ static QStringList periods(const Window &w, const QString &showing = {})
 // which is every row of a list that fits the window.
 static QList<QQuickItem *> groups(const Window &w)
 {
-    QQuickItem *view = item(w.window->contentItem(), "stats");
+    QQuickItem *view = statsView(w);
     return view ? items(view, "group") : QList<QQuickItem *>();
 }
 
@@ -51,25 +57,34 @@ static QString says(QQuickItem *row, const QString &name)
     return label && label->isVisible() ? label->property("text").toString() : QString();
 }
 
-// What each row says, from the top down: its name, its time and its share,
-// as in "acme/app · 1 h 15 min · 30%". With the name of a part, only the
-// rows where that part shows: "cursor".
-static QStringList rows(const Window &w, const QString &showing = {})
+// What each of those rows says, in their order: its name, its time and its
+// share, as in "acme/app · 1 h 15 min · 30%", and the row of a task indented
+// by two spaces. With the name of a part, only the rows where that part
+// shows: "cursor".
+static QStringList sayings(const QList<QQuickItem *> &rows, const QString &showing)
 {
-    QStringList rows;
-    for (QQuickItem *row : groups(w)) {
+    QStringList sayings;
+    for (QQuickItem *row : rows) {
         const QQuickItem *shown = showing.isEmpty() ? row : item(row, showing);
         if (shown && shown->isVisible())
-            rows << says(row, "name") + " · " + says(row, "time") + " · " + says(row, "share");
+            sayings << (row->objectName() == "groupTask" ? "  " : "") + says(row, "name") + " · " + says(row, "time")
+                           + " · " + says(row, "share");
     }
-    return rows;
+    return sayings;
+}
+
+// What each row says, from the top down, as in "acme/app · 1 h 15 min ·
+// 30%". With the name of a part, only the rows where that part shows.
+static QStringList rows(const Window &w, const QString &showing = {})
+{
+    return sayings(groups(w), showing);
 }
 
 // Every row of the stats view, from the top down: the groups' and those of
 // the tasks of the opened groups, which the list has made.
 static QList<QQuickItem *> everyRow(const Window &w)
 {
-    QQuickItem *view = item(w.window->contentItem(), "stats");
+    QQuickItem *view = statsView(w);
     if (!view)
         return {};
     QList<QQuickItem *> rows = items(view, "group") + items(view, "groupTask");
@@ -84,14 +99,7 @@ static QList<QQuickItem *> everyRow(const Window &w)
 // of a part, only the rows where that part shows: "cursor".
 static QStringList listed(const Window &w, const QString &showing = {})
 {
-    QStringList listed;
-    for (QQuickItem *row : everyRow(w)) {
-        const QQuickItem *shown = showing.isEmpty() ? row : item(row, showing);
-        if (shown && shown->isVisible())
-            listed << (row->objectName() == "groupTask" ? "  " : "") + says(row, "name") + " · " + says(row, "time")
-                          + " · " + says(row, "share");
-    }
-    return listed;
+    return sayings(everyRow(w), showing);
 }
 
 // The row the cursor is on, a group's or a task's; null when it is on none,
@@ -760,7 +768,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTest::keyClick(w.window, Qt::Key_G);
         QCOMPARE(w.view(), QString("stats"));
-        QQuickItem *view = item(w.window->contentItem(), "stats");
+        QQuickItem *view = statsView(w);
         QQuickItem *status = item(w.window->contentItem(), "status");
         QQuickItem *trouble = item(w.window->contentItem(), "trouble");
         QVERIFY(view && status && trouble);
