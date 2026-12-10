@@ -401,7 +401,7 @@ QVector<Backend::TaskRow> Backend::taskRows(const QString &stateDirectory, bool 
 }
 
 Stats::Summary Backend::stats(Stats::Period period) const {
-    return Stats::summary(QFileInfo(m_stateFile).absolutePath(), m_tasks, period, m_clock());
+    return Stats::summary(QFileInfo(m_stateFile).absolutePath(), period, m_clock());
 }
 
 // Picks up where the last Pomo left off.

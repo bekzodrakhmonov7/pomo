@@ -206,10 +206,6 @@ int Stats::Summary::share(int of) const {
 }
 
 Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint64 now) {
-    return summary(stateDirectory, TaskList(stateDirectory), period, now);
-}
-
-Stats::Summary Stats::summary(const QString &stateDirectory, const TaskList &tasks, Period period, qint64 now) {
     // The sessions of the period first: the total and the groups are both
     // added up from those, so they are of the same days.
     const QDate today = dayOf(now);
@@ -223,6 +219,6 @@ Stats::Summary Stats::summary(const QString &stateDirectory, const TaskList &tas
     for (const Session &session : sessions)
         summary.minutes += session.minutes;
     summary.bars = barsOf(period, sessions, today);
-    summary.groups = byRepositoryOf(sessions, tasks);
+    summary.groups = byRepositoryOf(sessions, TaskList(stateDirectory));
     return summary;
 }

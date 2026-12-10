@@ -216,11 +216,12 @@ public:
     static QVector<TaskRow> taskRows(const QString &stateDirectory, bool gitHub);
 
     // The stats of a period up to the present moment, for whoever shows
-    // them: added up from the history beside the saved timer, with the task
-    // list as the timer has it. A focus session that was just written down
-    // is in them, and so is a change to the task list, both of which
-    // tasksChanged() says. They are others again when a new day begins,
-    // which dayTurned() says.
+    // them: what Stats::summary() adds up from the state directory, the
+    // history and the task list beside the saved timer, for the timer's
+    // clock. A focus session that was just written down is in them, and so
+    // is a change to the task list, which is saved as it is made: both of
+    // those tasksChanged() says. They are others again when a new day
+    // begins, which dayTurned() says.
     Stats::Summary stats(Stats::Period period) const;
 
     void setNotificationGate(Gate gate) { m_gate = std::move(gate); }

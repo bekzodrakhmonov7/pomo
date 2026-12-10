@@ -118,7 +118,5 @@ struct Summary {
     int share(int minutes) const;
 };
 Summary summary(const QString &stateDirectory, Period period, qint64 now);
-// The same for whoever has the task list of that state directory in hand.
-Summary summary(const QString &stateDirectory, const TaskList &tasks, Period period, qint64 now);
 
 }  // namespace Stats
