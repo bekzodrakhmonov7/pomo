@@ -43,6 +43,23 @@ static QStringList tasksOf(Stats::Period period, const QTemporaryDir &dir, qint6
     return lines;
 }
 
+// How long the row of each group and of each of its tasks is in a period,
+// of what a Pomo saved in that directory, asked at that moment: a line for
+// each in the order the stats give them, a task's indented, with its length
+// in hundredths, as in "  Lecture 3: 50".
+static QStringList lengthsOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    const Stats::Summary stats = Stats::summary(dir.path(), period, now);
+    const auto hundredths = [&](int minutes) { return QString::number(qRound(100 * stats.length(minutes))); };
+    QStringList lines;
+    for (const Stats::Group &group : stats.groups) {
+        lines << tally(group).section(':', 0, 0) + ": " + hundredths(group.minutes);
+        for (const Stats::TaskTotal &task : group.tasks)
+            lines << "  " + task.task + ": " + hundredths(task.minutes);
+    }
+    return lines;
+}
+
 // The stats of a period of what a Pomo saved in that directory, asked at
 // that moment: the total first, and then a line for each group in the order
 // the stats give them, which ends with the group's share of the total.
@@ -595,6 +612,46 @@ private slots:
                  (QStringList{"4 sessions, 105 min", "(local tasks): 2 sessions, 55 min, 52%",
                               "acme/app: 1 session, 25 min, 24%", "(no task): 1 session, 25 min, 24%"}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aLengthIsTheMinutesAsAShareOfTheMostAndNothingAgainstNothing()
+    {
+        // The most is as long as anything gets, 1, a quarter of it a
+        // quarter as long, and no minutes no length.
+        QCOMPARE(Stats::lengthOf(100, 100), 1.0);
+        QCOMPARE(Stats::lengthOf(25, 100), 0.25);
+        QCOMPARE(Stats::lengthOf(0, 100), 0.0);
+        // Where the most is 0, as where nothing has any minutes, there is
+        // nothing to measure against, and the length is 0.
+        QCOMPARE(Stats::lengthOf(0, 0), 0.0);
+    }
+
+    void theGroupsAndTheirTasksAreMeasuredAgainstTheLongestGroup()
+    {
+        // A new Pomo has no group to measure against: a length is 0.
+        Rig rig;
+        QCOMPARE(Stats::summary(rig.dir.path(), Stats::LastSevenDays, rig.now).length(0), 0.0);
+
+        // Four focus sessions of no task on the 10th of March, two for a
+        // local task and one for another; and on the 9th, two for the
+        // issues of a repository, of 30 minutes and of 20.
+        finish(rig, "", 4);
+        finish(rig, "Lecture 3", 2);
+        finish(rig, "Problem set 1");
+        writeHistory(rig, "2026-03-09T10:00:00\t30\tFix the crash on resume\tacme/app#12\n"
+                          "2026-03-09T11:00:00\t20\tDraw the icon\tacme/app#15\n");
+
+        // The longest group is as long as a row gets, and each other group
+        // as much shorter as it took less. A task is measured against the
+        // longest group too, not against its own: a task that took as long
+        // as a group is as long as that group, whichever group it is in.
+        QCOMPARE(lengthsOf(Stats::LastSevenDays, rig.dir, rig.now),
+                 (QStringList{"(no task): 100", "(local tasks): 75", "  Lecture 3: 50", "  Problem set 1: 25",
+                              "acme/app: 50", "  Fix the crash on resume: 30", "  Draw the icon: 20"}));
+        // The longest group is the period's: on the 9th the repository was
+        // the only one, and its tasks were measured against it.
+        QCOMPARE(lengthsOf(Stats::LastSevenDays, rig.dir, march(9, 23)),
+                 (QStringList{"acme/app: 100", "  Fix the crash on resume: 60", "  Draw the icon: 40"}));
     }
 
     void theLastSevenDaysHaveABarForEachDayWithTodayLast()

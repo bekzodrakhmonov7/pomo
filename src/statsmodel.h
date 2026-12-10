@@ -10,8 +10,8 @@
 // the focus went to in it, the most minutes first. A row says what kind of
 // group it is ("repository", "localTasks" or "noTask"), a repository's owner
 // and name, the group's minutes, its share of the total as a whole percent,
-// and how long its bar is: 1 for the row with the most minutes, and for the
-// others as much less as they took less.
+// and how long its bar is, as the stats measure it: 1 for the row with the
+// most minutes, and for the others as much less as they took less.
 //
 // A group can be opened: the rows of its tasks then stand under its own, the
 // most minutes first. A task's row is of the kind "task", has the task's
