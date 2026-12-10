@@ -72,12 +72,7 @@ QVariant StatsModel::data(const QModelIndex &index, int role) const {
     case NameRole: return task ? task->task : group.name;
     case MinutesRole: return minutes;
     case ShareRole: return m_stats.share(minutes);
-    case LengthRole: {
-        // The groups come with the most minutes first, so the first one's
-        // are what every bar is measured against, a task's as well.
-        const int most = m_stats.groups.first().minutes;
-        return most > 0 ? double(minutes) / most : 0.0;
-    }
+    case LengthRole: return m_stats.length(minutes);
     case OpenRole: return !task && m_open.contains(keyOf(group));
     case SparkRole: {
         QVariantList spark;

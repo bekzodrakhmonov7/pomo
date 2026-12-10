@@ -306,8 +306,18 @@ QVector<Stats::Group> Stats::byRepository(const QString &stateDirectory) {
     return byRepositoryOf(sessionsIn(stateDirectory), TaskList(stateDirectory));
 }
 
+double Stats::lengthOf(double minutes, double most) {
+    return most > 0 ? minutes / most : 0;
+}
+
 int Stats::Summary::share(int of) const {
     return minutes > 0 ? int(std::lround(100.0 * of / minutes)) : 0;
+}
+
+double Stats::Summary::length(int of) const {
+    // The groups come with the most minutes first, so the first one's are
+    // what every row is measured against, a task's as well.
+    return lengthOf(of, groups.isEmpty() ? 0 : groups.first().minutes);
 }
 
 Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint64 now) {
@@ -322,6 +332,9 @@ Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint
     summary.minutes = minutesOf(sessions);
     const Bars bars = barsOf(period, sessions, today);
     summary.bars = bars.bars;
+    summary.barsInPeriod = summary.bars.size();
+    summary.barsWithFocus = int(std::count_if(summary.bars.begin(), summary.bars.end(),
+                                              [](const Bar &bar) { return bar.minutes > 0; }));
     summary.groups = byRepositoryOf(sessions, tasks);
     addBarsTo(summary.groups, bars, sessions, tasks);
     summary.hours = hoursOf(sessions);

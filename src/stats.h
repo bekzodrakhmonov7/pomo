@@ -130,9 +130,19 @@ struct Hour {
     QVector<int> minutes = QVector<int>(7);
 };
 
+// The length of something beside the one with the most minutes: its
+// minutes as a share of the most, 1 for the most itself, and 0 where the
+// most is 0, as where nothing has any minutes. Every length the stats give
+// is measured with this.
+double lengthOf(double minutes, double most);
+
 struct Summary {
     int sessions = 0, minutes = 0;
     QVector<Bar> bars;
+    // How many of the period's bars had any focus, and how many bars the
+    // period has. Both count every bar of the period, however many of them
+    // a chart has room for: they are what the line over the chart says.
+    int barsWithFocus = 0, barsInPeriod = 0;
     QVector<Group> groups;
     // The minutes of the period before this one: the seven days before the
     // last seven, and the thirty before the last thirty. Nothing comes
@@ -165,6 +175,11 @@ struct Summary {
     // share of a group. Shares are rounded, each on its own, so those of a
     // period need not add up to a hundred.
     int share(int minutes) const;
+    // And the length of a row of those minutes: against the longest group
+    // of the period, whose own is 1. A task's row is measured against the
+    // longest group as well, as the groups' are, so a task of one group can
+    // be held against a task of another.
+    double length(int minutes) const;
 };
 Summary summary(const QString &stateDirectory, Period period, qint64 now);
 

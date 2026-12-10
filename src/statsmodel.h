@@ -11,8 +11,8 @@
 // the focus went to in it, the most minutes first. A row says what kind of
 // group it is ("repository", "localTasks" or "noTask"), a repository's owner
 // and name, the group's minutes, its share of the total as a whole percent,
-// and how long its bar is: 1 for the row with the most minutes, and for the
-// others as much less as they took less.
+// and how long its bar is, as the stats measure it: 1 for the row with the
+// most minutes, and for the others as much less as they took less.
 //
 // A group can be opened: the rows of its tasks then stand under its own, the
 // most minutes first. A task's row is of the kind "task", has the task's
@@ -36,6 +36,8 @@ class StatsModel : public QAbstractListModel {
     Q_PROPERTY(int sessions READ sessions NOTIFY changed)
     Q_PROPERTY(int minutes READ minutes NOTIFY changed)
     Q_PROPERTY(QVariantList bars READ bars NOTIFY changed)
+    Q_PROPERTY(int barsWithFocus READ barsWithFocus NOTIFY changed)
+    Q_PROPERTY(int barsInPeriod READ barsInPeriod NOTIFY changed)
     Q_PROPERTY(int before READ before NOTIFY changed)
     Q_PROPERTY(QDateTime first READ first NOTIFY changed)
     Q_PROPERTY(int daily READ daily NOTIFY changed)
@@ -74,6 +76,11 @@ public:
     // minutes one group has in it, which the sparks of the rows are measured
     // against.
     QVariantList bars() const { return m_bars; }
+    // How many of the period's bars had any focus, and how many bars the
+    // period has, as the stats count them: every bar of the period, however
+    // many of them the chart has room for. The line over the chart says them.
+    int barsWithFocus() const { return m_stats.barsWithFocus; }
+    int barsInPeriod() const { return m_stats.barsInPeriod; }
 
     // The minutes of the period before, as many days as the chosen period
     // has: 0 for all time, which has none before it.

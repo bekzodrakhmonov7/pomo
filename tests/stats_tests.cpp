@@ -43,6 +43,23 @@ static QStringList tasksOf(Stats::Period period, const QTemporaryDir &dir, qint6
     return lines;
 }
 
+// How long the row of each group and of each of its tasks is in a period,
+// of what a Pomo saved in that directory, asked at that moment: a line for
+// each in the order the stats give them, a task's indented, with its length
+// in hundredths, as in "  Lecture 3: 50".
+static QStringList lengthsOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    const Stats::Summary stats = Stats::summary(dir.path(), period, now);
+    const auto hundredths = [&](int minutes) { return QString::number(qRound(100 * stats.length(minutes))); };
+    QStringList lines;
+    for (const Stats::Group &group : stats.groups) {
+        lines << tally(group).section(':', 0, 0) + ": " + hundredths(group.minutes);
+        for (const Stats::TaskTotal &task : group.tasks)
+            lines << "  " + task.task + ": " + hundredths(task.minutes);
+    }
+    return lines;
+}
+
 // The stats of a period of what a Pomo saved in that directory, asked at
 // that moment: the total first, and then a line for each group in the order
 // the stats give them, which ends with the group's share of the total.
@@ -94,6 +111,15 @@ static QStringList barsWithSessionsOf(Stats::Period period, const QTemporaryDir 
     for (const Stats::Bar &bar : Stats::summary(dir.path(), period, now).bars)
         lines << QString("%1: %2").arg(bar.begins.toString(Qt::ISODate), tally(bar.sessions, bar.minutes));
     return lines;
+}
+
+// How many of the bars of a period had any focus, of what a Pomo saved in
+// that directory, asked at that moment, and how many bars the period has:
+// "3 of 7".
+static QString barsWithFocusOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    const Stats::Summary stats = Stats::summary(dir.path(), period, now);
+    return QString("%1 of %2").arg(stats.barsWithFocus).arg(stats.barsInPeriod);
 }
 
 // What each group and each of its tasks took in each bar of a period, of
@@ -597,6 +623,46 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void aLengthIsTheMinutesAsAShareOfTheMostAndNothingAgainstNothing()
+    {
+        // The most is as long as anything gets, 1, a quarter of it a
+        // quarter as long, and no minutes no length.
+        QCOMPARE(Stats::lengthOf(100, 100), 1.0);
+        QCOMPARE(Stats::lengthOf(25, 100), 0.25);
+        QCOMPARE(Stats::lengthOf(0, 100), 0.0);
+        // Where the most is 0, as where nothing has any minutes, there is
+        // nothing to measure against, and the length is 0.
+        QCOMPARE(Stats::lengthOf(0, 0), 0.0);
+    }
+
+    void theGroupsAndTheirTasksAreMeasuredAgainstTheLongestGroup()
+    {
+        // A new Pomo has no group to measure against: a length is 0.
+        Rig rig;
+        QCOMPARE(Stats::summary(rig.dir.path(), Stats::LastSevenDays, rig.now).length(0), 0.0);
+
+        // Four focus sessions of no task on the 10th of March, two for a
+        // local task and one for another; and on the 9th, two for the
+        // issues of a repository, of 30 minutes and of 20.
+        finish(rig, "", 4);
+        finish(rig, "Lecture 3", 2);
+        finish(rig, "Problem set 1");
+        writeHistory(rig, "2026-03-09T10:00:00\t30\tFix the crash on resume\tacme/app#12\n"
+                          "2026-03-09T11:00:00\t20\tDraw the icon\tacme/app#15\n");
+
+        // The longest group is as long as a row gets, and each other group
+        // as much shorter as it took less. A task is measured against the
+        // longest group too, not against its own: a task that took as long
+        // as a group is as long as that group, whichever group it is in.
+        QCOMPARE(lengthsOf(Stats::LastSevenDays, rig.dir, rig.now),
+                 (QStringList{"(no task): 100", "(local tasks): 75", "  Lecture 3: 50", "  Problem set 1: 25",
+                              "acme/app: 50", "  Fix the crash on resume: 30", "  Draw the icon: 20"}));
+        // The longest group is the period's: on the 9th the repository was
+        // the only one, and its tasks were measured against it.
+        QCOMPARE(lengthsOf(Stats::LastSevenDays, rig.dir, march(9, 23)),
+                 (QStringList{"acme/app: 100", "  Fix the crash on resume: 60", "  Draw the icon: 40"}));
+    }
+
     void theLastSevenDaysHaveABarForEachDayWithTodayLast()
     {
         Rig rig;
@@ -778,6 +844,63 @@ private slots:
         // A bar of seven days has the sessions of all seven.
         QCOMPARE(barsWithSessionsOf(Stats::AllTime, rig.dir, rig.now),
                  QStringList{"2026-03-10: 4 sessions, 155 min"});
+    }
+
+    void aPeriodCountsItsBarsWithFocusAndAllItsBars()
+    {
+        // A new Pomo has no history: none of the seven days had focus, none
+        // of the thirty, and not the one seven of all time.
+        Rig rig;
+        QCOMPARE(barsWithFocusOf(Stats::LastSevenDays, rig.dir, rig.now), QString("0 of 7"));
+        QCOMPARE(barsWithFocusOf(Stats::LastThirtyDays, rig.dir, rig.now), QString("0 of 30"));
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, rig.now), QString("0 of 1"));
+
+        // Two focus sessions on Tuesday the 10th of March, one on Thursday
+        // the 12th, and three on Monday the 16th, which is today: three of
+        // the seven days had focus, and three of the thirty. All time has
+        // one seven so far, which had.
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 2);
+        finish(rig, "Problem set 1");
+        daysLater(rig, 4);
+        finish(rig, "Lecture 3", 3);
+        QCOMPARE(barsWithFocusOf(Stats::LastSevenDays, rig.dir, rig.now), QString("3 of 7"));
+        QCOMPARE(barsWithFocusOf(Stats::LastThirtyDays, rig.dir, rig.now), QString("3 of 30"));
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, rig.now), QString("1 of 1"));
+
+        // On the 17th the 10th is one of the thirty days, and no longer of
+        // the seven. All time's sevens are counted back from the 17th: two,
+        // and both had focus. A week later the latest of three has had
+        // none, and so have the seven days.
+        QCOMPARE(barsWithFocusOf(Stats::LastSevenDays, rig.dir, march(17, 12)), QString("2 of 7"));
+        QCOMPARE(barsWithFocusOf(Stats::LastThirtyDays, rig.dir, march(17, 12)), QString("3 of 30"));
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, march(17, 12)), QString("2 of 2"));
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, march(24, 12)), QString("2 of 3"));
+        QCOMPARE(barsWithFocusOf(Stats::LastSevenDays, rig.dir, march(24, 12)), QString("0 of 7"));
+    }
+
+    void allTimeCountsEverySevenOfALongHistory()
+    {
+        // A focus session every seven days for a hundred and twenty sevens,
+        // more than two years, up to today, the 10th of March 2026: none in
+        // the twenty sevens from sixty sevens ago to seventy-nine.
+        Rig rig;
+        QByteArray history;
+        for (int seven = 119; seven >= 0; --seven) {
+            if (seven < 60 || seven >= 80)
+                history += QString("%1T12:00:00\t25\tLecture 3\n")
+                               .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
+                               .toUtf8();
+        }
+        writeHistory(rig, history);
+
+        // All time counts every one of the hundred and twenty sevens, the
+        // earliest as well as today's, and the hundred that had focus.
+        QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, rig.now), QString("100 of 120"));
+        // Of the same history the seven days had focus today alone, and the
+        // thirty on the five days a seven apart that end with today.
+        QCOMPARE(barsWithFocusOf(Stats::LastSevenDays, rig.dir, rig.now), QString("1 of 7"));
+        QCOMPARE(barsWithFocusOf(Stats::LastThirtyDays, rig.dir, rig.now), QString("5 of 30"));
     }
 
     void eachGroupAndEachOfItsTasksHaveTheirMinutesInEachBar()
