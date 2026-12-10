@@ -218,7 +218,7 @@ ColumnLayout {
         id: chart
         objectName: "days"
         Layout.fillWidth: true
-        implicitHeight: ground + 1 + 4 + small.height
+        implicitHeight: belowGround + small.height
 
         // The bars there is room for. All time can have more sevens than
         // can be told apart, at four pixels each: then it has the latest
@@ -251,6 +251,9 @@ ColumnLayout {
         // the rows, within bounds.
         readonly property real room: Math.round(Math.max(32, Math.min(56, view.height / 10)))
         readonly property real ground: 2 * small.height + 3 + room
+        // Where the words under that line begin: past the line, and a little
+        // room under it.
+        readonly property real belowGround: ground + 1 + 4
         // The room each bar has for its words, with some left between them.
         readonly property real slot: bars.length > 0 ? width / bars.length - 8 : 0
         // How the days of the week are named under the bars: as the
@@ -320,7 +323,7 @@ ColumnLayout {
             objectName: "since"
             visible: text !== ""
             anchors.left: parent.left
-            y: chart.ground + 1 + 4
+            y: chart.belowGround
             textFormat: Text.PlainText
             text: !chart.daily && chart.bars.length > 0 ? chart.date(chart.bars[0].begins) : ""
             font.pixelSize: 11
@@ -330,7 +333,7 @@ ColumnLayout {
             objectName: "until"
             visible: text !== ""
             anchors.right: parent.right
-            y: chart.ground + 1 + 4
+            y: chart.belowGround
             textFormat: Text.PlainText
             text: !chart.daily && chart.bars.length > 0 ? chart.date(chart.bars[chart.bars.length - 1].ends) : ""
             font.pixelSize: 11
@@ -383,7 +386,7 @@ ColumnLayout {
                         objectName: "under"
                         visible: text !== ""
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: chart.ground + 1 + 4
+                        y: chart.belowGround
                         textFormat: Text.PlainText
                         text: {
                             translator.language
