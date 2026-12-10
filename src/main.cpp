@@ -12,8 +12,6 @@
 #include <QJsonObject>
 #include <QDateTime>
 #include <QKeySequence>
-#include <QQmlApplicationEngine>
-#include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSocketNotifier>
@@ -21,24 +19,17 @@
 #include <QTextStream>
 #include <QThread>
 #include <QTimer>
-#include <QUrl>
 #include <csignal>
 #include <fcntl.h>
 #include <memory>
 #include <unistd.h>
 
-#include "alarm.h"
 #include "backend.h"
 #include "control.h"
 #include "github.h"
-#include "hooks.h"
-#include "quiet.h"
+#include "pomo.h"
 #include "stats.h"
-#include "statsmodel.h"
 #include "tasklist.h"
-#include "taskmodel.h"
-#include "theme.h"
-#include "translator.h"
 
 // A signal handler may do little more than write to a pipe; the event loop
 // reads the other end and quits from there.
@@ -451,6 +442,23 @@ int main(int argc, char *argv[]) {
         throwaway = std::make_unique<QTemporaryDir>();
         lookFiles = throwaway->path();
     }
+    Desktop desktop;
+    if (looking) {
+        desktop.runtimeDirectory = lookFiles + "/run";
+        // A look is silent and leaves Do Not Disturb alone: `true` stands in
+        // for the sound player and for the shell.
+        desktop.alarmPlayer = "true";
+        desktop.quietShell = "true";
+        // A look goes nowhere near GitHub, whatever its pomo.conf says: it runs
+        // no gh. It shows the issues its files hold and asks for no others, and
+        // with nobody to close an issue, none is marked done in it.
+        desktop.offline = true;
+        // A look runs nobody's scripts.
+        desktop.hooks = false;
+    } else {
+        // The one field the desktop fills in: left alone, it refreshes no bar.
+        desktop.controlShell = QStandardPaths::findExecutable("omarchy-shell");
+    }
 
     // One Pomo at a time: a second launch brings the first one forward.
     if (!looking && !hidden && Control::send("show"))
@@ -459,12 +467,11 @@ int main(int argc, char *argv[]) {
     // and the lock lets one in. It is taken before the timer is read: the
     // other one would count a focus session that ran out while Pomo was
     // closed, which is the first one's to count.
-    const QString runtime = looking ? lookFiles + "/run" : QString();
-    std::unique_ptr<QLockFile> lock = Control::claim(runtime);
+    std::unique_ptr<QLockFile> lock = Control::claim(desktop.runtimeDirectory);
     if (!lock) {
         // Another Pomo got there first, a moment ago: it has the timer.
         for (int attempt = 0; attempt < 20 && !hidden; ++attempt) {
-            if (Control::send("show", runtime))
+            if (Control::send("show", desktop.runtimeDirectory))
                 break;
             QThread::msleep(100);
         }
@@ -487,73 +494,20 @@ int main(int argc, char *argv[]) {
 
     QQuickStyle::setStyle("Material");
 
-    // Installed before anything is translated, and every qsTr() binding is
-    // re-evaluated when the Omarchy language changes.
-    Translator translator;
-    app.installTranslator(&translator);
-
-    Theme theme;
     Backend backend(looking ? lookFiles + "/pomo.conf" : QString(), {},
                     looking ? [](const QString &, const QString &) { return true; } : Backend::Notifier());
-    Control control(&backend, std::move(lock), runtime);
-    if (!control.listening())
+    Pomo pomo(&backend, std::move(lock), desktop);
+    if (!pomo.control.listening())
         QTextStream(stderr) << "pomo: couldn't open the control socket in " << Control::defaultDirectory()
                             << ", so pomo's commands and the bar widget won't reach this Pomo\n";
-    // A look is silent and leaves Do Not Disturb alone: `true` stands in for
-    // the sound player and for the shell.
-    Alarm alarm(&backend, looking ? "true" : QString());
-    Quiet quiet(&backend, looking ? "true" : QString());
-    if (!looking)
-        control.setShell(QStandardPaths::findExecutable("omarchy-shell"));
-    control.attach(&alarm, &quiet);
-    // A look runs nobody's scripts.
-    std::unique_ptr<Hooks> hooks;
-    if (!looking)
-        hooks = std::make_unique<Hooks>(&backend);
-    // The task list, a row for each task, for the window to show.
-    TaskModel tasks(&backend);
-    // And the stats, for its stats view.
-    StatsModel stats(&backend);
-    // A look goes nowhere near GitHub, whatever its pomo.conf says: it runs
-    // no gh. It shows the issues its files hold and asks for no others, and
-    // with nobody to close an issue, none is marked done in it.
-    GitHub github(&backend);
-    if (looking)
-        github.stayOffline();
     quitGracefully(&app);
 
-    QQmlApplicationEngine engine;
-    QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
-    // The phase name comes from C++, so nudge it to re-read on a switch.
-    QObject::connect(&translator, &Translator::changed, &backend, &Backend::stateChanged);
-    QObject::connect(&translator, &Translator::changed, &backend, &Backend::errorChanged);
-    QObject::connect(&translator, &Translator::changed, &alarm, &Alarm::changed);
-    QObject::connect(&translator, &Translator::changed, &quiet, &Quiet::changed);
-    QObject::connect(&translator, &Translator::changed, &github, &GitHub::errorChanged);
-    engine.rootContext()->setContextProperty("translator", &translator);
-    engine.rootContext()->setContextProperty("theme", &theme);
-    engine.rootContext()->setContextProperty("backend", &backend);
-    engine.rootContext()->setContextProperty("tasks", &tasks);
-    engine.rootContext()->setContextProperty("stats", &stats);
-    engine.rootContext()->setContextProperty("alarm", &alarm);
-    engine.rootContext()->setContextProperty("quiet", &quiet);
-    engine.rootContext()->setContextProperty("control", &control);
-    engine.rootContext()->setContextProperty("github", &github);
-    if (hidden)
-        engine.setInitialProperties({{"visible", false}});
-    engine.load(QUrl("qrc:/Main.qml"));
-    if (engine.rootObjects().isEmpty())
+    QQuickWindow *window = pomo.load(hidden);
+    if (!window)
         return 1;
-
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    QObject::connect(&control, &Control::quitRequested, &app, &QCoreApplication::quit);
+    QObject::connect(&pomo.control, &Control::quitRequested, &app, &QCoreApplication::quit);
     if (!firstCommand.isEmpty())
-        control.handle(firstCommand);
-    QObject::connect(&control, &Control::showRequested, window, [window] {
-        window->show();
-        window->raise();
-        window->requestActivate();
-    });
+        pomo.control.handle(firstCommand);
 
     // Looking: size the window to OMARCHY_LOOK_SIZE when given, press the keys
     // in OMARCHY_LOOK_KEYS through the window's Shortcuts, save the window once
