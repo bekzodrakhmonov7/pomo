@@ -280,16 +280,6 @@ static QList<int> markedOf(Stats::Period period, const QTemporaryDir &dir, qint6
     return marked;
 }
 
-// Writes lines to the history of a rig as a Pomo would have: when each
-// session ended, its minutes, and its task's name and id where it had a
-// task.
-static void writeHistory(Rig &rig, const QByteArray &lines)
-{
-    QFile history(rig.backend->historyFile());
-    QVERIFY(history.open(QIODevice::Append));
-    QCOMPARE(history.write(lines), lines.size());
-}
-
 // A history longer than a window has room for: a focus session of 25
 // minutes for a local task every seven days, for a hundred and twenty
 // sevens up to the rig's today, the 10th of March 2026, more than two years;
@@ -1011,14 +1001,7 @@ private slots:
         // more than two years, up to today, the 10th of March 2026: none in
         // the twenty sevens from sixty sevens ago to seventy-nine.
         Rig rig;
-        QByteArray history;
-        for (int seven = 119; seven >= 0; --seven) {
-            if (seven < 60 || seven >= 80)
-                history += QString("%1T12:00:00\t25\tLecture 3\n")
-                               .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
-                               .toUtf8();
-        }
-        writeHistory(rig, history);
+        aHundredAndTwentySevens(rig);
 
         // All time counts every one of the hundred and twenty sevens, the
         // earliest as well as today's, and the hundred that had focus.

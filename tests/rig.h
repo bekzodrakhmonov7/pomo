@@ -157,6 +157,16 @@ inline void daysLater(Rig &rig, int days) {
     rig.backend->toggle();
 }
 
+// Writes lines to the history of a rig as a Pomo would have: when each
+// session ended, its minutes, and its task's name and id where it had a
+// task. With a Pomo open on the rig, behind its back: its stats have them
+// only once they are added up anew.
+inline void writeHistory(Rig &rig, const QByteArray &lines) {
+    QFile history(rig.backend->historyFile());
+    QVERIFY(history.open(QIODevice::Append));
+    QCOMPARE(history.write(lines), lines.size());
+}
+
 // A program for the tests to hand over in place of a real one.
 inline QString script(const QString &path, const QByteArray &body) {
     writeFile(path, "#!/bin/sh\n" + body);

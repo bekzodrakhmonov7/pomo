@@ -100,6 +100,12 @@ once the issue is in the task list: before GitHub's answer is in, the title
 adds a local task of that name. Wait for the issue's row first, as
 `anIssuesSessionsCountForItsRepository` does.
 
+Sessions on days long gone are lines written to the history as a Pomo
+writes them, when each ended, its minutes, and its task's name and id:
+`writeHistory(rig, "2026-03-09T10:00:00\t25\tLecture 3\n")`. With a window
+open on the rig they are written behind its back, and its stats have them
+once they are added up anew.
+
 The smoke script has no clock to move. It writes a `timer.json` that runs
 out in three seconds and starts `pomo resume &`, and where only the stats
 matter it appends lines to `history.log`.
@@ -295,7 +301,8 @@ bin/build && TZ=America/Phoenix QT_QPA_PLATFORM=offscreen prlimit --core=1:1 bui
   number, and for what is written by them, with a `QTRY_`. All time has as
   many of its latest sevens as there is room for, four pixels each: a
   window narrowed has fewer bars, cut from the stats Pomo has, without
-  reading the history again.
+  reading the history again. `aHundredAndTwentySevensOfTwoRows` is a
+  history longer than a window has room for, to hand to a `Window`.
 - A row of each kind, each with tasks to open, is `assignThreeIssues`
   handed to the `Window` and `finishTenSessions(w.rig)` once its issues are
   in.

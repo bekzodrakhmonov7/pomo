@@ -274,6 +274,22 @@ static void fortyDaysWithIssues(Rig &rig)
     finish(rig, "Lecture 3");
 }
 
+// A history longer than a window has room for, of two rows: a focus session
+// of 25 minutes for a local task every seven days for a hundred and twenty
+// sevens, up to today, the 10th of March 2026, and one of no task today. All
+// time has a bar for each of the sevens, of twenty-five minutes, but fifty
+// for the one that ends today. Handed to a Window, to be done before it
+// opens.
+static void aHundredAndTwentySevensOfTwoRows(Rig &rig)
+{
+    QByteArray history;
+    for (int seven = 119; seven >= 0; --seven)
+        history += QString("%1T12:00:00\t25\tLecture 3\n")
+                       .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
+                       .toUtf8();
+    writeHistory(rig, history + "2026-03-10T11:00:00\t25\n");
+}
+
 // Three issues assigned to me, in two repositories: "Fix the crash on
 // resume" and "Draw the icon" in acme/app, and "Write up the meeting" in
 // home/notes. Handed to a Window, to be done before it opens.
@@ -2923,15 +2939,7 @@ private slots:
         // and twenty sevens, up to today, the 10th of March 2026, and one of
         // no task today: every seven has twenty-five minutes, and the one
         // that ends today fifty.
-        Window w([](Rig &rig) {
-            QFile history(rig.backend->historyFile());
-            QVERIFY(history.open(QIODevice::Append));
-            for (int seven = 119; seven >= 0; --seven)
-                history.write(QString("%1T12:00:00\t25\tLecture 3\n")
-                                  .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
-                                  .toUtf8());
-            history.write("2026-03-10T11:00:00\t25\n");
-        });
+        Window w(aHundredAndTwentySevensOfTwoRows);
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTest::keyClick(w.window, Qt::Key_G);
@@ -2953,10 +2961,7 @@ private slots:
         const QStringList said = rows(w);
         QCOMPARE(rows(w, "cursor"), QStringList{said.value(1)});
         const QPointer<QQuickItem> first = groups(w).value(0), second = groups(w).value(1);
-        QFile history(w.rig.backend->historyFile());
-        QVERIFY(history.open(QIODevice::Append));
-        history.write("2025-12-30T12:00:00\t100\tLecture 3\n");
-        history.close();
+        writeHistory(w.rig, "2025-12-30T12:00:00\t100\tLecture 3\n");
 
         // A narrower window has room for seventy-eight. The chart is cut
         // anew from the stats Pomo has: the tallest is the last still. The
@@ -3645,15 +3650,7 @@ private slots:
         // A focus session for a local task every seven days for a hundred
         // and twenty sevens, up to today, the 10th of March 2026, and one of
         // no task today.
-        Window w([](Rig &rig) {
-            QFile history(rig.backend->historyFile());
-            QVERIFY(history.open(QIODevice::Append));
-            for (int seven = 119; seven >= 0; --seven)
-                history.write(QString("%1T12:00:00\t25\tLecture 3\n")
-                                  .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
-                                  .toUtf8());
-            history.write("2026-03-10T11:00:00\t25\n");
-        });
+        Window w(aHundredAndTwentySevensOfTwoRows);
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTest::keyClick(w.window, Qt::Key_G);
@@ -3672,10 +3669,7 @@ private slots:
         const QStringList said = rows(w);
         QCOMPARE(rows(w, "cursor"), QStringList{said.value(1)});
         const QPointer<QQuickItem> first = groups(w).value(0), second = groups(w).value(1);
-        QFile history(w.rig.backend->historyFile());
-        QVERIFY(history.open(QIODevice::Append));
-        history.write("2026-03-10T11:30:00\t25\n");
-        history.close();
+        writeHistory(w.rig, "2026-03-10T11:30:00\t25\n");
 
         // A wider window has room for ninety-eight. The sparks are cut anew
         // in the rows that were there: they say what they said, the cursor
