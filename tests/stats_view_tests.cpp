@@ -2042,6 +2042,67 @@ private slots:
         QVERIFY(list->property("atYBeginning").toBool());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void aRowOpenedLowInTheListBringsItsTasksInSight()
+    {
+        // Ten repositories, an issue in each, and ten local tasks, with
+        // focus sessions of five minutes: one for each local task, and
+        // eleven for the first repository's issue, twelve for the second's
+        // and so on to twenty for the tenth's. The local tasks are the last
+        // row, and the first repository's the one above it.
+        Window w(assignTenIssues);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.tasks.rowCount(), 10);
+        w.rig.backend->adjust(-20);
+        for (int n = 1; n <= 10; ++n)
+            finish(w.rig, QString("Issue %1").arg(n), n + 10);
+        for (int n = 1; n <= 10; ++n)
+            finish(w.rig, QString("Lecture %1").arg(n));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QQuickItem *list = part(w, "groups");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 11);
+        QTRY_VERIFY(list->height() > 0);
+        // The rows in sight, from the top down, as listed() has them.
+        const auto inSightNow = [&] {
+            QStringList shown;
+            for (QQuickItem *row : everyRow(w)) {
+                if (inSight(row, list))
+                    shown << (row->objectName() == "groupTask" ? "  " : "") + says(row, "name");
+            }
+            return shown;
+        };
+
+        // The cursor goes down to the first repository's row, which the
+        // list scrolls to the bottom of its room.
+        for (int press = 0; press < 9; ++press)
+            QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"acme/app1 · 55 min · 7%"});
+        QTRY_COMPARE(inSightNow().last(), QString("acme/app1"));
+
+        // Opened, its one task comes into sight under it, and the row stays
+        // in sight.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(inSightNow().mid(inSightNow().size() - 2), (QStringList{"acme/app1", "  Issue 1"}));
+        QCOMPARE(listed(w, "cursor"), QStringList{"acme/app1 · 55 min · 7%"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(list->property("count").toInt(), 11);
+
+        // The local tasks have more tasks than the list has room for.
+        // Opened, the row goes up to the top of the list, with as many of
+        // its tasks under it as there is room for, the first first.
+        QTest::keyClick(w.window, Qt::Key_Down);
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"Local tasks · 50 min · 6%"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(list->property("count").toInt(), 21);
+        QTRY_COMPARE(inSightNow().value(0), QString("Local tasks"));
+        QVERIFY(inSightNow().size() > 3);
+        for (int n = 1; n < inSightNow().size(); ++n)
+            QCOMPARE(inSightNow().at(n), QString("  Lecture %1").arg(n));
+        QCOMPARE(listed(w, "cursor"), QStringList{"Local tasks · 50 min · 6%"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)

@@ -79,10 +79,14 @@ ColumnLayout {
 
     // Opens the group in a row into its tasks, or closes it, and puts the
     // cursor on it. The rows of its tasks come in under it, or leave, and
-    // the rows above stay where they are.
+    // the rows above stay where they are; the tasks that came in are
+    // brought in sight.
     function openOrClose(row) {
         cursor = row
+        const rows = list.count
         stats.openOrClose(row)
+        if (list.count > rows)
+            list.showOpened(row, list.count - rows)
     }
 
     // The stats view's shortcuts. They are off while the shortcuts are over
@@ -255,14 +259,27 @@ ColumnLayout {
             // made, and the first move can stop short of the end: it is made
             // twice.
             function reveal() {
-                if (height > 0) {
-                    for (let twice = 0; twice < 2; ++twice) {
-                        forceLayout()
-                        positionViewAtIndex(view.cursor, ListView.Contain)
-                    }
+                if (height > 0)
+                    bringInSight(view.cursor)
+            }
+            function bringInSight(row) {
+                for (let twice = 0; twice < 2; ++twice) {
+                    forceLayout()
+                    positionViewAtIndex(row, ListView.Contain)
                 }
             }
             onHeightChanged: reveal()
+
+            // Brings the tasks of a row that has just opened in sight under
+            // it, as many of them as there is room for with the row itself
+            // in sight: a row opened low in the list would otherwise open
+            // out of sight.
+            function showOpened(row, tasks) {
+                if (height > 0) {
+                    bringInSight(row + tasks)
+                    bringInSight(row)
+                }
+            }
 
             // A language read from the other side turns the list around,
             // which makes its rows anew.
