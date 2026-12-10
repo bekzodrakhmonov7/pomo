@@ -132,9 +132,11 @@ shows the built Pomo run each program the description names there, and
 `hyprctl` in a look it draws in a made-up Hyprland session. `paplay` and
 `notify-send`, named only where `pw-play` or Omarchy's sender is missing,
 are chosen in `desktop_tests`, and no built Pomo runs them in a test. The
-commands' own programs are `main()`'s too, looked up there and not in
-`Desktop`: `omarchy` for `widget install` and `widget remove`, and `pomo`
-for a command that starts a Pomo out of sight.
+commands' own programs are `main()`'s too, named there and not in
+`Desktop`: `omarchy` for `widget install` and `widget remove`;
+`omarchy-shell` for `widget install` as well, which has the shell look for
+the new widget (`omarchy-shell shell rescanPlugins`); and `pomo` for a
+command that starts a Pomo out of sight.
 
 `src/resources.qrc` lists each file by name. A catalog left out of it
 passes the catalog tests, which read `src/i18n` from the disk, and is
