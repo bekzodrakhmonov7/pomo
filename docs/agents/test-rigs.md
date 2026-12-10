@@ -373,6 +373,9 @@ outcome depends on it says which it means with a `Hyprland` of the rig,
 `Hyprland hyprland("pomo-tests")` or `Hyprland none`, which puts the
 variable back when it goes. Every test of `desktop_tests` that compares a
 whole description does, and so does `themeAsksOnlyTheHyprlandItIsHanded`.
+`Hyprland` is a `Variable` of the rig, which sets or unsets any variable
+while it lasts and puts it back as it was, set or unset: `desktop_tests`
+moves `HOME` with one, and a `StandIns` the `PATH`.
 
 ## Waiting on real things
 

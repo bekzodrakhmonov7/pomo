@@ -706,26 +706,31 @@ inline QMap<QString, bool> translatables(const QString &folder, QStringList *pro
     return found;
 }
 
+// A variable of the environment as a test wants it while this lasts: set to
+// the value given, or unset when it is given none. It is put back as it was,
+// set or unset, when this goes: in a test program, as the guard left it.
+struct Variable {
+    const char *const name;
+    const bool wasSet = qEnvironmentVariableIsSet(name);
+    const QByteArray before = qgetenv(name);
+    explicit Variable(const char *name) : name(name) { qunsetenv(name); }
+    Variable(const char *name, const QString &value) : name(name) { qputenv(name, value.toUtf8()); }
+    ~Variable() {
+        if (wasSet)
+            qputenv(name, before);
+        else
+            qunsetenv(name);
+    }
+};
+
 // Hyprland's instance variable, which says that the session is Hyprland's,
 // as a test wants it: set to the made-up instance given, or unset when none
 // is. The guard leaves it as the session has it, set in the maintainer's
 // and unset in CI's and the smoke script's, so a test whose outcome depends
-// on it says which it means. It is put back when this goes.
-struct Hyprland {
-    const bool wasSet = qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE");
-    const QByteArray before = qgetenv("HYPRLAND_INSTANCE_SIGNATURE");
-    explicit Hyprland(const QByteArray &instance = {}) {
-        if (instance.isEmpty())
-            qunsetenv("HYPRLAND_INSTANCE_SIGNATURE");
-        else
-            qputenv("HYPRLAND_INSTANCE_SIGNATURE", instance);
-    }
-    ~Hyprland() {
-        if (wasSet)
-            qputenv("HYPRLAND_INSTANCE_SIGNATURE", before);
-        else
-            qunsetenv("HYPRLAND_INSTANCE_SIGNATURE");
-    }
+// on it says which it means.
+struct Hyprland : Variable {
+    Hyprland() : Variable("HYPRLAND_INSTANCE_SIGNATURE") {}
+    explicit Hyprland(const QString &instance) : Variable("HYPRLAND_INSTANCE_SIGNATURE", instance) {}
 };
 
 // What the test class of every test program is: each file of tests is a

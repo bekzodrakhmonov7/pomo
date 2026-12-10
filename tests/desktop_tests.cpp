@@ -7,27 +7,13 @@
 // when this goes.
 struct StandIns {
     QTemporaryDir dir;
-    QByteArray before = qgetenv("PATH");
+    const Variable path{"PATH", dir.path()};
     explicit StandIns(const QStringList &leftOut = {}) {
         for (const char *program : Desktop::programs) {
             if (!leftOut.contains(program))
                 script(dir.filePath(program), "exit 1\n");
         }
-        qputenv("PATH", dir.path().toUtf8());
     }
-    ~StandIns() { qputenv("PATH", before); }
-};
-
-// A variable of the environment set while this lasts, and put back when it
-// goes: in a test program, to what the guard set.
-struct Variable {
-    const char *name;
-    const QByteArray before;
-    Variable(const char *name, const QString &value) : name(name), before(qgetenv(name))
-    {
-        qputenv(name, value.toUtf8());
-    }
-    ~Variable() { qputenv(name, before); }
 };
 
 // A stand-in for a program of the desktop, under its name in a folder of
