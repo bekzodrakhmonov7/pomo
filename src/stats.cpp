@@ -8,6 +8,7 @@
 #include <QSet>
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 namespace {
 
@@ -231,7 +232,8 @@ void addBarsTo(QVector<Stats::Group> &groups, const Bars &bars, const QVector<Se
 }
 
 // The hours of a day, as Stats::Hour describes them, with the minutes of
-// those sessions in each.
+// those sessions in each: all twenty-four, from the one that begins at four
+// in the morning.
 QVector<Stats::Hour> hoursOf(const QVector<Session> &sessions) {
     // Seconds first, since a session ends on a second of its own, and each
     // hour's minutes are rounded once they are all in.
@@ -259,6 +261,65 @@ QVector<Stats::Hour> hoursOf(const QVector<Session> &sessions) {
         hours.append(hour);
     }
     return hours;
+}
+
+// The minutes of an hour on all the days of the week.
+int minutesOf(const Stats::Hour &hour) {
+    return std::accumulate(hour.minutes.begin(), hour.minutes.end(), 0);
+}
+
+// The hours that are shown whatever the focus was, by their place among the
+// hours of a day: from the one that begins at seven in the morning to the
+// one that ends at eleven at night.
+const int Morning = 7 - DayTurns, Night = 22 - DayTurns;
+
+// When the focus of those sessions was, added to the stats of their period
+// as Stats::Summary has it: the hours shown, each marked and measured, and
+// the busiest two.
+void addHoursTo(Stats::Summary &summary, const QVector<Session> &sessions) {
+    QVector<Stats::Hour> hours = hoursOf(sessions);
+
+    // The busiest two are found among every hour of the day, and only then
+    // are the hours that aren't shown left out: the first of the two may be
+    // one of those, with no minutes of its own before an hour that has
+    // them. Of pairs that tie, the earliest.
+    int busiest = -1;
+    for (int place = 0; place + 1 < hours.size(); ++place) {
+        const int pair = minutesOf(hours.at(place)) + minutesOf(hours.at(place + 1));
+        if (pair > summary.busiestMinutes) {
+            busiest = place;
+            summary.busiestMinutes = pair;
+        }
+    }
+    if (busiest >= 0) {
+        summary.busiestClock = hours.at(busiest).clock;
+        hours[busiest].busiest = true;
+        hours[busiest + 1].busiest = true;
+    }
+
+    // Each hour against the most an hour has on all the days, and on each
+    // day against the most one hour has on one day.
+    int mostInAnHour = 0, mostInADay = 0;
+    for (const Stats::Hour &hour : hours) {
+        mostInAnHour = std::max(mostInAnHour, minutesOf(hour));
+        mostInADay = std::max(mostInADay, *std::max_element(hour.minutes.begin(), hour.minutes.end()));
+    }
+    for (Stats::Hour &hour : hours) {
+        hour.length = Stats::lengthOf(minutesOf(hour), mostInAnHour);
+        for (int weekday = 0; weekday < 7; ++weekday)
+            hour.strengths[weekday] = Stats::lengthOf(hour.minutes.at(weekday), mostInADay);
+    }
+
+    // Seven to eleven, and back to the earliest hour and on to the latest
+    // that had focus, with every hour between.
+    int first = Morning, last = Night;
+    for (int place = 0; place < hours.size(); ++place) {
+        if (minutesOf(hours.at(place)) > 0) {
+            first = std::min(first, place);
+            last = std::max(last, place);
+        }
+    }
+    summary.hours = hours.mid(first, last - first + 1);
 }
 
 // How many days in a row have a session, of those days, counting back from
@@ -380,7 +441,7 @@ Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint
                                               [](const Bar &bar) { return bar.minutes > 0; }));
     summary.groups = byRepositoryOf(sessions, tasks);
     addBarsTo(summary.groups, bars, sessions, tasks);
-    summary.hours = hoursOf(sessions);
+    addHoursTo(summary, sessions);
 
     // The period before is as many days, ending the day before this one's
     // first.
@@ -407,16 +468,6 @@ Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint
     const qint64 over = period == AllTime ? std::max<qint64>(1, summary.first.isValid() ? summary.first.daysTo(today) + 1 : 1)
                                           : days;
     summary.daily = int(std::lround(double(summary.minutes) / over));
-
-    for (int place = 0; place + 1 < summary.hours.size(); ++place) {
-        int pair = 0;
-        for (int weekday = 0; weekday < 7; ++weekday)
-            pair += summary.hours.at(place).minutes.at(weekday) + summary.hours.at(place + 1).minutes.at(weekday);
-        if (pair > summary.busiestMinutes) {
-            summary.busiest = place;
-            summary.busiestMinutes = pair;
-        }
-    }
 
     bool found = false;
     for (const Group &group : summary.groups) {

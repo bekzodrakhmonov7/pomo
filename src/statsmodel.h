@@ -50,7 +50,7 @@ class StatsModel : public QAbstractListModel {
     Q_PROPERTY(int run READ run NOTIFY changed)
     Q_PROPERTY(int longest READ longest NOTIFY changed)
     Q_PROPERTY(QVariantList hours READ hours NOTIFY changed)
-    Q_PROPERTY(int busiest READ busiest NOTIFY changed)
+    Q_PROPERTY(int busiestClock READ busiestClock NOTIFY changed)
     Q_PROPERTY(int busiestShare READ busiestShare NOTIFY changed)
     Q_PROPERTY(QVariantMap top READ top NOTIFY changed)
 
@@ -119,15 +119,17 @@ public:
     // a row: of the whole history, whatever the period.
     int run() const { return m_stats.run; }
     int longest() const { return m_stats.longest; }
-    // When the focus of the period was: the hours of a day, from four in
-    // the morning on, each with the hour of the clock it begins at as
-    // "clock", and as "minutes" its minutes on each day of the week,
-    // Monday's first.
+    // When the focus of the period was: the hours of a day that the stats
+    // show, the earliest first, each with the hour of the clock it begins
+    // at as "clock", as "minutes" its minutes on each day of the week,
+    // Monday's first, as "busiest" whether it is one of the two busiest,
+    // and as "length" and "strengths" how long it is on all the days and
+    // how strong on each, as the stats measure them.
     QVariantList hours() const;
     // The two neighbouring hours with the most minutes between them: the
-    // place of the first among the hours, -1 where no hour has any, and
+    // hour of the clock the first begins at, -1 where no hour has any, and
     // their share of the period's total.
-    int busiest() const { return m_stats.busiest; }
+    int busiestClock() const { return m_stats.busiestClock; }
     int busiestShare() const { return m_stats.share(m_stats.busiestMinutes); }
     // The task the period has the most minutes of, whatever its group: its
     // "name" and its "minutes". Empty where no session of the period has a

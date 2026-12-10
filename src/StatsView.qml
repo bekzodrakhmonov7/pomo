@@ -240,7 +240,9 @@ Item {
 
     // The bar of the chart and the hour of a day the pointer is over: what
     // the line over each chart then says, in place of what it says of the
-    // whole period. -1 where it is over none.
+    // whole period. The hour is the hour of the clock it begins at, and its
+    // day a day of the week, as dayName() counts them. -1 where it is over
+    // none.
     property int hoveredBar: -1
     property int hoveredHour: -1
     property int hoveredDay: -1
@@ -713,15 +715,16 @@ Item {
                     takeaway: {
                         translator.language
                         if (view.hoveredHour >= 0 && view.hoveredDay >= 0) {
-                            const hour = stats.hours[view.hoveredHour]
-                            const minutes = hour.minutes[(view.hoveredDay + 6) % 7]
+                            // An hour the stats no longer show had no focus.
+                            const hour = stats.hours.find(hour => hour.clock === view.hoveredHour)
+                            const minutes = hour ? hour.minutes[(view.hoveredDay + 6) % 7] : 0
                             const day = view.days === 7 ? Qt.locale().dayName(view.hoveredDay, Locale.LongFormat) : view.everyDay(view.hoveredDay)
-                            return view.capitalized(qsTr("%1, %2 to %3").arg(day).arg(view.clockTime(hour.clock)).arg(view.clockTime(hour.clock + 1)))
+                            return view.capitalized(qsTr("%1, %2 to %3").arg(day).arg(view.clockTime(view.hoveredHour)).arg(view.clockTime(view.hoveredHour + 1)))
                                 + " · " + (minutes > 0 ? view.window.span(minutes) : qsTr("no focus"))
                         }
-                        if (stats.busiest < 0)
+                        if (stats.busiestClock < 0)
                             return ""
-                        const clock = stats.hours[stats.busiest].clock
+                        const clock = stats.busiestClock
                         return qsTr("Busiest from %1 to %2, with %3 of the focus").arg(view.clockTime(clock)).arg(view.clockTime(clock + 2))
                             .arg(qsTr("%1%").arg(view.window.digits(stats.busiestShare)))
                     }
@@ -730,34 +733,20 @@ Item {
                     // the order the language's week has them, with a cell
                     // for each hour of the day, as strong as its minutes;
                     // over the rows, the minutes of each hour on all the
-                    // days, the two busiest marked. The hours from seven in
-                    // the morning to eleven at night are there whatever the
-                    // focus was, and those before and after where the focus
-                    // was in them; those after midnight, up to four, are the
-                    // evening's, at the end of the row of the day before.
+                    // days, the two busiest marked. The stats choose the
+                    // hours, from seven in the morning to eleven at night
+                    // and those before and after where the focus was in
+                    // them, and say how long and how strong each is; those
+                    // after midnight, up to four, are the evening's, at the
+                    // end of the row of the day before.
                     Item {
                         id: grid
                         objectName: "hours"
                         width: parent.width
                         height: histogram.height + 7 * (2 + cell) + 6 + 12
 
-                        // The places of the first hour and the last among
-                        // the stats' hours, which begin at four.
-                        readonly property int from: {
-                            for (let place = 0; place < 3; ++place) {
-                                if (stats.hours[place].minutes.some(minutes => minutes > 0))
-                                    return place
-                            }
-                            return 3
-                        }
-                        readonly property int to: {
-                            for (let place = 23; place > 18; --place) {
-                                if (stats.hours[place].minutes.some(minutes => minutes > 0))
-                                    return place
-                            }
-                            return 18
-                        }
-                        readonly property var shown: stats.hours.slice(from, to + 1)
+                        // The hours shown, the earliest first.
+                        readonly property var hours: stats.hours
                         // The days of the week from the top, Sunday as 0 and
                         // Monday as 1, as dayName() counts them. English
                         // weeks begin on Monday.
@@ -766,16 +755,10 @@ Item {
                             const first = translator.language === "en" ? 1 : Qt.locale().firstDayOfWeek
                             return [0, 1, 2, 3, 4, 5, 6].map(day => (first + day) % 7)
                         }
-                        // Each hour's minutes on all of the days, and the
-                        // most of those, and the most one hour has on one
-                        // day, which the strongest cell stands for.
-                        readonly property var totals: shown.map(hour => hour.minutes.reduce((sum, minutes) => sum + minutes, 0))
-                        readonly property int mostInAnHour: Math.max(1, ...totals)
-                        readonly property int mostInACell: Math.max(1, ...shown.map(hour => Math.max(...hour.minutes)))
                         // The room the names of the days take, and each hour's,
                         // with the gap before it.
                         readonly property real names: 34
-                        readonly property real column: (width - names) / shown.length - 2
+                        readonly property real column: (width - names) / hours.length - 2
                         readonly property real cell: view.grow(14, 0.014, 24)
                         // The format the days are named in: as the language
                         // shortens them, or by their narrowest name where
@@ -803,29 +786,25 @@ Item {
 
                             Item { width: grid.names - 2; height: 1 }
                             Repeater {
-                                model: grid.shown.length
+                                model: grid.hours
                                 delegate: Item {
                                     id: hourOfAllDays
-                                    required property int index
-                                    readonly property int place: grid.from + index
-                                    // While the hours shown change, an hour
-                                    // may be asked for that is gone.
-                                    readonly property int minutes: grid.totals[index] ?? 0
+                                    required property var modelData
                                     width: grid.column
                                     height: histogram.height
 
                                     Rectangle {
                                         objectName: "hourBar"
                                         // The hour of the clock it begins at.
-                                        readonly property int clock: stats.hours[hourOfAllDays.place].clock
-                                        readonly property bool busiest: hourOfAllDays.place === stats.busiest || hourOfAllDays.place === stats.busiest + 1
+                                        readonly property int clock: hourOfAllDays.modelData.clock
+                                        readonly property bool busiest: hourOfAllDays.modelData.busiest
                                         anchors.bottom: parent.bottom
                                         width: parent.width
-                                        height: hourOfAllDays.minutes > 0 ? Math.max(2, parent.height * hourOfAllDays.minutes / grid.mostInAnHour) : 0
+                                        height: hourOfAllDays.modelData.length > 0 ? Math.max(2, parent.height * hourOfAllDays.modelData.length) : 0
                                         topLeftRadius: Math.min(2, width / 2)
                                         topRightRadius: Math.min(2, width / 2)
                                         color: theme.accent
-                                        opacity: busiest && stats.busiest >= 0 ? 1 : 0.4
+                                        opacity: busiest ? 1 : 0.4
                                     }
                                 }
                             }
@@ -863,27 +842,29 @@ Item {
                                         color: view.window.soft(0.65)
                                     }
                                     Repeater {
-                                        model: grid.shown
+                                        model: grid.hours
                                         delegate: Rectangle {
                                             id: hour
                                             objectName: "cell"
                                             required property int index
                                             required property var modelData
                                             // The hour of the clock it begins at,
-                                            // and the minutes of it on that day.
+                                            // the minutes of it on that day,
+                                            // and how strong those are.
                                             readonly property int clock: modelData.clock
                                             readonly property int minutes: modelData.minutes[weekday.day]
-                                            readonly property bool hovered: view.hoveredHour === grid.from + index && view.hoveredDay === weekday.modelData
+                                            readonly property real strength: modelData.strengths[weekday.day]
+                                            readonly property bool hovered: view.hoveredHour === clock && view.hoveredDay === weekday.modelData
                                             width: grid.column
                                             height: grid.cell
                                             radius: 2
-                                            color: minutes > 0 ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2 + 0.8 * minutes / grid.mostInACell)
+                                            color: minutes > 0 ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2 + 0.8 * strength)
                                                 : view.window.ink(0.06)
 
                                             HoverHandler {
                                                 onHoveredChanged: {
                                                     if (hovered) {
-                                                        view.hoveredHour = grid.from + hour.index
+                                                        view.hoveredHour = hour.clock
                                                         view.hoveredDay = weekday.modelData
                                                     } else if (hour.hovered) {
                                                         view.hoveredHour = -1
@@ -919,7 +900,7 @@ Item {
 
                             Item { width: grid.names - 2; height: 1 }
                             Repeater {
-                                model: grid.shown
+                                model: grid.hours
                                 delegate: Item {
                                     required property var modelData
                                     width: grid.column

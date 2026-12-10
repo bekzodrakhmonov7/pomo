@@ -106,10 +106,13 @@ QVariantList StatsModel::periods() const {
 QVariantList StatsModel::hours() const {
     QVariantList hours;
     for (const Stats::Hour &hour : m_stats.hours) {
-        QVariantList minutes;
+        QVariantList minutes, strengths;
         for (const int each : hour.minutes)
             minutes << each;
-        hours << QVariantMap{{"clock", hour.clock}, {"minutes", minutes}};
+        for (const double each : hour.strengths)
+            strengths << each;
+        hours << QVariantMap{{"clock", hour.clock}, {"minutes", minutes}, {"busiest", hour.busiest},
+                             {"length", hour.length}, {"strengths", strengths}};
     }
     return hours;
 }
