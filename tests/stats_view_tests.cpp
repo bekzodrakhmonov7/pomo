@@ -482,10 +482,12 @@ private slots:
         QCOMPARE(filled(made.at(2)), 0.5);
         QCOMPARE(filled(made.at(3)), 0.25);
         // The tracks are one length, and stay inside the window.
+        const QQuickItem *firstTrack = item(made.first(), "track");
+        QVERIFY(firstTrack);
         for (QQuickItem *row : made) {
             QQuickItem *track = item(row, "track");
             QVERIFY(track);
-            QCOMPARE(track->width(), item(made.first(), "track")->width());
+            QCOMPARE(track->width(), firstTrack->width());
             QVERIFY(track->mapToScene(QPointF()).x() >= 28);
             QVERIFY(track->mapToScene(QPointF(track->width(), 0)).x() <= w.window->width() - 28);
         }
@@ -511,14 +513,19 @@ private slots:
             QTest::keyClick(w.window, Qt::Key_G);
             QTRY_COMPARE(rows(w), (QStringList{"Local tasks · 4 h 35 min · 92%", "No task · 25 min · 8%"}));
             const QList<QQuickItem *> made = groups(w);
+            QCOMPARE(made.size(), 2);
+            QQuickItem *firstShare = item(made.at(0), "share"), *firstTime = item(made.at(0), "time");
+            QQuickItem *firstTrack = item(made.at(0), "track");
+            QQuickItem *secondShare = item(made.at(1), "share"), *secondTime = item(made.at(1), "time");
+            QVERIFY(firstShare && firstTime && firstTrack && secondShare && secondTime);
 
             // The shares end in one line, at the end of the row, and so do
             // the times before them, however wide the share beside each is
             // written.
-            QTRY_COMPARE(right(item(made.at(0), "share")), right(item(made.at(0), "track")));
-            QCOMPARE(right(item(made.at(1), "share")), right(item(made.at(0), "share")));
-            QCOMPARE(right(item(made.at(1), "time")), right(item(made.at(0), "time")));
-            times = right(item(made.at(0), "time"));
+            QTRY_COMPARE(right(firstShare), right(firstTrack));
+            QCOMPARE(right(secondShare), right(firstShare));
+            QCOMPARE(right(secondTime), right(firstTime));
+            times = right(firstTime);
             QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
         }
 
@@ -529,9 +536,12 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTest::keyClick(w.window, Qt::Key_G);
         QTRY_COMPARE(rows(w), QStringList{"Local tasks · 25 min · 100%"});
-        QQuickItem *share = item(groups(w).first(), "share");
-        QTRY_COMPARE(right(item(groups(w).first(), "time")), times);
-        QCOMPARE(right(share), right(item(groups(w).first(), "track")));
+        QQuickItem *row = groups(w).value(0);
+        QVERIFY(row);
+        QQuickItem *share = item(row, "share"), *time = item(row, "time"), *track = item(row, "track");
+        QVERIFY(share && time && track);
+        QTRY_COMPARE(right(time), times);
+        QCOMPARE(right(share), right(track));
         QVERIFY(share->width() >= share->property("implicitWidth").toReal());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
@@ -573,7 +583,7 @@ private slots:
         for (int row = 0; row < 10; ++row) {
             QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(row)});
             QVERIFY(underTheCursor(w));
-            QTRY_VERIFY(inSight(underTheCursor(w), list));
+            QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), list));
             QTest::keyClick(w.window, row % 2 ? Qt::Key_J : Qt::Key_Down);
         }
         QCOMPARE(rows(w, "cursor"), QStringList{all.last()});
@@ -583,7 +593,7 @@ private slots:
         for (int row = 9; row >= 0; --row) {
             QTRY_COMPARE(rows(w, "cursor"), QStringList{all.at(row)});
             QVERIFY(underTheCursor(w));
-            QTRY_VERIFY(inSight(underTheCursor(w), list));
+            QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), list));
             QTest::keyClick(w.window, row % 2 ? Qt::Key_K : Qt::Key_Up);
         }
         QCOMPARE(rows(w, "cursor"), QStringList{all.first()});
@@ -872,22 +882,30 @@ private slots:
         QCOMPARE(says(w, "heading"), QString("Stats"));
 
         // The parts of the second row, whose bar is the shorter one, as
-        // they are now: a list that turns around makes its rows anew.
-        const auto of = [&](const char *name) { return item(groups(w).value(1), name); };
+        // they are now: a list that turns around makes its rows anew. None
+        // while there is no second row: whole() says that each part is
+        // there, and is asked before they are read.
+        const auto of = [&](const char *name) {
+            QQuickItem *row = groups(w).value(1);
+            return row ? item(row, name) : nullptr;
+        };
+        const auto whole = [&] { return of("bar") && of("track") && of("name") && of("time") && of("share"); };
         const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
         const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
         const auto colour = [](QQuickItem *of) { return of->property("color").value<QColor>(); };
+        QQuickItem *heading = part(w, "heading"), *total = part(w, "total");
+        QVERIFY(whole() && heading && total);
 
         // The bars and the heading are in the theme's accent, the total in
         // its foreground, and the tracks in the foreground made faint; and
         // in another theme's colours as soon as there is one.
         QCOMPARE(colour(of("bar")), QColor("#FFD60A"));
-        QCOMPARE(colour(part(w, "heading")), QColor("#FFD60A"));
+        QCOMPARE(colour(heading), QColor("#FFD60A"));
         QVERIFY(QDir(w.rig.dir.path()).mkpath("theme"));
         write(w.rig.dir.filePath("theme/colors.toml"), "accent = \"#112233\"\nbackground = \"#fafafa\"\nforeground = \"#202020\"\n");
         QTRY_COMPARE(colour(of("bar")), QColor("#112233"));
-        QCOMPARE(colour(part(w, "heading")), QColor("#112233"));
-        QCOMPARE(colour(part(w, "total")), QColor("#202020"));
+        QCOMPARE(colour(heading), QColor("#112233"));
+        QCOMPARE(colour(total), QColor("#202020"));
         QCOMPARE(colour(of("track")).rgb(), QColor("#202020").rgb());
         QVERIFY(colour(of("track")).alphaF() > 0 && colour(of("track")).alphaF() < 0.25);
         QCOMPARE(colour(of("name")).rgb(), QColor("#202020").rgb());
@@ -897,9 +915,11 @@ private slots:
         // same colour less faint than the track; the others are written
         // quieter, and have no mark.
         QQuickItem *track = part(w, "periods"), *chosen = named(w).value(0), *other = named(w).value(1);
-        QVERIFY(track && chosen && other);
-        const QQuickItem *mark = item(chosen, "chosen");
-        QVERIFY(mark && mark->isVisible() && !item(other, "chosen")->isVisible());
+        QQuickItem *last = named(w).value(2);
+        QVERIFY(track && chosen && other && last);
+        const QQuickItem *mark = item(chosen, "chosen"), *otherMark = item(other, "chosen");
+        QVERIFY(mark && otherMark);
+        QVERIFY(mark->isVisible() && !otherMark->isVisible());
         QCOMPARE(colour(chosen), QColor("#202020"));
         QVERIFY(colour(other) != colour(chosen));
         QCOMPARE(colour(track).rgb(), QColor("#202020").rgb());
@@ -908,7 +928,7 @@ private slots:
         QVERIFY(mark->property("color").value<QColor>().alphaF() < 0.25);
         // The track holds the three of them, and the mark is as large as
         // the period it is on.
-        QVERIFY(left(track) <= left(chosen) && right(named(w).value(2)) <= right(track));
+        QVERIFY(left(track) <= left(chosen) && right(last) <= right(track));
         QCOMPARE(mark->width(), chosen->width());
         QCOMPARE(mark->height(), chosen->height());
 
@@ -925,7 +945,7 @@ private slots:
         // starts at the right end of its track. The numbers are in Persian
         // digits, all of them.
         write(w.rig.dir.filePath("language"), "fa\n");
-        QTRY_VERIFY(groups(w).size() == 2 && left(of("name")) >= right(of("time")));
+        QTRY_VERIFY(groups(w).size() == 2 && whole() && left(of("name")) >= right(of("time")));
         QVERIFY(left(of("time")) >= right(of("share")));
         QVERIFY(left(of("share")) >= 28 && right(of("name")) <= w.window->width() - 28);
         QTRY_COMPARE(right(of("bar")), right(of("track")));
@@ -944,7 +964,7 @@ private slots:
         QCOMPARE(says(w, "total"), QString("1 Std. 15 Min."));
         QCOMPARE(says(w, "count"), QString("3 Einheiten"));
         QTRY_COMPARE(rows(w), (QStringList{"acme/app · 50 Min. · 67 %", "Lokale Aufgaben · 25 Min. · 33 %"}));
-        QTRY_VERIFY(right(of("name")) <= left(of("time")));
+        QTRY_VERIFY(whole() && right(of("name")) <= left(of("time")));
         QCOMPARE(left(of("bar")), left(of("track")));
         QCOMPARE(startsFrom(), int(Qt::AlignLeft));
         finish(w.rig, "");
@@ -984,29 +1004,31 @@ private slots:
 
         // The long name is cut short in its one line, and what is left of
         // it is still a good part of the row.
-        QQuickItem *first = groups(w).first();
-        QQuickItem *name = item(first, "name");
+        QQuickItem *first = groups(w).value(0), *second = groups(w).value(1);
+        QVERIFY(first && second);
+        QQuickItem *name = item(first, "name"), *time = item(first, "time"), *share = item(first, "share");
+        QQuickItem *track = item(first, "track");
+        QVERIFY(name && time && share && track);
         QTRY_VERIFY(name->property("truncated").toBool());
         QCOMPARE(name->property("lineCount").toInt(), 1);
         QVERIFY(left(name) >= 28 && name->width() >= 100);
 
         // The time and the share are there whole, after the name and inside
         // the window, and the track is as long as the row.
-        for (const char *whole : {"time", "share"}) {
-            QQuickItem *label = item(first, whole);
+        for (QQuickItem *label : {time, share}) {
+            const QByteArray whole = label->objectName().toUtf8();
             // The row is laid out a moment after its words have changed.
-            QTRY_VERIFY2(label->width() >= label->property("implicitWidth").toReal(), whole);
-            QVERIFY2(label->isVisible() && !label->property("truncated").toBool(), whole);
-            QVERIFY2(left(label) >= right(name) && right(label) <= 360 - 28, whole);
+            QTRY_VERIFY2(label->width() >= label->property("implicitWidth").toReal(), whole.constData());
+            QVERIFY2(label->isVisible() && !label->property("truncated").toBool(), whole.constData());
+            QVERIFY2(left(label) >= right(name) && right(label) <= 360 - 28, whole.constData());
         }
-        QVERIFY(right(item(first, "time")) <= left(item(first, "share")));
-        QQuickItem *track = item(first, "track");
+        QVERIFY(right(time) <= left(share));
         QVERIFY(left(track) >= 28 && right(track) <= 360 - 28);
         QCOMPARE(left(track), left(name));
-        QCOMPARE(right(track), right(item(first, "share")));
+        QCOMPARE(right(track), right(share));
         // The rows are one under the other, in the list.
-        QVERIFY(top(groups(w).at(1)) >= bottom(first));
-        QVERIFY(inSight(first, list) && inSight(groups(w).at(1), list));
+        QVERIFY(top(second) >= bottom(first));
+        QVERIFY(inSight(first, list) && inSight(second, list));
 
         // What is over the rows and under them is whole and in the window.
         for (const char *whole : {"heading", "total", "count"}) {
@@ -1015,8 +1037,10 @@ private slots:
             QVERIFY2(left(label) >= 28 && right(label) <= 360 - 28 && top(label) >= 28, whole);
         }
         QCOMPARE(says(w, "total"), QString("2 Std. 5 Min."));
-        QVERIFY(top(list) >= bottom(part(w, "count")));
+        QQuickItem *heading = part(w, "heading"), *total = part(w, "total"), *count = part(w, "count");
         QQuickItem *status = item(w.window->contentItem(), "status");
+        QVERIFY(heading && total && count && status);
+        QVERIFY(top(list) >= bottom(count));
         QVERIFY(top(status) >= bottom(list) && bottom(status) <= 480 - 28 + 0.5);
 
         // The three periods are whole, side by side in their track and in
@@ -1035,12 +1059,13 @@ private slots:
             write(w.rig.dir.filePath("language"), in + "\n");
             QTRY_COMPARE(periods(w), language.mid(1));
             const QList<QQuickItem *> three = named(w);
+            QCOMPARE(three.size(), 3);
             // They are laid out a moment after their words have changed.
             QTRY_VERIFY2(right(three.at(2)) <= right(switcher) && left(switcher) <= left(three.at(0)), in);
             for (QQuickItem *period : three) {
                 QVERIFY2(!period->property("truncated").toBool(), in);
                 QTRY_VERIFY2(period->width() >= period->property("implicitWidth").toReal(), in);
-                QVERIFY2(top(period) >= bottom(part(w, "heading")) && bottom(period) <= top(part(w, "total")), in);
+                QVERIFY2(top(period) >= bottom(heading) && bottom(period) <= top(total), in);
             }
             QVERIFY2(right(three.at(0)) <= left(three.at(1)) && right(three.at(1)) <= left(three.at(2)), in);
             QVERIFY2(left(switcher) >= 28 && right(switcher) <= 360 - 28, in);
@@ -1138,9 +1163,16 @@ private slots:
         for (int press = 0; press < 7; ++press)
             QTest::keyClick(w.window, Qt::Key_Down);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app3 · 15 min · 5%"});
-        QTRY_VERIFY(inSight(underTheCursor(w), list));
+        QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), list));
+        // Where the cursor's row is in the window, looked up each time: the
+        // rows are made anew when the stats change. Nowhere for no row.
+        const auto cursorAt = [&] {
+            const QQuickItem *row = underTheCursor(w);
+            return row ? row->mapToScene(QPointF()).y() : qQNaN();
+        };
         const qreal scrolled = list->property("contentY").toReal();
-        const qreal place = underTheCursor(w)->mapToScene(QPointF()).y();
+        const qreal place = cursorAt();
+        QVERIFY(!qIsNaN(place));
         QVERIFY(scrolled > 0);
 
         // A focus session finishes for the issue of the last row, which
@@ -1149,7 +1181,7 @@ private slots:
         finish(w.rig, "Issue 1");
         QTRY_COMPARE(says(w, "total"), QString("4 h 40 min"));
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app3 · 15 min · 5%"});
-        QTRY_COMPARE(underTheCursor(w)->mapToScene(QPointF()).y(), place);
+        QTRY_COMPARE(cursorAt(), place);
         QCOMPARE(list->property("contentY").toReal(), scrolled);
         QTest::keyClick(w.window, Qt::Key_Down);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app1 · 10 min · 4%"});
@@ -1262,6 +1294,7 @@ private slots:
         const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
         const auto bottom = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height())).y(); };
         const QList<QQuickItem *> three = named(w);
+        QCOMPARE(three.size(), 3);
         QQuickItem *heading = part(w, "heading"), *total = part(w, "total");
         QVERIFY(heading && total);
         QTRY_VERIFY(top(three.first()) >= bottom(heading) && total->height() > 0);
@@ -1636,7 +1669,7 @@ private slots:
         for (int press = 0; press < 9; ++press)
             QTest::keyClick(w.window, Qt::Key_Down);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app1 · 25 min · 2%"});
-        QTRY_VERIFY(inSight(underTheCursor(w), list));
+        QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), list));
         QVERIFY(list->property("contentY").toReal() > 0);
 
         // The last seven days have no row for it. The cursor goes to the
@@ -1645,7 +1678,7 @@ private slots:
         QTRY_COMPARE(list->property("count").toInt(), 9);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app10 · 4 h 10 min · 19%"});
         QTRY_COMPARE(list->property("contentY").toReal(), 0.0);
-        QVERIFY(inSight(underTheCursor(w), list));
+        QVERIFY(underTheCursor(w) && inSight(underTheCursor(w), list));
 
         // From the last row of those, the second repository's, the cursor
         // goes with its row into the last thirty days, where the row is
@@ -1653,7 +1686,7 @@ private slots:
         for (int press = 0; press < 8; ++press)
             QTest::keyClick(w.window, Qt::Key_Down);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app2 · 50 min · 4%"});
-        QTRY_VERIFY(inSight(underTheCursor(w), list));
+        QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), list));
         QTest::keyClick(w.window, Qt::Key_L);
         QTRY_COMPARE(list->property("count").toInt(), 10);
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"acme/app2 · 50 min · 4%"});
@@ -1841,7 +1874,9 @@ private slots:
         // A bar is as tall as its day's minutes: today's, with the most,
         // is the tallest, and the 10th's is two thirds of it.
         QTRY_COMPARE(heights(w), (QList<int>{67, 0, 33, 0, 0, 0, 100}));
-        QVERIFY(item(days(w).last(), "bar")->height() > 0);
+        QQuickItem *today = item(days(w).last(), "bar");
+        QVERIFY(today);
+        QVERIFY(today->height() > 0);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -1910,7 +1945,8 @@ private slots:
         const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
         const auto bottom = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height())).y(); };
         QQuickItem *axis = part(w, "axis"), *line = part(w, "empty");
-        QVERIFY(axis && line);
+        QQuickItem *chart = part(w, "days"), *count = part(w, "count");
+        QVERIFY(axis && line && chart && count);
 
         // The seven days are there, each with its day of the week, and
         // none with a bar or a time: their axis, over the line that says
@@ -1919,12 +1955,15 @@ private slots:
         QTRY_COMPARE(written(w, "under"), (QStringList{"Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue"}));
         QCOMPARE(written(w, "above"), QStringList(7));
         QCOMPARE(heights(w), QList<int>(7, 0));
-        for (QQuickItem *day : days(w))
-            QCOMPARE(item(day, "bar")->height(), 0.0);
+        for (QQuickItem *day : days(w)) {
+            const QQuickItem *bar = item(day, "bar");
+            QVERIFY(bar);
+            QCOMPARE(bar->height(), 0.0);
+        }
         QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 7 days."));
         QVERIFY(axis->isVisible() && axis->width() > 0);
-        QTRY_VERIFY(bottom(part(w, "days")) <= top(line));
-        QVERIFY(top(part(w, "count")) < top(axis));
+        QTRY_VERIFY(bottom(chart) <= top(line));
+        QVERIFY(top(count) < top(axis));
 
         // So it is with the thirty days, with the dates of their ends.
         QTest::keyClick(w.window, Qt::Key_L);
@@ -1935,7 +1974,7 @@ private slots:
         QCOMPARE(says(w, "until"), QString("Mar 10"));
         QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 30 days."));
         QVERIFY(axis->isVisible());
-        QTRY_VERIFY(bottom(part(w, "days")) <= top(line));
+        QTRY_VERIFY(bottom(chart) <= top(line));
 
         // And all time, which has no earliest session to begin with, has
         // the seven days that end today.
@@ -1947,7 +1986,7 @@ private slots:
         QCOMPARE(says(w, "until"), QString("Mar 10"));
         QCOMPARE(says(w, "empty"), QString("No focus sessions finished yet."));
         QVERIFY(axis->isVisible());
-        QTRY_VERIFY(bottom(part(w, "days")) <= top(line));
+        QTRY_VERIFY(bottom(chart) <= top(line));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -1966,7 +2005,11 @@ private slots:
         QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "25 min", "25 min"}));
         QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 0, 100, 100}));
         QTRY_COMPARE(written(w, "under").last(), QString("Wed"));
-        const qreal tall = item(days(w).last(), "bar")->height();
+        // Today's bar, looked up again whenever the stats change: the bars
+        // are made anew with them.
+        QQuickItem *today = item(days(w).last(), "bar");
+        QVERIFY(today);
+        const qreal tall = today->height();
 
         // Nothing is pressed from here on. Two more sessions finish today,
         // and today's bar is taller at once. It is the tallest still, and
@@ -1974,7 +2017,9 @@ private slots:
         finish(w.rig, "Problem set 1", 2);
         QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "25 min", "1 h 15 min"}));
         QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 0, 33, 100}));
-        QCOMPARE(item(days(w).last(), "bar")->height(), tall);
+        today = item(days(w).last(), "bar");
+        QVERIFY(today);
+        QCOMPARE(today->height(), tall);
         QTRY_COMPARE(written(w, "under").last(), QString("Wed"));
 
         // At four in the morning the day turns, and the bars move on by
@@ -2036,10 +2081,11 @@ private slots:
 
         // From the top the view reads: the periods, the total, the bars and
         // the rows.
+        QQuickItem *switcher = part(w, "periods"), *total = part(w, "total"), *count = part(w, "count");
         QQuickItem *chart = part(w, "days"), *list = part(w, "groups");
-        QVERIFY(chart && list);
-        QVERIFY(bottom(part(w, "periods")) <= top(part(w, "total")));
-        QVERIFY(bottom(part(w, "count")) <= top(chart));
+        QVERIFY(switcher && total && count && chart && list);
+        QVERIFY(bottom(switcher) <= top(total));
+        QVERIFY(bottom(count) <= top(chart));
         QVERIFY(bottom(chart) <= top(list));
 
         // Left to right the bars run from the first day to today, and stand
@@ -2047,7 +2093,9 @@ private slots:
         // rectangles in the theme's accent, in another theme's as soon as
         // there is one, and the axis is its foreground made faint.
         QVERIFY(running(true));
-        QQuickItem *axis = part(w, "axis"), *today = item(days(w).last(), "bar");
+        QQuickItem *axis = part(w, "axis"), *since = part(w, "since"), *until = part(w, "until");
+        QQuickItem *first = item(days(w).first(), "bar"), *today = item(days(w).last(), "bar");
+        QVERIFY(axis && since && until && first && today);
         QCOMPARE(left(axis), left(list));
         QCOMPARE(right(axis), right(list));
         QCOMPARE(bottom(today), top(axis));
@@ -2055,8 +2103,8 @@ private slots:
         QCOMPARE(today->property("radius").toReal(), 0.0);
         QVERIFY(QDir(w.rig.dir.path()).mkpath("theme"));
         write(w.rig.dir.filePath("theme/colors.toml"), "accent = \"#112233\"\nbackground = \"#fafafa\"\nforeground = \"#202020\"\n");
-        QTRY_COMPARE(colour(item(days(w).last(), "bar")), QColor("#112233"));
-        QCOMPARE(colour(item(days(w).first(), "bar")), QColor("#112233"));
+        QTRY_COMPARE(colour(today), QColor("#112233"));
+        QCOMPARE(colour(first), QColor("#112233"));
         QCOMPARE(colour(axis).rgb(), QColor("#202020").rgb());
         QVERIFY(colour(axis).alphaF() > 0 && colour(axis).alphaF() < 0.25);
 
@@ -2069,9 +2117,9 @@ private slots:
         QTRY_COMPARE(days(w).size(), 30);
         QCOMPARE(says(w, "since"), QString("15. Feb."));
         QCOMPARE(says(w, "until"), QString("16. März"));
-        QTRY_VERIFY(left(part(w, "since")) < left(part(w, "until")));
-        QCOMPARE(left(part(w, "since")), left(axis));
-        QCOMPARE(right(part(w, "until")), right(axis));
+        QTRY_VERIFY(left(since) < left(until));
+        QCOMPARE(left(since), left(axis));
+        QCOMPARE(right(until), right(axis));
         QVERIFY(running(true));
 
         // Persian is read from the right: there the bars run from the right
@@ -2082,9 +2130,9 @@ private slots:
         QTRY_COMPARE(says(w, "since"), QString("۱۵ فوریه"));
         QCOMPARE(says(w, "until"), QString("۱۶ مارس"));
         QTRY_VERIFY(running(false));
-        QTRY_VERIFY(left(part(w, "until")) < left(part(w, "since")));
-        QCOMPARE(right(part(w, "since")), right(axis));
-        QCOMPARE(left(part(w, "until")), left(axis));
+        QTRY_VERIFY(left(until) < left(since));
+        QCOMPARE(right(since), right(axis));
+        QCOMPARE(left(until), left(axis));
         QStringList above(30);
         above[29] = "۱ h ۱۵ min";
         QCOMPARE(written(w, "above"), above);
@@ -2119,8 +2167,9 @@ private slots:
         write(w.rig.dir.filePath("language"), "de\n");
         w.window->resize(360, 480);
         QTest::keyClick(w.window, Qt::Key_G);
-        QQuickItem *chart = part(w, "days"), *list = part(w, "groups");
-        QVERIFY(chart && list);
+        QQuickItem *chart = part(w, "days"), *list = part(w, "groups"), *count = part(w, "count");
+        QQuickItem *since = part(w, "since"), *until = part(w, "until");
+        QVERIFY(chart && list && count && since && until);
         QTRY_COMPARE(chart->mapToScene(QPointF(chart->width(), 0)).x(), 360.0 - 28);
         const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
         const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
@@ -2129,15 +2178,17 @@ private slots:
         // What is written by the bars: in sight, whole, and inside the
         // view, under the total and over the rows; and side by side, in the
         // order the bars have, with room between them to tell one from the
-        // next.
+        // next. A label that isn't there fits nowhere.
         const auto fits = [&](const QList<QQuickItem *> &labels) {
             for (qsizetype i = 0; i < labels.size(); ++i) {
                 QQuickItem *label = labels.at(i);
+                if (!label)
+                    return QByteArray("missing");
                 const QByteArray what = label->property("text").toString().toUtf8();
                 if (!label->isVisible() || label->property("truncated").toBool()
                     || label->width() < label->property("implicitWidth").toReal())
                     return QByteArray("not whole: ") + what;
-                if (left(label) < 28 || right(label) > 360 - 28 || top(label) < bottom(part(w, "count"))
+                if (left(label) < 28 || right(label) > 360 - 28 || top(label) < bottom(count)
                     || bottom(label) > top(list))
                     return QByteArray("outside: ") + what;
                 const bool rightwards = Qt::LeftToRight == QGuiApplication::layoutDirection();
@@ -2150,8 +2201,9 @@ private slots:
         const auto by = [&](const QString &where) {
             QList<QQuickItem *> labels;
             for (QQuickItem *day : days(w)) {
-                if (item(day, where)->isVisible())
-                    labels << item(day, where);
+                QQuickItem *label = item(day, where);
+                if (!label || label->isVisible())
+                    labels << label;
             }
             return labels;
         };
@@ -2165,10 +2217,14 @@ private slots:
         QTRY_COMPARE(written(w, "under"), (QStringList{"Di.", "Mi.", "Do.", "Fr.", "Sa.", "So.", "Mo."}));
         QTRY_COMPARE(fits(by("above")), QByteArray());
         QCOMPARE(fits(by("under")), QByteArray());
-        QVERIFY(top(item(days(w).last(), "bar")) >= bottom(item(days(w).last(), "above")));
+        QQuickItem *today = item(days(w).last(), "bar"), *todaysTime = item(days(w).last(), "above");
+        QVERIFY(today && todaysTime);
+        QVERIFY(top(today) >= bottom(todaysTime));
         // The rows have the room that is left, for one at the least.
         QTRY_COMPARE(rows(w), QStringList{"Lokale Aufgaben · 17 Std. 30 Min. · 100 %"});
-        QVERIFY(inSight(groups(w).first(), list));
+        QQuickItem *row = groups(w).value(0);
+        QVERIFY(row);
+        QVERIFY(inSight(row, list));
 
         // The thirty days and all time have the dates of their ends, and
         // the time of the tallest bar, today's, which is the last: it is
@@ -2177,21 +2233,21 @@ private slots:
         QTRY_COMPARE(days(w).size(), 30);
         QCOMPARE(says(days(w).last(), "above"), QString("3 Std. 45 Min."));
         QTRY_COMPARE(fits(by("above")), QByteArray());
-        QCOMPARE(fits({part(w, "since"), part(w, "until")}), QByteArray());
+        QCOMPARE(fits({since, until}), QByteArray());
         QTest::keyClick(w.window, Qt::Key_L);
         QTRY_COMPARE(days(w).size(), 1);
         QCOMPARE(says(days(w).last(), "above"), QString("17 Std. 30 Min."));
         QCOMPARE(says(w, "since"), QString("10. März"));
         QCOMPARE(says(w, "until"), QString("16. März"));
         QTRY_COMPARE(fits(by("above")), QByteArray());
-        QCOMPARE(fits({part(w, "since"), part(w, "until")}), QByteArray());
+        QCOMPARE(fits({since, until}), QByteArray());
 
         // So it is read from the right, in Persian, where the tallest bar
         // is the first on the left.
         write(w.rig.dir.filePath("language"), "fa\n");
         QTRY_COMPARE(says(w, "until"), QString("۱۶ مارس"));
         QTRY_COMPARE(fits(by("above")), QByteArray());
-        QTRY_COMPARE(fits({part(w, "since"), part(w, "until")}), QByteArray());
+        QTRY_COMPARE(fits({since, until}), QByteArray());
         QTest::keyClick(w.window, Qt::Key_L);
         QTRY_COMPARE(days(w).size(), 30);
         QTRY_COMPARE(fits(by("above")), QByteArray());
@@ -2241,9 +2297,10 @@ private slots:
         QTRY_COMPARE(heights(w), tall);
         const QList<QQuickItem *> bars = days(w);
         for (qsizetype i = 1; i < bars.size(); ++i) {
-            const qreal gap = item(bars.at(i), "bar")->mapToScene(QPointF()).x()
-                              - item(bars.at(i - 1), "bar")->mapToScene(QPointF(item(bars.at(i - 1), "bar")->width(), 0)).x();
-            QVERIFY2(gap >= 1 && item(bars.at(i), "bar")->width() >= 1, qPrintable(QString::number(i)));
+            const QQuickItem *before = item(bars.at(i - 1), "bar"), *bar = item(bars.at(i), "bar");
+            QVERIFY2(before && bar, qPrintable(QString::number(i)));
+            const qreal gap = bar->mapToScene(QPointF()).x() - before->mapToScene(QPointF(before->width(), 0)).x();
+            QVERIFY2(gap >= 1 && bar->width() >= 1, qPrintable(QString::number(i)));
         }
 
         // A narrower window has room for fewer.
@@ -2458,8 +2515,23 @@ private slots:
         const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
         const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
         // A part of a row, by the row's place from the top, as it is now:
-        // a list that turns around makes its rows anew.
-        const auto of = [&](int place, const char *name) { return item(everyRow(w).value(place), name); };
+        // a list that turns around makes its rows anew. None while the row
+        // isn't there: whole() says that each of the nine rows has all its
+        // parts, and is asked before they are read.
+        const auto of = [&](int place, const char *name) {
+            QQuickItem *row = everyRow(w).value(place);
+            return row ? item(row, name) : nullptr;
+        };
+        const auto whole = [&] {
+            const QList<QQuickItem *> nine = everyRow(w);
+            for (QQuickItem *row : nine) {
+                for (const char *name : {"name", "time", "share", "track", "bar"}) {
+                    if (!item(row, name))
+                        return false;
+                }
+            }
+            return nine.size() == 9;
+        };
 
         // The bars of the tasks are measured as the groups' are, against
         // the longest group: a task that took as long as a group has a bar
@@ -2471,6 +2543,7 @@ private slots:
             return bars;
         };
         QTRY_COMPARE(bars(), (QList<int>{100, 100, 75, 50, 25, 50, 25, 25, 25}));
+        QVERIFY(whole());
         QCOMPARE(of(1, "bar")->width(), of(0, "bar")->width());
         QCOMPARE(of(3, "bar")->width(), of(5, "bar")->width());
         QCOMPARE(of(4, "bar")->width(), of(8, "bar")->width());
@@ -2490,14 +2563,14 @@ private slots:
             }
             return true;
         };
-        QTRY_VERIFY(apart(left, right, 1));
+        QTRY_VERIFY(whole() && apart(left, right, 1));
         QCOMPARE(left(of(1, "bar")), left(of(1, "track")));
 
         // Read from the right, they are further in from the right, and the
         // bars start at the right end of their tracks.
         write(w.rig.dir.filePath("language"), "fa\n");
         QTRY_COMPARE(listed(w).value(1), QString("  Write up the meeting · ۱ h ۴۰ min · ۴۰%"));
-        QTRY_VERIFY(apart(right, left, -1));
+        QTRY_VERIFY(whole() && apart(right, left, -1));
         QTRY_COMPARE(right(of(3, "bar")), right(of(3, "track")));
         QCOMPARE(of(3, "bar")->width(), of(5, "bar")->width());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
@@ -2537,7 +2610,7 @@ private slots:
         for (int row = 0; row < 12; ++row) {
             QTRY_COMPARE(listed(w, "cursor"), QStringList{all.at(row)});
             QVERIFY(underTheCursor(w));
-            QTRY_VERIFY(inSight(underTheCursor(w), list));
+            QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), list));
             QTest::keyClick(w.window, row % 2 ? Qt::Key_J : Qt::Key_Down);
         }
         QCOMPARE(listed(w, "cursor"), QStringList{all.last()});
@@ -2546,7 +2619,7 @@ private slots:
         for (int row = 11; row >= 0; --row) {
             QTRY_COMPARE(listed(w, "cursor"), QStringList{all.at(row)});
             QVERIFY(underTheCursor(w));
-            QTRY_VERIFY(inSight(underTheCursor(w), list));
+            QTRY_VERIFY(underTheCursor(w) && inSight(underTheCursor(w), list));
             QTest::keyClick(w.window, row % 2 ? Qt::Key_K : Qt::Key_Up);
         }
         QCOMPARE(listed(w, "cursor"), QStringList{all.first()});
@@ -2810,24 +2883,25 @@ private slots:
         // left of it is still a good part of the row. Its time and its share
         // are there whole, after the name and inside the window, and so is
         // its track.
-        QQuickItem *task = everyRow(w).value(1);
-        QVERIFY(task);
-        QQuickItem *name = item(task, "name");
+        QQuickItem *opened = everyRow(w).value(0), *task = everyRow(w).value(1);
+        QVERIFY(opened && task);
+        QQuickItem *name = item(task, "name"), *time = item(task, "time"), *share = item(task, "share");
+        QQuickItem *track = item(task, "track");
+        QVERIFY(name && time && share && track);
         QTRY_VERIFY(name->property("truncated").toBool());
         QCOMPARE(name->property("lineCount").toInt(), 1);
         QVERIFY(left(name) >= 28 && name->width() >= 100);
-        for (const char *whole : {"time", "share"}) {
-            QQuickItem *label = item(task, whole);
-            QTRY_VERIFY2(label->width() >= label->property("implicitWidth").toReal(), whole);
-            QVERIFY2(label->isVisible() && !label->property("truncated").toBool(), whole);
-            QVERIFY2(left(label) >= right(name) && right(label) <= 360 - 28, whole);
+        for (QQuickItem *label : {time, share}) {
+            const QByteArray whole = label->objectName().toUtf8();
+            QTRY_VERIFY2(label->width() >= label->property("implicitWidth").toReal(), whole.constData());
+            QVERIFY2(label->isVisible() && !label->property("truncated").toBool(), whole.constData());
+            QVERIFY2(left(label) >= right(name) && right(label) <= 360 - 28, whole.constData());
         }
-        QQuickItem *track = item(task, "track");
         QVERIFY(left(track) >= 28 && right(track) <= 360 - 28);
         // The opened row and its task are in sight, one under the other.
         QQuickItem *list = part(w, "groups");
         QVERIFY(list);
-        QTRY_VERIFY(inSight(everyRow(w).value(0), list));
+        QTRY_VERIFY(inSight(opened, list));
         QVERIFY(inSight(task, list));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
