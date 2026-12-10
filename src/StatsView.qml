@@ -284,6 +284,11 @@ ColumnLayout {
                     visible: row.index === view.cursor
                 }
 
+                // A click does what Enter does, on the row clicked. Off
+                // under the shortcuts, so the click that closes them
+                // doesn't open the row under it as well.
+                TapHandler { enabled: !view.window.helpVisible; onTapped: view.openOrClose(row.index) }
+
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 12

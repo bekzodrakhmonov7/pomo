@@ -1810,6 +1810,61 @@ private slots:
         QCOMPARE(w.view(), QString("stats"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void aClickOnARowOpensOrClosesIt()
+    {
+        Window w(assignThreeIssues);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks().size(), 3);
+        finishTenSessions(w.rig);
+        QTest::keyClick(w.window, Qt::Key_G);
+        const QStringList closed{"home/notes · 1 h 40 min · 40%", "acme/app · 1 h 15 min · 30%",
+                                 "Local tasks · 50 min · 20%", "No task · 25 min · 10%"};
+        QTRY_COMPARE(listed(w), closed);
+        // A click on the middle of a row, by its place from the top.
+        const auto click = [&](int place) {
+            QQuickItem *row = everyRow(w).value(place);
+            QVERIFY(row && row->width() > 0);
+            QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
+                              row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
+        };
+
+        // A click on a row opens it, and puts the cursor on it; one on
+        // another row opens that one as well.
+        click(1);
+        const QStringList acme{"home/notes · 1 h 40 min · 40%", "acme/app · 1 h 15 min · 30%",
+                               "  Fix the crash on resume · 50 min · 20%", "  Draw the icon · 25 min · 10%",
+                               "Local tasks · 50 min · 20%", "No task · 25 min · 10%"};
+        QTRY_COMPARE(listed(w), acme);
+        QCOMPARE(listed(w, "cursor"), QStringList{"acme/app · 1 h 15 min · 30%"});
+        click(4);
+        QTRY_COMPARE(listed(w).size(), 8);
+        QCOMPARE(listed(w).mid(4, 3), (QStringList{"Local tasks · 50 min · 20%", "  Lecture 3 · 25 min · 10%",
+                                                   "  Problem set 1 · 25 min · 10%"}));
+        QCOMPARE(listed(w, "cursor"), QStringList{"Local tasks · 50 min · 20%"});
+
+        // A click on an opened row closes it, and Enter goes on from there.
+        click(4);
+        QTRY_COMPARE(listed(w), acme);
+        click(1);
+        QTRY_COMPARE(listed(w), closed);
+        QCOMPARE(listed(w, "cursor"), QStringList{"acme/app · 1 h 15 min · 30%"});
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(listed(w), acme);
+
+        // The click that closes the shortcuts is not a click on the row
+        // under them.
+        QTest::keyClick(w.window, Qt::Key_Question);
+        QVERIFY(w.window->property("helpVisible").toBool());
+        click(0);
+        QTRY_VERIFY(!w.window->property("helpVisible").toBool());
+        QTest::qWait(50);
+        QCOMPARE(listed(w), acme);
+        QCOMPARE(listed(w, "cursor"), QStringList{"acme/app · 1 h 15 min · 30%"});
+        QCOMPARE(w.view(), QString("stats"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)
