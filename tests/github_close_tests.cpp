@@ -812,12 +812,12 @@ private slots:
         const int calls = w.gh.said().size();
         QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_T);
-        QVERIFY(w.github->refreshing());
+        QVERIFY(w.github.refreshing());
         QTRY_COMPARE(w.gh.said().size(), calls + 1);
         QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
         QTRY_COMPARE(w.names(), both);
         QCOMPARE(w.rig.backend->task(), QString("Fix the crash on resume"));
-        QVERIFY(w.github->refreshing());
+        QVERIFY(w.github.refreshing());
         QSignalSpy said(w.rig.backend.get(), &Backend::announced);
 
         // The answer that was on its way comes now. It was asked for while
@@ -896,7 +896,7 @@ private slots:
         // is being marked done, and is in the task list until it is.
         w.gh.assign({meeting});
         QTest::keyClick(w.window, Qt::Key_F5);
-        QVERIFY(w.github->refreshing());
+        QVERIFY(w.github.refreshing());
         QVERIFY(w.answered());
         QCOMPARE(w.names(), both);
         QCOMPARE(openTasks(w.rig.dir), both);

@@ -66,6 +66,28 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void pomoAlarmOffAndQuietOffReachTheWindow()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        // Focus runs, and keeps notifications silenced meanwhile.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTRY_COMPARE(w.status(), QString("Notifications silenced"));
+
+        // `pomo alarm off` is the window's M, from outside.
+        QVERIFY(w.control.handle("alarm off"));
+        QVERIFY(!w.alarm.enabled());
+        QTRY_COMPARE(w.status(), QString("Notifications silenced · Alarm off"));
+        // And `pomo quiet off` its D: focus leaves notifications on, and
+        // lifts what it silenced.
+        QVERIFY(w.control.handle("quiet off"));
+        QVERIFY(!w.quiet.enabled());
+        QTRY_COMPARE(w.status(), QString("Alarm off"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void closingTheWindowKeepsARunningTimerGoing()
     {
         Window w;
@@ -95,6 +117,27 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void aWindowClosedWhileAPhaseRunsComesBackOnShow()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTest::keyClick(w.window, Qt::Key_Q);
+        QTRY_VERIFY(!w.window->isVisible());
+        QVERIFY(w.rig.backend->running());
+
+        // `pomo`, or the bar, while Pomo runs in the background: the window
+        // is back, on the timer that kept going.
+        QVERIFY(w.control.handle("show"));
+        QTRY_VERIFY(w.window->isVisible());
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QCOMPARE(w.view(), QString("timer"));
+        QVERIFY(w.rig.backend->running());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theWindowSaysWhenAPhaseIsWaiting()
     {
         Window w;
@@ -106,6 +149,52 @@ private slots:
         QTRY_COMPARE(w.status(), QString("Time's up. Press Space to start. · Alarm off"));
         QTest::keyClick(w.window, Qt::Key_Space);
         QTRY_COMPARE(w.status(), QString("Alarm off"));
+    }
+
+    void thePhasesNameFollowsTheLanguage()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const auto phase = [&] {
+            const QQuickItem *name = item(w.window->contentItem(), "phase");
+            return name ? name->property("text").toString() : QString();
+        };
+        QTest::keyClick(w.window, Qt::Key_T);
+        QCOMPARE(w.view(), QString("timer"));
+        QCOMPARE(phase(), QString("Focus"));
+
+        // The name comes from the timer, and changes with the window's own
+        // words.
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(w.status(), QString("? zeigt die Tastenkürzel"));
+        QTRY_COMPARE(phase(), QString("Fokus"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aTroubleOfTheTimersFollowsTheLanguage()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        const auto trouble = [&] {
+            const QQuickItem *lines = item(w.window->contentItem(), "trouble");
+            return lines && lines->isVisible() ? lines->property("text").toString() : QString();
+        };
+
+        // A focus session runs out, and its notification can't be shown.
+        w.rig.notifierWorks = false;
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        w.rig.pass(25 * 60000);
+        QTRY_COMPARE(trouble(), QString("Couldn't show a notification: notify-send is missing."));
+
+        // The line comes from the timer, and changes with the window's own
+        // words.
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(w.status(), QString("Die Zeit ist um. Drück die Leertaste, um zu starten."));
+        QTRY_COMPARE(trouble(), QString("Benachrichtigung nicht möglich: notify-send fehlt."));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
     void redoTakesBackAnUndoFromTheKeyboard()

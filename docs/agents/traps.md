@@ -56,8 +56,10 @@ with "Pomo was left to find gh by itself". Nothing notices the others, so
 hand each of them a path: a rig does, and a class made by hand gets
 `"true"` or a `script()`. In the smoke script a program gets a stand-in in
 `$box/bin`. A new class that runs a program takes its path the same way,
-gets a stand-in in the rigs, and gets `true` or stays offline in a look,
-as `GitHub::stayOffline()` does.
+from a field of `Desktop` in `src/pomo.h` that `Pomo` hands it, and gets
+a stand-in in the rigs: in the `Window` rig's `Desktop` too, as `gh` gets
+its `Gh` there. For a look `main()` fills the field with `true`, or keeps
+the class offline, as `Desktop::offline` keeps the GitHub source.
 
 `PomoTest::initTestCase()` and `cleanup()` are private slots. A test class
 that declares either one replaces it and cannot call it, and the guard is
@@ -110,20 +112,14 @@ QT_QPA_PLATFORM=offscreen build/<name> <function>`, and one program as
 `bin/test -R <name>`. CI runs on pushes to `main` and `master` only, so on
 any other branch nothing runs the tests but you.
 
-## The window is set up twice, and `main()` is in no test program
-
-`main()` in `src/main.cpp` and the `Window` rig each hand `Main.qml` its
-context properties and wire the translator, and neither reads the other. A
-property added on one side only works in the tests and not in Pomo, or the
-other way round. `main()` also connects `Translator::changed` to the
-changed signals of `Backend`, `Alarm` and `Quiet`, so that text made in
-C++ follows the language; the rig connects `GitHub::errorChanged` alone.
-Change both together.
+## `main()` is in no test program
 
 `src/main.cpp` is compiled into `pomo` and nothing else. The commands,
 their exit codes, a second Pomo, `--hidden`, `resume`, `widget install`
 and the look are tested by `tests/smoke.sh` alone, so a change to any of
-them needs its lines there.
+them needs its lines there. The `Desktop` that `main()` fills, for the
+desktop and for a look, is tested by the smoke script and a look alone:
+the window tests make their `Pomo` on a `Desktop` of the rig's own.
 
 `src/resources.qrc` lists each file by name. A catalog left out of it
 passes the catalog tests, which read `src/i18n` from the disk, and is

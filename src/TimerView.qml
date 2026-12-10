@@ -65,6 +65,7 @@ ColumnLayout {
     ]
 
     Label {
+        objectName: "phase"
         Layout.alignment: Qt.AlignHCenter
         text: backend.phaseName
         font.pixelSize: 22

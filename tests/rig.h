@@ -28,6 +28,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include "pomo.h"
 #include "quiet.h"
 #include "stats.h"
 #include "statsmodel.h"
@@ -322,12 +323,14 @@ inline bool inSight(QQuickItem *row, QQuickItem *scrolled) {
     return top >= edge - 0.5 && top + row->height() <= edge + scrolled->height() + 0.5;
 }
 
-// The real Main.qml on a Rig's timer, with a theme and a language of its own
-// rather than the desktop's, collecting anything the QML warns about.
+// The real Main.qml on a Rig's timer, opened the way Pomo opens its own: by a
+// Pomo, made on a desktop of the rig's own. The theme and the language are
+// the rig's rather than the desktop's, and it collects anything the QML warns
+// about.
 //
 // A new timer has nothing under way, so the window opens on the task list;
 // T shows the timer. What a test hands over is done to the rig before the
-// window opens: the timer and the tasks a Pomo finds when it is opened, and
+// Pomo is made: the timer and the tasks a Pomo finds when it is opened, and
 // what its pomo.conf says. Handed the rig of another Pomo as well, it opens
 // on what that one saved, as the next Pomo on the same computer does.
 //
@@ -335,49 +338,56 @@ inline bool inSight(QQuickItem *row, QQuickItem *scrolled) {
 // anyone's until the test switches it on.
 struct Window {
     Rig rig;
-    Translator translator{rig.dir.filePath("language"), ":/i18n"};
-    Theme theme{rig.dir.path()};
-    Alarm alarm{rig.backend.get(), "true"};
-    Quiet quiet{rig.backend.get(), "true"};
-    Control control{rig.backend.get(), rig.dir.filePath("run")};
-    TaskModel tasks{rig.backend.get()};
-    StatsModel stats{rig.backend.get()};
     Gh gh{rig.dir};
-    std::unique_ptr<GitHub> github;
+    // Made once the test has had its say: all but the timer read what it
+    // left, as the parts of a Pomo opened on those files do.
+    std::unique_ptr<Pomo> pomo;
+    // The Pomo's parts, by their names in the tests.
+    Translator &translator;
+    Theme &theme;
+    Control &control;
+    Alarm &alarm;
+    Quiet &quiet;
+    TaskModel &tasks;
+    StatsModel &stats;
+    GitHub &github;
+    QQmlApplicationEngine &engine;
     QStringList warnings;
-    QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
-    explicit Window(const std::function<void(Rig &)> &before = {}, const Rig *left = nullptr) : rig(left) {
-        if (before)
-            before(rig);
-        // The source reads pomo.conf as it is made, so it is made after the
-        // test has had its say there.
-        github = std::make_unique<GitHub>(rig.backend.get(), gh.program);
+    explicit Window(const std::function<void(Rig &)> &before = {}, const Rig *left = nullptr)
+        : rig(left), pomo(open(rig, gh, before)), translator(pomo->translator), theme(pomo->theme),
+          control(pomo->control), alarm(pomo->alarm), quiet(pomo->quiet), tasks(pomo->tasks), stats(pomo->stats),
+          github(pomo->github), engine(pomo->engine) {
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
             for (const QQmlError &error : errors)
                 warnings << error.toString();
         });
-        // As main() does, so a test can put the window in another language.
-        QCoreApplication::installTranslator(&translator);
-        QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
-        QObject::connect(&translator, &Translator::changed, github.get(), &GitHub::errorChanged);
-        engine.rootContext()->setContextProperty("translator", &translator);
-        engine.rootContext()->setContextProperty("theme", &theme);
-        engine.rootContext()->setContextProperty("backend", rig.backend.get());
-        engine.rootContext()->setContextProperty("tasks", &tasks);
-        engine.rootContext()->setContextProperty("stats", &stats);
-        engine.rootContext()->setContextProperty("alarm", &alarm);
-        engine.rootContext()->setContextProperty("quiet", &quiet);
-        engine.rootContext()->setContextProperty("control", &control);
-        engine.rootContext()->setContextProperty("github", github.get());
-        engine.load(QUrl("qrc:/Main.qml"));
-        window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        window = pomo->load();
+    }
+
+    // Runs `before`, then claims the lock in the rig's runtime folder and
+    // makes the Pomo on it, as the app makes its own. Its desktop has the
+    // rig's files and folders, `true` for the alarm's player and quiet
+    // focus's shell, the stand-in for gh, and no hooks; no shell refreshes a
+    // bar, and the GitHub source goes online once pomo.conf switches it on.
+    static std::unique_ptr<Pomo> open(Rig &rig, const Gh &gh, const std::function<void(Rig &)> &before) {
+        if (before)
+            before(rig);
+        Desktop desktop;
+        desktop.languageFile = rig.dir.filePath("language");
+        desktop.themeDirectory = rig.dir.path();
+        desktop.runtimeDirectory = rig.dir.filePath("run");
+        desktop.alarmPlayer = "true";
+        desktop.quietShell = "true";
+        desktop.gh = gh.program;
+        desktop.hooks = false;
+        return std::make_unique<Pomo>(rig.backend.get(), Control::claim(desktop.runtimeDirectory), desktop);
     }
 
     // Waits until no refresh is under way: whatever was asked of GitHub so
     // far has been answered, and the answer is in the task list.
     bool answered() const {
-        return QTest::qWaitFor([this] { return !github->refreshing(); });
+        return QTest::qWaitFor([this] { return !github.refreshing(); });
     }
 
     // The line at the bottom of the window.

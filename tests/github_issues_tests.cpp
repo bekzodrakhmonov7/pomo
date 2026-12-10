@@ -348,8 +348,8 @@ private slots:
             // The task list shows, which asks GitHub, and nothing comes of
             // it: once the search has ended, badly, the list is the one it
             // was, and its tasks are there to pick as ever.
-            QTRY_VERIFY2(!w.github->error().isEmpty(), way.what);
-            QVERIFY2(!w.github->refreshing(), way.what);
+            QTRY_VERIFY2(!w.github.error().isEmpty(), way.what);
+            QVERIFY2(!w.github.refreshing(), way.what);
             QVERIFY2(w.gh.said().size() == (QFile::exists(w.gh.program) ? 1 : 0), way.what);
             QVERIFY2(w.names() == QStringList{"Lecture 3"}, way.what);
             QVERIFY2(openTasks(w.rig.dir) == QStringList{"Lecture 3"}, way.what);
@@ -365,7 +365,7 @@ private slots:
             QTest::keyClick(w.window, Qt::Key_T);
             QVERIFY2(w.view() == "tasks", way.what);
             QTRY_VERIFY2(w.names() == (QStringList{"Lecture 3", "Fix the crash on resume"}), way.what);
-            QVERIFY2(w.github->error().isEmpty(), way.what);
+            QVERIFY2(w.github.error().isEmpty(), way.what);
             QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
         }
     }
@@ -384,29 +384,29 @@ private slots:
         QVERIFY(w.window);
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QCOMPARE(w.view(), QString("timer"));
-        QVERIFY(!w.github->refreshing());
+        QVERIFY(!w.github.refreshing());
         QCOMPARE(w.gh.said(), QStringList());
-        w.github->setPatience(100);
+        w.github.setPatience(100);
 
         // The task list is shown, and gh, asked, hangs. It is not waited for
         // for ever: the search ends with no answer, and no issue.
         QTest::keyClick(w.window, Qt::Key_T);
         QCOMPARE(w.view(), QString("tasks"));
-        QVERIFY(w.github->refreshing());
+        QVERIFY(w.github.refreshing());
         QTRY_COMPARE(w.gh.said().size(), 1);
         QVERIFY(w.answered());
-        QCOMPARE(w.github->error(), QString("Couldn't refresh the issues: GitHub didn't answer."));
+        QCOMPARE(w.github.error(), QString("Couldn't refresh the issues: GitHub didn't answer."));
         QCOMPARE(w.names(), QStringList());
 
         // Shown again, the task list asks again, and a gh that answers by
         // then is heard. It is given the time to this once.
         QVERIFY(QFile::remove(w.gh.held));
-        w.github->setPatience(30000);
+        w.github.setPatience(30000);
         QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_T);
         QTRY_COMPARE(w.names(), QStringList{"Fix the crash on resume"});
         QCOMPARE(w.gh.said().size(), 2);
-        QCOMPARE(w.github->error(), QString());
+        QCOMPARE(w.github.error(), QString());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
@@ -462,7 +462,7 @@ private slots:
             QTest::keyClick(w.window, Qt::Key_T);
             QCOMPARE(w.view(), QString("tasks"));
             QTest::keyClick(w.window, Qt::Key_F5);
-            QVERIFY(!w.github->refreshing());
+            QVERIFY(!w.github.refreshing());
             QCOMPARE(w.gh.said(), QStringList());
             QCOMPARE(w.names(), QStringList{"Lecture 3"});
             QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
@@ -752,7 +752,7 @@ private slots:
         w.gh.assign({crash, meeting});
         QTest::keyClick(w.window, Qt::Key_Down);
         QTest::keyClick(w.window, Qt::Key_F5);
-        QVERIFY(w.github->refreshing());
+        QVERIFY(w.github.refreshing());
         QCOMPARE(w.view(), QString("tasks"));
         QVERIFY(w.answered());
         QCOMPARE(w.names(), (QStringList{"Lecture 3", "Fix the crash on resume", "Write up the meeting"}));
@@ -770,7 +770,7 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_F5);
         QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_T);
-        QVERIFY(w.github->refreshing());
+        QVERIFY(w.github.refreshing());
         QVERIFY(QFile::remove(w.gh.held));
         QVERIFY(w.answered());
         QCOMPARE(w.names(), (QStringList{"Lecture 3", "Write up the meeting"}));
@@ -785,7 +785,7 @@ private slots:
             QKeyEvent repeat(QEvent::KeyPress, Qt::Key_F5, Qt::NoModifier, QString(), true);
             QCoreApplication::sendEvent(w.window, &repeat);
         }
-        QVERIFY(!w.github->refreshing());
+        QVERIFY(!w.github.refreshing());
         QTest::keyRelease(w.window, Qt::Key_F5);
 
         // It is a key of the task list. Under the shortcuts it asks nothing,
@@ -793,19 +793,19 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_Question);
         QVERIFY(w.window->property("helpVisible").toBool());
         QTest::keyClick(w.window, Qt::Key_F5);
-        QVERIFY(!w.github->refreshing());
+        QVERIFY(!w.github.refreshing());
         QTest::keyClick(w.window, Qt::Key_Question);
         QTest::keyClick(w.window, Qt::Key_A);
         QTRY_VERIFY(w.line() && w.line()->hasActiveFocus());
         QTest::keyClick(w.window, Qt::Key_F5);
-        QVERIFY(!w.github->refreshing());
+        QVERIFY(!w.github.refreshing());
         QVERIFY(w.line() && w.line()->hasActiveFocus());
         QTest::keyClick(w.window, Qt::Key_Escape);
         // In the timer's view it asks nothing either.
         QTest::keyClick(w.window, Qt::Key_T);
         QCOMPARE(w.view(), QString("timer"));
         QTest::keyClick(w.window, Qt::Key_F5);
-        QVERIFY(!w.github->refreshing());
+        QVERIFY(!w.github.refreshing());
         QCOMPARE(w.gh.said().size(), 4);
 
         // The timer was never touched by any of it.
@@ -939,13 +939,13 @@ private slots:
         // From here on the task list shown again asks nothing, and F5
         // neither: the list keeps the issues it has, and the bottom line has
         // nothing to say of GitHub.
-        w.github->stayOffline();
+        w.github.stayOffline();
         w.gh.assign({});
         QTest::keyClick(w.window, Qt::Key_T);
         QTest::keyClick(w.window, Qt::Key_T);
-        QVERIFY(!w.github->refreshing());
+        QVERIFY(!w.github.refreshing());
         QTest::keyClick(w.window, Qt::Key_F5);
-        QVERIFY(!w.github->refreshing());
+        QVERIFY(!w.github.refreshing());
         QCOMPARE(w.names(), QStringList{"Fix the crash on resume"});
         QCOMPARE(w.status(), QString("Press ? for shortcuts"));
         QCOMPARE(w.gh.said().size(), 1);
@@ -1005,7 +1005,7 @@ private slots:
             QCOMPARE(w.view(), QString("tasks"));
             QCOMPARE(w.names(), lastTime);
             QCOMPARE(w.marks(), (QStringList{"", "acme/app#12", "home/notes#3"}));
-            QVERIFY(w.github->refreshing());
+            QVERIFY(w.github.refreshing());
             QTRY_COMPARE(w.gh.said().size(), 1);
             QCOMPARE(w.names(), lastTime);
             // They are tasks to move among meanwhile, like any.
@@ -1082,7 +1082,7 @@ private slots:
         QVERIFY(w.control.handle("task"));
         QVERIFY(w.control.handle("skip"));
         QVERIFY(!w.window->isVisible());
-        QVERIFY(!w.github->refreshing());
+        QVERIFY(!w.github.refreshing());
         QCOMPARE(w.gh.said().size(), 2);
 
         // Brought back, the window opens on the task list, which asks: the
@@ -1143,7 +1143,7 @@ private slots:
             QCOMPARE(w.names(), QStringList{"Lecture 3"});
             QCOMPARE(openTasks(w.rig.dir), QStringList{"Lecture 3"});
             QTest::keyClick(w.window, Qt::Key_F5);
-            QVERIFY(!w.github->refreshing());
+            QVERIFY(!w.github.refreshing());
             QCOMPARE(w.gh.said(), QStringList());
             QCOMPARE(w.status(), QString("Press ? for shortcuts"));
 
@@ -1185,7 +1185,7 @@ private slots:
         QCOMPARE(w.marks(), (QStringList{"acme/app#12", "", "home/notes#3"}));
         QCOMPARE(w.taken(), (QStringList{"1 session · 25 min", "", ""}));
         QCOMPARE(openTasks(w.rig.dir), back);
-        QVERIFY(w.github->refreshing());
+        QVERIFY(w.github.refreshing());
         QVERIFY(QFile::remove(w.gh.held));
         QVERIFY(w.answered());
         QCOMPARE(w.names(), back);
@@ -1251,7 +1251,7 @@ private slots:
         QCOMPARE(sessionsByTask(w.rig), QStringList{"Fix the crash on resume: 1"});
         QCOMPARE(w.rig.backend->task(), QString());
         QVERIFY(!task->isVisible());
-        QVERIFY(!w.github->refreshing());
+        QVERIFY(!w.github.refreshing());
         QCOMPARE(w.gh.said(), QStringList());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }

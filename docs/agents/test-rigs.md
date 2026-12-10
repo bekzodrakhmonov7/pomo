@@ -76,10 +76,11 @@ month after, for the thirty days. `daysLater(rig, 6)` lets six days go by
 with Pomo open and makes that first press, so `finish()` works after it as
 it did on the first day.
 
-In a `Window` the `Backend`, `Alarm` and `Quiet` have read `pomo.conf`
-before `before` runs; only the GitHub source reads what it writes there.
-For phase lengths of its own a test writes the file and makes a `Backend`
-by hand, as `theLongBreakComesAfterAsManySessionsAsPomoConfSays` does.
+In a `Window` the `Backend` has read `pomo.conf` before `before` runs.
+The `Alarm`, `Quiet` and the GitHub source are made after `before`, and
+read what it writes there. For phase lengths of its own a test writes the
+file and makes a `Backend` by hand, as
+`theLongBreakComesAfterAsManySessionsAsPomoConfSays` does.
 
 ## Finishing a focus session quickly
 
@@ -99,6 +100,11 @@ out in three seconds and starts `pomo resume &`, and where only the stats
 matter it appends lines to `history.log`.
 
 ## The window
+
+A `Window` is the real `Pomo` of `src/pomo.h`, made on a `Desktop` of the
+rig's own, so a window test runs the parts, the links and the order the
+app runs. A test reaches the parts by their names in the rig: `w.control`,
+`w.alarm`, `w.quiet`, `w.github` and the rest.
 
 A new timer has nothing under way, so `Window w;` opens on the task list:
 press `T` for the timer, and ask `w.view()` which is up. The items of a
@@ -207,14 +213,15 @@ measure or to click by their place. A task's row has the objectName
   tested.
 - The list makes only the rows in sight, and makes them anew whenever the
   stats change. Look a row up again after each change.
-- The model of a `Window` is made before `before` runs. It follows the
-  timer from then on, a session that finishes and a day that turns, and
-  the view asks for it anew each time it comes up. Days that go by with
-  `rig.sleep()` reach it at once, since that ticks the timer. A clock set
-  by hand (`w.rig.now = ...`) is a night with the lid closed over a timer
-  that stands still, which no tick follows: it reaches the view with the
-  next `G`, or by itself within a real second, when `Backend` next looks
-  at the clock (`theStatsMoveOnByThemselvesAfterANightWithTheLidClosed`).
+- The model of a `Window` is made after `before` runs, and starts from
+  the history `before` left. It follows the timer from then on, a session
+  that finishes and a day that turns, and the view asks for it anew each
+  time it comes up. Days that go by with `rig.sleep()` reach it at once,
+  since that ticks the timer. A clock set by hand (`w.rig.now = ...`) is
+  a night with the lid closed over a timer that stands still, which no
+  tick follows: it reaches the view with the next `G`, or by itself within
+  a real second, when `Backend` next looks at the clock
+  (`theStatsMoveOnByThemselvesAfterANightWithTheLidClosed`).
 - One `Window` at a time. Two that are alive tie every key, as in
   [traps.md](traps.md): a second one goes in a block of its own, or the
   first is closed before it gets a key.
@@ -235,10 +242,10 @@ measure or to click by their place. A task's row has the objectName
 
 A stand-in is a shell script made with `script(path, body)` that notes its
 arguments in a file of the rig's directory, which the test reads. `Bell`
-and `Hush` are that for the alarm's player and for the shell. A `Window`
-hands `true` to its `Alarm` and its `Quiet`, and a `Gh` to its GitHub
-source, which is off until `pomo.conf` says otherwise and reads it as it
-is made:
+and `Hush` are that for the alarm's player and for the shell. A `Window`'s
+`Desktop` hands `true` to its `Alarm` and its `Quiet`, and a `Gh` to its
+GitHub source, which is off until `pomo.conf` says otherwise and reads it
+as it is made:
 
 ```cpp
 Window w([](Rig &rig) {
@@ -267,13 +274,13 @@ take real time.
 - `QVERIFY(w.answered())` waits until what was asked of GitHub so far is
   in the task list. `hush.settle()` does the same for the shell.
 - That `gh` was not run is shown by holding it in `before` and checking
-  `!w.github->refreshing()` and `w.gh.said()`: a call would still be
+  `!w.github.refreshing()` and `w.gh.said()`: a call would still be
   waiting (`leftOutOfPomoConfTheGitHubSourceIsOffAndGhIsNeverRun`).
 - "Closing on GitHub: ..." is on the bottom line only while the call is
   under way. Hold the call, compare, then `QFile::remove()` the file and
   `QTRY_` what follows.
 - A `gh` that never answers is given up on after `GitHub::Patience`, half
-  a minute. A test sets `w.github->setPatience(100)` first.
+  a minute. A test sets `w.github.setPatience(100)` first.
 - For five minutes after a done mark on an issue is made or taken back,
   `TaskList::SearchLag`, a search that says otherwise is not believed. A
   test of what GitHub says later passes them with `w.rig.pass(5 *
