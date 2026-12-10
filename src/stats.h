@@ -94,8 +94,23 @@ int daysOf(Period period);
 // `now` is the present moment, as clock time, which says what today is. For
 // the last seven days and for all time the total is what `pomo stats` prints
 // for them, and the groups of all time are those of the stats by repository.
+//
+// The bars say how much was focused from day to day: each has the minutes of
+// the sessions whose day is one of its days, and the last ends today. The
+// last seven days and the last thirty have a bar for each of their days. All
+// time has one for every seven days counted back from today, from the seven
+// the earliest session is in, so the bars do not grow by one each day; its
+// last bar is the last seven days. A day, or a seven, with no session has
+// its bar all the same, with nothing in it. A session of a day after today
+// is in no bar.
+struct Bar {
+    // The bar's first day and its last, which are one day but in all time.
+    QDate begins, ends;
+    int minutes = 0;
+};
 struct Summary {
     int sessions = 0, minutes = 0;
+    QVector<Bar> bars;
     QVector<Group> groups;
     // What those minutes are of the period's total, as a whole percent: the
     // share of a group. Shares are rounded, each on its own, so those of a

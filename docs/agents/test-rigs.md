@@ -18,7 +18,7 @@ state it needs already is, and leaves what the next step expects.
 | --- | --- | --- |
 | `timer_tests` | Phases, sessions, the day's count, history, undo of the timer, restarts, sleep, the saved timer | `Rig` |
 | `tasklist_tests` | The task list without the window: `pomo task`, saving, stats by task, done and removed | `Rig` |
-| `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, and what each period takes in: the last seven days, the last thirty and all time, with the turn of the day at four; the tasks inside each group, under the names they have now | `Rig`; for issues, `Window` and its `gh` |
+| `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, and what each period takes in: the last seven days, the last thirty and all time, with the turn of the day at four, and their bars by day and by seven; the tasks inside each group, under the names they have now | `Rig`; for issues, `Window` and its `gh` |
 | `alarm_tests` | The alarm and the notification at the end of a phase | `Bell` |
 | `quiet_tests` | Quiet focus (Do Not Disturb) | `Hush` |
 | `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, a `Control` made by hand |
@@ -29,7 +29,7 @@ state it needs already is, and leaves what the next step expects.
 | `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
 | `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |
 | `tasklist_edit_tests` | `A`, `E`, `Delete` and taking them back | `Window` |
-| `stats_view_tests` | The stats view in the window: `G` and the way back, the periods, the total, the rows, the cursor, keeping up with the timer and the day, its keys in the shortcuts, how it looks; a row opened into its tasks | `Window`; for repositories, its `gh` |
+| `stats_view_tests` | The stats view in the window: `G` and the way back, the periods, the total, the bars by day, the rows, the cursor, keeping up with the timer and the day, its keys in the shortcuts, how it looks; a row opened into its tasks | `Window`; for repositories, its `gh` |
 | `github_issues_tests` | Issues in the task list: the search, refresh, failures, the source switched off | `Window` and its `gh` |
 | `github_close_tests` | Closing and reopening an issue from Pomo | `Window` and its `gh` |
 | `smoke.sh` | All of `src/main.cpp`: commands, exit codes, a second Pomo, `widget install` | the built `pomo` in a sandbox |
@@ -176,6 +176,15 @@ and `described(w)` read the shortcuts. `periods(w)` is what the three
 periods say, `periods(w, "chosen")` the one that is marked, and
 `named(w)` the three items, to measure or to click.
 
+The bars by day are `days(w)`, from the first day to today whichever side
+the window is read from, and `item(day, "bar")` is a day's bar.
+`written(w, "above")` is the time over each bar and `written(w, "under")`
+its day of the week, empty where there is none, with a time of two lines
+read as one; `heights(w)` is how tall each bar is in hundredths of the
+tallest. `says(w, "since")` and `says(w, "until")` are the dates at the
+ends, and `part(w, "axis")` the line the bars stand on. Ask for a row's
+`bar` and `track` with `item(row, ...)`: `part(w, "bar")` finds a day's.
+
 `rows(w)` and `groups(w)` are the groups' rows alone. With a row opened,
 `listed(w)` is every row from the top, a task's indented by two spaces, as
 in `"  Fix the crash on resume · 50 min · 20%"`; `listed(w, "cursor")` is
@@ -206,11 +215,16 @@ measure or to click by their place. A task's row has the objectName
 - One `Window` at a time. Two that are alive tie every key, as in
   [traps.md](traps.md): a second one goes in a block of its own, or the
   first is closed before it gets a key.
+- The bars are made while the view is not up, as wide as it is then, and
+  laid out again a moment after `G`: their number is right at once, but
+  what is written by them follows the width. Wait for it with a `QTRY_`.
+  All time has as many of its latest sevens as there is room for, four
+  pixels each: a window narrowed has fewer bars.
 - A row of each kind, each with tasks to open, is `assignThreeIssues`
   handed to the `Window` and `finishTenSessions(w.rig)` once its issues are
-  in. A list with rows opened soon has more than the window has room for,
-  and only the rows in sight are made: a test that reads all of them gives
-  the window room first, `w.window->resize(460, 900)`.
+  in. A list with rows opened soon has more than the room the bars leave
+  it, and only the rows in sight are made: a test that reads or clicks all
+  of them gives the window room first, `w.window->resize(460, 900)`.
 - A task's row is lower than a group's. With rows of two heights the top
   of the list can be a pixel off `contentY` 0: ask `atYBeginning`.
 

@@ -68,6 +68,16 @@ QVariantList StatsModel::periods() const {
     return days;
 }
 
+QVariantList StatsModel::bars() const {
+    QVariantList bars;
+    for (const Stats::Bar &bar : m_stats.bars) {
+        bars << QVariantMap{{"begins", bar.begins.toString(Qt::ISODate)},
+                            {"ends", bar.ends.toString(Qt::ISODate)},
+                            {"minutes", bar.minutes}};
+    }
+    return bars;
+}
+
 void StatsModel::setPeriod(int period) {
     if (period == m_period || period < 0 || period >= Periods.size())
         return;

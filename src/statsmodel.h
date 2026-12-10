@@ -27,6 +27,7 @@ class StatsModel : public QAbstractListModel {
     Q_PROPERTY(int period READ period WRITE setPeriod NOTIFY changed)
     Q_PROPERTY(int sessions READ sessions NOTIFY changed)
     Q_PROPERTY(int minutes READ minutes NOTIFY changed)
+    Q_PROPERTY(QVariantList bars READ bars NOTIFY changed)
 
 public:
     enum Role { KindRole = Qt::UserRole + 1, NameRole, MinutesRole, ShareRole, LengthRole, OpenRole };
@@ -49,6 +50,11 @@ public:
     // The total of the period.
     int sessions() const { return m_stats.sessions; }
     int minutes() const { return m_stats.minutes; }
+
+    // How much was focused from day to day in the period: its bars, as the
+    // stats give them, the first day's first and today's last. Each has its
+    // first day and its last, as in "2026-03-10", and its minutes.
+    QVariantList bars() const;
 
     // What the group or the task of a row is known by while the rows change
     // places: a group by its kind and, for a repository, its owner and name,

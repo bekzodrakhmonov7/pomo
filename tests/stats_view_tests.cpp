@@ -240,6 +240,45 @@ static void finishTenSessions(Rig &rig)
     finish(rig, "");
 }
 
+// The bars by day of the stats view, from the period's first day to today,
+// whichever side the window is read from.
+static QList<QQuickItem *> days(const Window &w)
+{
+    QQuickItem *chart = part(w, "days");
+    QList<QQuickItem *> days = chart ? items(chart, "day") : QList<QQuickItem *>();
+    std::stable_sort(days.begin(), days.end(), [](QQuickItem *a, QQuickItem *b) {
+        return a->property("index").toInt() < b->property("index").toInt();
+    });
+    return days;
+}
+
+// What is written by each bar, from the first day to today: "above" it or
+// "under" it, and nothing where nothing is. A text of two lines is read as
+// one.
+static QStringList written(const Window &w, const QString &where)
+{
+    QStringList written;
+    for (QQuickItem *day : days(w))
+        written << says(day, where).replace('\n', ' ');
+    return written;
+}
+
+// How tall each bar is, from the first day to today, in hundredths of the
+// tallest; all of them 0 where no bar has any height.
+static QList<int> heights(const Window &w)
+{
+    QList<qreal> tall;
+    for (QQuickItem *day : days(w)) {
+        const QQuickItem *bar = item(day, "bar");
+        tall << (bar && bar->isVisible() ? bar->height() : 0);
+    }
+    const qreal most = tall.isEmpty() ? 0 : *std::max_element(tall.begin(), tall.end());
+    QList<int> heights;
+    for (const qreal height : tall)
+        heights << (most > 0 ? qRound(100 * height / most) : 0);
+    return heights;
+}
+
 // The stats view in the window: G and the way back, the periods, the total
 // of the chosen one, the rows of what the focus went to, the cursor, and
 // how it looks.
@@ -1750,6 +1789,445 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theLastSevenDaysShowABarForEachDayWithItsDayUnderItAndItsTimeAboveIt()
+    {
+        // Two focus sessions on Tuesday the 10th of March, one on Thursday
+        // the 12th, and three on Monday the 16th, which is today.
+        Window w([](Rig &rig) {
+            finish(rig, "Lecture 3", 2);
+            daysLater(rig, 2);
+            finish(rig, "Problem set 1");
+            daysLater(rig, 4);
+            finish(rig, "Lecture 3", 3);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QCOMPARE(says(w, "total"), QString("2 h 30 min"));
+
+        // A bar for each of the seven days, today the last, with the day of
+        // the week under it. A day with no session is a bar all the same,
+        // with nothing in it and nothing above it.
+        QTRY_COMPARE(days(w).size(), 7);
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon"}));
+        QCOMPARE(written(w, "above"), (QStringList{"50 min", "", "25 min", "", "", "", "1 h 15 min"}));
+        // A bar is as tall as its day's minutes: today's, with the most,
+        // is the tallest, and the 10th's is two thirds of it.
+        QTRY_COMPARE(heights(w), (QList<int>{67, 0, 33, 0, 0, 0, 100}));
+        QVERIFY(item(days(w).last(), "bar")->height() > 0);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theLastThirtyDaysAndAllTimeShowOnlyTheEndsAndTheTallestBarsTime()
+    {
+        // Three focus sessions on the 10th of March, two on the 30th, and
+        // one today, the 19th of April.
+        Window w(fortyDays);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(days(w).size(), 7);
+        QCOMPARE(says(w, "since"), QString());
+        QCOMPARE(says(w, "until"), QString());
+
+        // The last thirty days have thirty bars, from the 21st of March to
+        // today, with nothing written by any of them but the tallest, the
+        // 30th's, which has its time over it. The dates at both ends are
+        // under them.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(periods(w, "chosen"), QStringList{"30 days"});
+        QTRY_COMPARE(days(w).size(), 30);
+        QStringList above(30);
+        above[9] = "50 min";
+        QCOMPARE(written(w, "above"), above);
+        QCOMPARE(written(w, "under"), QStringList(30));
+        QList<int> thirty(30, 0);
+        thirty[9] = 100;
+        thirty[29] = 50;
+        QTRY_COMPARE(heights(w), thirty);
+        QCOMPARE(says(w, "since"), QString("Mar 21"));
+        QCOMPARE(says(w, "until"), QString("Apr 19"));
+
+        // All time has a bar for every seven days counted back from today,
+        // from the seven the 10th of March is in, which begins on the 9th,
+        // and they are written as the thirty days are. Its last bar is the
+        // last seven days.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(periods(w, "chosen"), QStringList{"All time"});
+        QTRY_COMPARE(days(w).size(), 6);
+        QCOMPARE(written(w, "above"), (QStringList{"1 h 15 min", "", "", "", "", ""}));
+        QCOMPARE(written(w, "under"), QStringList(6));
+        QTRY_COMPARE(heights(w), (QList<int>{100, 0, 0, 67, 0, 33}));
+        QCOMPARE(says(w, "since"), QString("Mar 9"));
+        QCOMPARE(says(w, "until"), QString("Apr 19"));
+
+        // And back on the seven days each bar has its own words again, and
+        // the ends have none.
+        QTest::keyClick(w.window, Qt::Key_H);
+        QTest::keyClick(w.window, Qt::Key_H);
+        QTRY_COMPARE(days(w).size(), 7);
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}));
+        QCOMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "", "25 min"}));
+        QCOMPARE(says(w, "since"), QString());
+        QCOMPARE(says(w, "until"), QString());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void withNoSessionInThePeriodTheBarsEmptyAxisIsAboveTheLineThatSaysSo()
+    {
+        // A new Pomo has no history at all, on Tuesday the 10th of March.
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
+        const auto bottom = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height())).y(); };
+        QQuickItem *axis = part(w, "axis"), *line = part(w, "empty");
+        QVERIFY(axis && line);
+
+        // The seven days are there, each with its day of the week, and
+        // none with a bar or a time: their axis, over the line that says
+        // there is nothing in them.
+        QTRY_COMPARE(days(w).size(), 7);
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue"}));
+        QCOMPARE(written(w, "above"), QStringList(7));
+        QCOMPARE(heights(w), QList<int>(7, 0));
+        for (QQuickItem *day : days(w))
+            QCOMPARE(item(day, "bar")->height(), 0.0);
+        QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 7 days."));
+        QVERIFY(axis->isVisible() && axis->width() > 0);
+        QTRY_VERIFY(bottom(part(w, "days")) <= top(line));
+        QVERIFY(top(part(w, "count")) < top(axis));
+
+        // So it is with the thirty days, with the dates of their ends.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 30);
+        QCOMPARE(heights(w), QList<int>(30, 0));
+        QCOMPARE(written(w, "above"), QStringList(30));
+        QCOMPARE(says(w, "since"), QString("Feb 9"));
+        QCOMPARE(says(w, "until"), QString("Mar 10"));
+        QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 30 days."));
+        QVERIFY(axis->isVisible());
+        QTRY_VERIFY(bottom(part(w, "days")) <= top(line));
+
+        // And all time, which has no earliest session to begin with, has
+        // the seven days that end today.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 1);
+        QCOMPARE(heights(w), QList<int>{0});
+        QCOMPARE(written(w, "above"), QStringList(1));
+        QCOMPARE(says(w, "since"), QString("Mar 4"));
+        QCOMPARE(says(w, "until"), QString("Mar 10"));
+        QCOMPARE(says(w, "empty"), QString("No focus sessions finished yet."));
+        QVERIFY(axis->isVisible());
+        QTRY_VERIFY(bottom(part(w, "days")) <= top(line));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aSessionThatFinishesWhileTheStatsAreUpMakesTodaysBarTaller()
+    {
+        // A focus session on Tuesday the 10th of March and one today, on
+        // Wednesday the 11th, and the bars of the last seven days up.
+        Window w([](Rig &rig) {
+            finish(rig, "Lecture 3");
+            daysLater(rig, 1);
+            finish(rig, "Problem set 1");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "25 min", "25 min"}));
+        QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 0, 100, 100}));
+        QTRY_COMPARE(written(w, "under").last(), QString("Wed"));
+        const qreal tall = item(days(w).last(), "bar")->height();
+
+        // Nothing is pressed from here on. Two more sessions finish today,
+        // and today's bar is taller at once. It is the tallest still, and
+        // the 10th's a third as tall as it.
+        finish(w.rig, "Problem set 1", 2);
+        QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "25 min", "1 h 15 min"}));
+        QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 0, 33, 100}));
+        QCOMPARE(item(days(w).last(), "bar")->height(), tall);
+        QTRY_COMPARE(written(w, "under").last(), QString("Wed"));
+
+        // At four in the morning the day turns, and the bars move on by
+        // themselves: Thursday is the last, with nothing in it yet.
+        w.rig.sleep(march(12, 4, 1) - w.rig.now);
+        QTRY_COMPARE(written(w, "under").last(), QString("Thu"));
+        QCOMPARE(written(w, "above"), (QStringList{"", "", "", "", "25 min", "1 h 15 min", ""}));
+        QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 33, 100, 0}));
+
+        // So do those of all time, whose last bar is today and the six days
+        // before it, and whose first is the seven the 10th is in.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 1);
+        QCOMPARE(says(w, "since"), QString("Mar 6"));
+        QCOMPARE(says(w, "until"), QString("Mar 12"));
+        QCOMPARE(written(w, "above"), QStringList{"1 h 40 min"});
+        w.rig.sleep(march(17, 4, 1) - w.rig.now);
+        QTRY_COMPARE(days(w).size(), 2);
+        QCOMPARE(says(w, "since"), QString("Mar 4"));
+        QCOMPARE(says(w, "until"), QString("Mar 17"));
+        QCOMPARE(written(w, "above"), (QStringList{"", "1 h 15 min"}));
+        QCOMPARE(heights(w), (QList<int>{33, 100}));
+        QCOMPARE(w.view(), QString("stats"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theBarsFollowTheThemeTheLayoutAndTheLanguage()
+    {
+        // Two focus sessions on Tuesday the 10th of March, one on Thursday
+        // the 12th, and three on Monday the 16th, which is today.
+        Window w([](Rig &rig) {
+            finish(rig, "Lecture 3", 2);
+            daysLater(rig, 2);
+            finish(rig, "Problem set 1");
+            daysLater(rig, 4);
+            finish(rig, "Lecture 3", 3);
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(days(w).size(), 7);
+        const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+        const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
+        const auto bottom = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height())).y(); };
+        const auto colour = [](QQuickItem *of) { return of->property("color").value<QColor>(); };
+        // Whether the bars run from the left to the right, the first day on
+        // the left and today on the right, side by side; or the other way.
+        const auto running = [&](bool rightwards) {
+            const QList<QQuickItem *> bars = days(w);
+            for (qsizetype i = 1; i < bars.size(); ++i) {
+                QQuickItem *before = bars.at(i - 1), *after = bars.at(i);
+                if (rightwards ? right(before) > left(after) + 0.5 : right(after) > left(before) + 0.5)
+                    return false;
+            }
+            return true;
+        };
+
+        // From the top the view reads: the periods, the total, the bars and
+        // the rows.
+        QQuickItem *chart = part(w, "days"), *list = part(w, "groups");
+        QVERIFY(chart && list);
+        QVERIFY(bottom(part(w, "periods")) <= top(part(w, "total")));
+        QVERIFY(bottom(part(w, "count")) <= top(chart));
+        QVERIFY(bottom(chart) <= top(list));
+
+        // Left to right the bars run from the first day to today, and stand
+        // on their axis, which is as wide as the rows. They are plain
+        // rectangles in the theme's accent, in another theme's as soon as
+        // there is one, and the axis is its foreground made faint.
+        QVERIFY(running(true));
+        QQuickItem *axis = part(w, "axis"), *today = item(days(w).last(), "bar");
+        QCOMPARE(left(axis), left(list));
+        QCOMPARE(right(axis), right(list));
+        QCOMPARE(bottom(today), top(axis));
+        QCOMPARE(colour(today), QColor("#FFD60A"));
+        QCOMPARE(today->property("radius").toReal(), 0.0);
+        QVERIFY(QDir(w.rig.dir.path()).mkpath("theme"));
+        write(w.rig.dir.filePath("theme/colors.toml"), "accent = \"#112233\"\nbackground = \"#fafafa\"\nforeground = \"#202020\"\n");
+        QTRY_COMPARE(colour(item(days(w).last(), "bar")), QColor("#112233"));
+        QCOMPARE(colour(item(days(w).first(), "bar")), QColor("#112233"));
+        QCOMPARE(colour(axis).rgb(), QColor("#202020").rgb());
+        QVERIFY(colour(axis).alphaF() > 0 && colour(axis).alphaF() < 0.25);
+
+        // In German the days and the times are German, and so are the dates
+        // at the ends of the thirty days, the first on the left.
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Di.", "Mi.", "Do.", "Fr.", "Sa.", "So.", "Mo."}));
+        QCOMPARE(written(w, "above"), (QStringList{"50 Min.", "", "25 Min.", "", "", "", "1 Std. 15 Min."}));
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 30);
+        QCOMPARE(says(w, "since"), QString("15. Feb."));
+        QCOMPARE(says(w, "until"), QString("16. März"));
+        QTRY_VERIFY(left(part(w, "since")) < left(part(w, "until")));
+        QCOMPARE(left(part(w, "since")), left(axis));
+        QCOMPARE(right(part(w, "until")), right(axis));
+        QVERIFY(running(true));
+
+        // Persian is read from the right: there the bars run from the right
+        // to the left, today's the leftmost, and the first day's date is on
+        // the right. The numbers are in Persian digits, and the days and
+        // the months have their Persian names.
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_COMPARE(says(w, "since"), QString("۱۵ فوریه"));
+        QCOMPARE(says(w, "until"), QString("۱۶ مارس"));
+        QTRY_VERIFY(running(false));
+        QTRY_VERIFY(left(part(w, "until")) < left(part(w, "since")));
+        QCOMPARE(right(part(w, "since")), right(axis));
+        QCOMPARE(left(part(w, "until")), left(axis));
+        QStringList above(30);
+        above[29] = "۱ h ۱۵ min";
+        QCOMPARE(written(w, "above"), above);
+        // L chooses the period on the right there: the seven days.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 7);
+        QVERIFY(running(false));
+        QCOMPARE(written(w, "above"), (QStringList{"۵۰ min", "", "۲۵ min", "", "", "", "۱ h ۱۵ min"}));
+        // Monday, by its short name or, where that is too wide, its
+        // narrowest.
+        QVERIFY2(QStringList({"دوشنبه", "د"}).contains(written(w, "under").last()), qPrintable(written(w, "under").last()));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theBarsAndTheirWordsFitTheSmallestWindow()
+    {
+        // Focus every day of the last seven, more each day: from an hour
+        // and a quarter on Tuesday the 10th of March to three hours and
+        // three quarters today, Monday the 16th. In German, whose times are
+        // the longest to write, in the smallest window.
+        Window w([](Rig &rig) {
+            for (int day = 0; day < 7; ++day) {
+                if (day > 0) {
+                    rig.sleep(march(10 + day, 12) - rig.now);
+                    rig.backend->toggle();
+                }
+                finish(rig, "Lecture 3", day + 3);
+            }
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        write(w.rig.dir.filePath("language"), "de\n");
+        w.window->resize(360, 480);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QQuickItem *chart = part(w, "days"), *list = part(w, "groups");
+        QVERIFY(chart && list);
+        QTRY_COMPARE(chart->mapToScene(QPointF(chart->width(), 0)).x(), 360.0 - 28);
+        const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+        const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
+        const auto bottom = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height())).y(); };
+        // What is written by the bars: in sight, whole, and inside the
+        // view, under the total and over the rows; and side by side, in the
+        // order the bars have, with room between them to tell one from the
+        // next.
+        const auto fits = [&](const QList<QQuickItem *> &labels) {
+            for (qsizetype i = 0; i < labels.size(); ++i) {
+                QQuickItem *label = labels.at(i);
+                const QByteArray what = label->property("text").toString().toUtf8();
+                if (!label->isVisible() || label->property("truncated").toBool()
+                    || label->width() < label->property("implicitWidth").toReal())
+                    return QByteArray("not whole: ") + what;
+                if (left(label) < 28 || right(label) > 360 - 28 || top(label) < bottom(part(w, "count"))
+                    || bottom(label) > top(list))
+                    return QByteArray("outside: ") + what;
+                const bool rightwards = Qt::LeftToRight == QGuiApplication::layoutDirection();
+                if (i > 0 && (rightwards ? right(labels.at(i - 1)) + 3 > left(label)
+                                         : right(label) + 3 > left(labels.at(i - 1))))
+                    return QByteArray("too near the one before: ") + what;
+            }
+            return QByteArray();
+        };
+        const auto by = [&](const QString &where) {
+            QList<QQuickItem *> labels;
+            for (QQuickItem *day : days(w)) {
+                if (item(day, where)->isVisible())
+                    labels << item(day, where);
+            }
+            return labels;
+        };
+
+        // The seven days have the time of each in two lines, the hours over
+        // the minutes, and the day under it.
+        QTRY_COMPARE(written(w, "above"), (QStringList{"1 Std. 15 Min.", "1 Std. 40 Min.", "2 Std. 5 Min.",
+                                                       "2 Std. 30 Min.", "2 Std. 55 Min.", "3 Std. 20 Min.",
+                                                       "3 Std. 45 Min."}));
+        QCOMPARE(says(days(w).last(), "above"), QString("3 Std.\n45 Min."));
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Di.", "Mi.", "Do.", "Fr.", "Sa.", "So.", "Mo."}));
+        QTRY_COMPARE(fits(by("above")), QByteArray());
+        QCOMPARE(fits(by("under")), QByteArray());
+        QVERIFY(top(item(days(w).last(), "bar")) >= bottom(item(days(w).last(), "above")));
+        // The rows have the room that is left, for one at the least.
+        QTRY_COMPARE(rows(w), QStringList{"Lokale Aufgaben · 17 Std. 30 Min. · 100 %"});
+        QVERIFY(inSight(groups(w).first(), list));
+
+        // The thirty days and all time have the dates of their ends, and
+        // the time of the tallest bar, today's, which is the last: it is
+        // over its neighbours, and inside the view.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 30);
+        QCOMPARE(says(days(w).last(), "above"), QString("3 Std. 45 Min."));
+        QTRY_COMPARE(fits(by("above")), QByteArray());
+        QCOMPARE(fits({part(w, "since"), part(w, "until")}), QByteArray());
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 1);
+        QCOMPARE(says(days(w).last(), "above"), QString("17 Std. 30 Min."));
+        QCOMPARE(says(w, "since"), QString("10. März"));
+        QCOMPARE(says(w, "until"), QString("16. März"));
+        QTRY_COMPARE(fits(by("above")), QByteArray());
+        QCOMPARE(fits({part(w, "since"), part(w, "until")}), QByteArray());
+
+        // So it is read from the right, in Persian, where the tallest bar
+        // is the first on the left.
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_COMPARE(says(w, "until"), QString("۱۶ مارس"));
+        QTRY_COMPARE(fits(by("above")), QByteArray());
+        QTRY_COMPARE(fits({part(w, "since"), part(w, "until")}), QByteArray());
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 30);
+        QTRY_COMPARE(fits(by("above")), QByteArray());
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 7);
+        QTRY_COMPARE(fits(by("above")), QByteArray());
+        QCOMPARE(fits(by("under")), QByteArray());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void allTimeShowsAsManyOfTheLatestSevensAsThereIsRoomFor()
+    {
+        // A focus session every seven days for a hundred and twenty sevens,
+        // up to today, the 10th of March 2026: twenty-five minutes each,
+        // but fifty for the one of fifty sevens ago, and a hundred for the
+        // earliest, more than two years ago.
+        Window w([](Rig &rig) {
+            QFile history(rig.backend->historyFile());
+            QVERIFY(history.open(QIODevice::Append));
+            for (int seven = 119; seven >= 0; --seven) {
+                const int minutes = seven == 119 ? 100 : seven == 50 ? 50 : 25;
+                history.write(QString("%1T12:00:00\t%2\tLecture 3\n")
+                                  .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
+                                  .arg(minutes)
+                                  .toUtf8());
+            }
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QCOMPARE(says(w, "count"), QString("120 sessions"));
+
+        // The window has no room for a hundred and twenty bars that can be
+        // told apart: it has the latest hundred and one, from the seven of
+        // a hundred sevens ago to the one that ends today. The tallest of
+        // those is the one of fifty sevens ago, with its time over it.
+        QTRY_COMPARE(days(w).size(), 101);
+        QCOMPARE(says(w, "since"), QString("Apr 3, 2024"));
+        QCOMPARE(says(w, "until"), QString("Mar 10, 2026"));
+        QStringList above(101);
+        above[50] = "50 min";
+        QCOMPARE(written(w, "above"), above);
+        QList<int> tall(101, 50);
+        tall[50] = 100;
+        QTRY_COMPARE(heights(w), tall);
+        const QList<QQuickItem *> bars = days(w);
+        for (qsizetype i = 1; i < bars.size(); ++i) {
+            const qreal gap = item(bars.at(i), "bar")->mapToScene(QPointF()).x()
+                              - item(bars.at(i - 1), "bar")->mapToScene(QPointF(item(bars.at(i - 1), "bar")->width(), 0)).x();
+            QVERIFY2(gap >= 1 && item(bars.at(i), "bar")->width() >= 1, qPrintable(QString::number(i)));
+        }
+
+        // A narrower window has room for fewer.
+        w.window->resize(360, 480);
+        QTRY_COMPARE(days(w).size(), 76);
+        QCOMPARE(says(w, "since"), QString("Sep 25, 2024"));
+        QCOMPARE(says(w, "until"), QString("Mar 10, 2026"));
+        QCOMPARE(says(days(w).at(25), "above"), QString("50 min"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void enterOpensARowIntoItsTasksAndClosesItAgain()
     {
         Window w(assignThreeIssues);
@@ -1757,6 +2235,8 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTRY_COMPARE(w.marks().size(), 3);
         finishTenSessions(w.rig);
+        // A window tall enough for every row under the bars, the open too.
+        w.window->resize(460, 900);
         QTest::keyClick(w.window, Qt::Key_G);
         const QStringList closed{"home/notes · 1 h 40 min · 40%", "acme/app · 1 h 15 min · 30%",
                                  "Local tasks · 50 min · 20%", "No task · 25 min · 10%"};
@@ -1818,14 +2298,16 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTRY_COMPARE(w.marks().size(), 3);
         finishTenSessions(w.rig);
+        // A window tall enough for every row under the bars, the open too.
+        w.window->resize(460, 900);
         QTest::keyClick(w.window, Qt::Key_G);
         const QStringList closed{"home/notes · 1 h 40 min · 40%", "acme/app · 1 h 15 min · 30%",
                                  "Local tasks · 50 min · 20%", "No task · 25 min · 10%"};
         QTRY_COMPARE(listed(w), closed);
-        // A click on the middle of a row, by its place from the top.
+        // A click on the middle of a row in sight, by its place from the top.
         const auto click = [&](int place) {
             QQuickItem *row = everyRow(w).value(place);
-            QVERIFY(row && row->width() > 0);
+            QVERIFY(row && row->width() > 0 && inSight(row, part(w, "groups")));
             QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
                               row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
         };
@@ -1873,6 +2355,8 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTRY_COMPARE(w.marks().size(), 3);
         finishTenSessions(w.rig);
+        // A window tall enough for every row under the bars, the open too.
+        w.window->resize(460, 900);
         QTest::keyClick(w.window, Qt::Key_G);
         QTRY_COMPARE(listed(w).size(), 4);
 
@@ -1892,7 +2376,7 @@ private slots:
         // Enter there opens nothing, and nor does a click.
         const auto click = [&](int place) {
             QQuickItem *row = everyRow(w).value(place);
-            QVERIFY(row && row->width() > 0);
+            QVERIFY(row && row->width() > 0 && inSight(row, part(w, "groups")));
             QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
                               row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
         };
@@ -2111,6 +2595,8 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTRY_COMPARE(w.marks().size(), 3);
         finishTenSessions(w.rig);
+        // A window tall enough for every row under the bars, the open too.
+        w.window->resize(460, 900);
         const QStringList closed{"home/notes · 1 h 40 min · 40%", "acme/app · 1 h 15 min · 30%",
                                  "Local tasks · 50 min · 20%", "No task · 25 min · 10%"};
         // Opens the first row and the second, with the cursor left on a task
@@ -2161,6 +2647,8 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(w.window));
         QTRY_COMPARE(w.marks(), (QStringList{"acme/app#12", "home/notes#3"}));
         fortyDaysWithIssues(w.rig);
+        // A window tall enough for every row under the bars, the open too.
+        w.window->resize(460, 900);
         QTest::keyClick(w.window, Qt::Key_G);
 
         // In the last seven days the local tasks are opened, and the cursor
@@ -2269,7 +2757,9 @@ private slots:
     {
         // Four focus sessions for an issue with a long title, in German,
         // whose times are the longest to write, and one for a local task;
-        // the repository is opened in the smallest window.
+        // the repository is opened in the smallest window, where the bars
+        // leave the rows room for little more than the repository and its
+        // task.
         const QString title = "Write the chapter on water clocks, sundials and the first mechanical clocks of Europe";
         Window w([&](Rig &rig) {
             switchGitHubOn(rig);
@@ -2284,9 +2774,8 @@ private slots:
         w.window->resize(360, 480);
         QTest::keyClick(w.window, Qt::Key_G);
         QTest::keyClick(w.window, Qt::Key_Return);
-        QTRY_COMPARE(listed(w), (QStringList{"acme/app · 1 Std. 40 Min. · 80 %",
-                                             "  " + title + " · 1 Std. 40 Min. · 80 %",
-                                             "Lokale Aufgaben · 25 Min. · 20 %"}));
+        QTRY_COMPARE(listed(w).mid(0, 2), (QStringList{"acme/app · 1 Std. 40 Min. · 80 %",
+                                                       "  " + title + " · 1 Std. 40 Min. · 80 %"}));
         const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
         const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
 
@@ -2308,11 +2797,11 @@ private slots:
         }
         QQuickItem *track = item(task, "track");
         QVERIFY(left(track) >= 28 && right(track) <= 360 - 28);
-        // The three rows are in sight, one under the other.
+        // The opened row and its task are in sight, one under the other.
         QQuickItem *list = part(w, "groups");
         QVERIFY(list);
-        for (QQuickItem *row : everyRow(w))
-            QVERIFY(inSight(row, list));
+        QTRY_VERIFY(inSight(everyRow(w).value(0), list));
+        QVERIFY(inSight(task, list));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 };

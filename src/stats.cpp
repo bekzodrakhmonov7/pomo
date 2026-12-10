@@ -127,6 +127,35 @@ QVector<Stats::Group> byRepositoryOf(const QVector<Session> &sessions, const Tas
     return groups;
 }
 
+// The bars of a period, as Stats::Bar describes them, with the minutes of
+// those sessions, which are the period's.
+QVector<Stats::Bar> barsOf(Stats::Period period, const QVector<Session> &sessions, const QDate &today) {
+    // How many days before today each session's day is.
+    QVector<qint64> agos;
+    for (const Session &session : sessions)
+        agos.append(Stats::dayOf(session.ended.toMSecsSinceEpoch()).daysTo(today));
+    // A bar is a day of the period, or for all time seven days, of which
+    // there are as many as reach back to the earliest session's day, and
+    // one where there is none.
+    const int days = period == Stats::AllTime ? 7 : 1;
+    int count = Stats::daysOf(period);
+    if (period == Stats::AllTime) {
+        count = 1;
+        for (const qint64 ago : agos)
+            count = std::max(count, int(ago / days) + 1);
+    }
+    QVector<Stats::Bar> bars;
+    for (int bar = count - 1; bar >= 0; --bar)
+        bars.append(Stats::Bar{today.addDays(-bar * days - (days - 1)), today.addDays(-bar * days), 0});
+    // A session from a day after today, written while the clock was set
+    // ahead, is in no bar.
+    for (int i = 0; i < sessions.size(); ++i) {
+        if (agos.at(i) >= 0 && agos.at(i) / days < count)
+            bars[count - 1 - agos.at(i) / days].minutes += sessions.at(i).minutes;
+    }
+    return bars;
+}
+
 }  // namespace
 
 QDate Stats::dayOf(qint64 ms) {
@@ -193,6 +222,7 @@ Stats::Summary Stats::summary(const QString &stateDirectory, const TaskList &tas
     summary.sessions = sessions.size();
     for (const Session &session : sessions)
         summary.minutes += session.minutes;
+    summary.bars = barsOf(period, sessions, today);
     summary.groups = byRepositoryOf(sessions, tasks);
     return summary;
 }
