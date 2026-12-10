@@ -2149,6 +2149,73 @@ private slots:
         QCOMPARE(listed(w, "cursor"), QStringList{closed.first()});
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void whenThePeriodChangesTheOpenedRowsStayOpenAndTheCursorOnItsRow()
+    {
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), (QStringList{"acme/app#12", "home/notes#3"}));
+        fortyDaysWithIssues(w.rig);
+        QTest::keyClick(w.window, Qt::Key_G);
+
+        // In the last seven days the local tasks are opened, and the cursor
+        // put on their one task.
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTRY_COMPARE(listed(w), (QStringList{"Local tasks · 25 min · 100%", "  Lecture 3 · 25 min · 100%"}));
+        QCOMPARE(listed(w, "cursor"), QStringList{"  Lecture 3 · 25 min · 100%"});
+
+        // In the last thirty days they are open still, with what their task
+        // took in those days and its share of them, and the cursor is on it.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(listed(w), (QStringList{"home/notes · 1 h 40 min · 57%", "No task · 50 min · 29%",
+                                             "Local tasks · 25 min · 14%", "  Lecture 3 · 25 min · 14%"}));
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"  Lecture 3 · 25 min · 14%"});
+
+        // A repository is opened there as well, and all time has both open,
+        // the cursor on the repository's row.
+        for (int press = 0; press < 3; ++press)
+            QTest::keyClick(w.window, Qt::Key_K);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(listed(w).size(), 5);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(listed(w), (QStringList{"Local tasks · 2 h 30 min · 40%", "  Lecture 3 · 2 h 30 min · 40%",
+                                             "home/notes · 1 h 40 min · 27%", "  Write up the meeting · 1 h 40 min · 27%",
+                                             "acme/app · 1 h 15 min · 20%", "No task · 50 min · 13%"}));
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"home/notes · 1 h 40 min · 27%"});
+
+        // The repository of forty days ago is opened, and the cursor put on
+        // its task. The last thirty days have neither the repository nor
+        // its task: the cursor goes to the first row there.
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"  Fix the crash on resume · 1 h 15 min · 20%"});
+        QTest::keyClick(w.window, Qt::Key_H);
+        const QStringList thirty{"home/notes · 1 h 40 min · 57%", "  Write up the meeting · 1 h 40 min · 57%",
+                                 "No task · 50 min · 29%", "Local tasks · 25 min · 14%", "  Lecture 3 · 25 min · 14%"};
+        QTRY_COMPARE(listed(w), thirty);
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{thirty.first()});
+
+        // It was never closed: back in all time it is open, and so it is
+        // with a period chosen by a click.
+        QQuickItem *all = named(w).value(2);
+        QVERIFY(all && all->width() > 0);
+        QTest::mouseClick(w.window, Qt::LeftButton, Qt::NoModifier,
+                          all->mapToScene(QPointF(all->width() / 2, all->height() / 2)).toPoint());
+        QTRY_COMPARE(listed(w), (QStringList{"Local tasks · 2 h 30 min · 40%", "  Lecture 3 · 2 h 30 min · 40%",
+                                             "home/notes · 1 h 40 min · 27%", "  Write up the meeting · 1 h 40 min · 27%",
+                                             "acme/app · 1 h 15 min · 20%", "  Fix the crash on resume · 1 h 15 min · 20%",
+                                             "No task · 50 min · 13%"}));
+        QTRY_COMPARE(listed(w, "cursor"), QStringList{"home/notes · 1 h 40 min · 27%"});
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)
