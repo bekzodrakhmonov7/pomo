@@ -143,6 +143,37 @@ static QStringList barsByGroupOf(Stats::Period period, const QTemporaryDir &dir,
     return lines;
 }
 
+// The sparks of a period, of what a Pomo saved in that directory, asked at
+// that moment, where a chart has room for `room` bars and a spark for
+// `sparkRoom`: a line for each group and each of its tasks in the order the
+// stats give them, a task's indented, with the length of each bar of its
+// spark in hundredths, the earliest first. Bars of one length side by side
+// are written once, with how many of them there are: "  Lecture 3: 0×13
+// 100×60".
+static QStringList sparksOf(Stats::Period period, const QTemporaryDir &dir, qint64 now, int room, int sparkRoom)
+{
+    const Stats::Summary stats = Stats::summary(dir.path(), period, now);
+    const Stats::InSight sight = stats.inSight(room, sparkRoom);
+    const auto lengths = [&](const QVector<int> &minutes) {
+        QList<int> hundredths;
+        for (const double length : sight.spark(minutes))
+            hundredths << qRound(100 * length);
+        QStringList runs;
+        for (qsizetype bar = 0, next = 0; bar < hundredths.size(); bar = next) {
+            for (next = bar + 1; next < hundredths.size() && hundredths.at(next) == hundredths.at(bar); ++next) {}
+            runs << QString::number(hundredths.at(bar)) + (next - bar > 1 ? QString("×%1").arg(next - bar) : QString());
+        }
+        return runs.join(' ');
+    };
+    QStringList lines;
+    for (const Stats::Group &group : stats.groups) {
+        lines << tally(group).section(':', 0, 0) + ": " + lengths(group.bars);
+        for (const Stats::TaskTotal &task : group.tasks)
+            lines << "  " + task.task + ": " + lengths(task.bars);
+    }
+    return lines;
+}
+
 // When the focus of a period was, of what a Pomo saved in that directory,
 // asked at that moment: a line for each hour that has minutes on a day of
 // the week, in the order the stats give the hours, with the day, the hour
@@ -226,6 +257,24 @@ static void writeHistory(Rig &rig, const QByteArray &lines)
     QFile history(rig.backend->historyFile());
     QVERIFY(history.open(QIODevice::Append));
     QCOMPARE(history.write(lines), lines.size());
+}
+
+// A history longer than a window has room for: a focus session of 25
+// minutes for a local task every seven days, for a hundred and twenty
+// sevens up to the rig's today, the 10th of March 2026, more than two years;
+// none in the twenty sevens from sixty sevens ago to seventy-nine. All time
+// has a bar for each of the sevens: forty with focus, twenty without and
+// sixty with.
+static void aHundredAndTwentySevens(Rig &rig)
+{
+    QByteArray history;
+    for (int seven = 119; seven >= 0; --seven) {
+        if (seven < 60 || seven >= 80)
+            history += QString("%1T12:00:00\t25\tLecture 3\n")
+                           .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
+                           .toUtf8();
+    }
+    writeHistory(rig, history);
 }
 
 // The stats, asked of their module the way the commands and the window ask:
@@ -983,6 +1032,91 @@ private slots:
                               "(no task): 25 0"}));
         QCOMPARE(barsByGroupOf(Stats::LastSevenDays, rig.dir, march(20, 12)),
                  (QStringList{"(local tasks): 0 0 75 0 0 0 0", "  Lecture 3: 0 0 75 0 0 0 0"}));
+    }
+
+    void aSparkHasTheLatestBarsItHasRoomForAndNeverMoreThanTheChart()
+    {
+        Rig rig;
+        aHundredAndTwentySevens(rig);
+
+        // A chart with room for ninety-three sevens, and sparks with room for
+        // seventy-three: each spark has the latest seventy-three, from the
+        // seven of seventy-two sevens ago to the one that ends today. The
+        // first thirteen of those had no focus, and the sixty after them had.
+        QCOMPARE(sparksOf(Stats::AllTime, rig.dir, rig.now, 93, 73),
+                 (QStringList{"(local tasks): 0×13 100×60", "  Lecture 3: 0×13 100×60"}));
+        // A chart with room for fifty has the latest fifty, and a spark has
+        // no more than those, whatever room it has.
+        QCOMPARE(sparksOf(Stats::AllTime, rig.dir, rig.now, 50, 73),
+                 (QStringList{"(local tasks): 100×50", "  Lecture 3: 100×50"}));
+
+        // The thirty days had focus on the five days a seven apart that end
+        // with today: a spark with room for twenty of them has the latest
+        // twenty, from the 19th of February, and one with room for more has
+        // all thirty, from the 9th.
+        QCOMPARE(sparksOf(Stats::LastThirtyDays, rig.dir, rig.now, 93, 20),
+                 (QStringList{"(local tasks): 0×5 100 0×6 100 0×6 100", "  Lecture 3: 0×5 100 0×6 100 0×6 100"}));
+        QCOMPARE(sparksOf(Stats::LastThirtyDays, rig.dir, rig.now, 93, 73),
+                 (QStringList{"(local tasks): 0 100 0×6 100 0×6 100 0×6 100 0×6 100",
+                              "  Lecture 3: 0 100 0×6 100 0×6 100 0×6 100 0×6 100"}));
+        // The last seven days have seven bars, and focus today alone.
+        QCOMPARE(sparksOf(Stats::LastSevenDays, rig.dir, rig.now, 93, 73),
+                 (QStringList{"(local tasks): 0×6 100", "  Lecture 3: 0×6 100"}));
+    }
+
+    void aRoomOfNoneKeepsEveryBar()
+    {
+        Rig rig;
+        aHundredAndTwentySevens(rig);
+
+        // Where no room was given, as before a window gives one, a spark has
+        // every bar of the period: all a hundred and twenty sevens.
+        QCOMPARE(sparksOf(Stats::AllTime, rig.dir, rig.now, 0, 0),
+                 (QStringList{"(local tasks): 100×40 0×20 100×60", "  Lecture 3: 100×40 0×20 100×60"}));
+        // A chart given no room keeps every bar, and a spark with room for
+        // seventy-three has the latest seventy-three of them.
+        QCOMPARE(sparksOf(Stats::AllTime, rig.dir, rig.now, 0, 73),
+                 (QStringList{"(local tasks): 0×13 100×60", "  Lecture 3: 0×13 100×60"}));
+        // A spark given no room has every bar of the chart: the latest
+        // ninety-three, from the seven of ninety-two sevens ago.
+        QCOMPARE(sparksOf(Stats::AllTime, rig.dir, rig.now, 93, 0),
+                 (QStringList{"(local tasks): 100×13 0×20 100×60", "  Lecture 3: 100×13 0×20 100×60"}));
+    }
+
+    void everySparkIsMeasuredAgainstTheMostAGroupHasInOneOfItsBars()
+    {
+        // Four focus sessions of no task on Tuesday the 10th of March; two
+        // for a local task and one of no task on Thursday the 12th; and one
+        // for another local task on Monday the 16th, which is today.
+        Rig rig;
+        finish(rig, "", 4);
+        daysLater(rig, 2);
+        finish(rig, "Lecture 3", 2);
+        finish(rig, "");
+        daysLater(rig, 4);
+        finish(rig, "Problem set 1");
+        QCOMPARE(barsByGroupOf(Stats::LastSevenDays, rig.dir, rig.now),
+                 (QStringList{"(no task): 100 0 25 0 0 0 0", "(local tasks): 0 0 50 0 0 0 25",
+                              "  Lecture 3: 0 0 50 0 0 0 0", "  Problem set 1: 0 0 0 0 0 0 25"}));
+
+        // With room for all seven days, every spark is measured against the
+        // most minutes a group had in one of them: the hundred of no task on
+        // the 10th. A task's spark is too, and not against a most of its own.
+        QCOMPARE(sparksOf(Stats::LastSevenDays, rig.dir, rig.now, 93, 73),
+                 (QStringList{"(no task): 100 0 25 0×4", "(local tasks): 0×2 50 0×3 25", "  Lecture 3: 0×2 50 0×4",
+                              "  Problem set 1: 0×6 25"}));
+        // With room for the latest five days, from the 12th, the 10th is in
+        // no spark, and nor is its most: they are all measured against the
+        // fifty minutes of the local tasks on the 12th, and not against the
+        // seventy-five of that day's groups together.
+        QCOMPARE(sparksOf(Stats::LastSevenDays, rig.dir, rig.now, 93, 5),
+                 (QStringList{"(no task): 50 0×4", "(local tasks): 100 0×3 50", "  Lecture 3: 100 0×4",
+                              "  Problem set 1: 0×4 50"}));
+        // Four days later the seven days have the 16th's twenty-five minutes
+        // alone, and the latest two of them had no focus: there is no most
+        // to measure against, and every bar of those sparks is nothing.
+        QCOMPARE(sparksOf(Stats::LastSevenDays, rig.dir, march(20, 12), 93, 2),
+                 (QStringList{"(local tasks): 0×2", "  Problem set 1: 0×2"}));
     }
 
     void theLastSevenAndThirtyDaysAreComparedWithAsManyDaysBefore()

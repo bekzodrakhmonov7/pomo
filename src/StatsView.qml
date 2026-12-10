@@ -198,19 +198,14 @@ Item {
         return Math.round(Math.max(least, Math.min(most, view.window.width * share)))
     }
 
-    // Noon, where the window is, on a day as the stats write it,
-    // "2026-03-10".
-    function noonOf(iso) {
-        const [year, month, day] = iso.split("-").map(Number)
-        return new Date(year, month - 1, day, 12)
-    }
     // A day as the language writes it in a long date, but with the month's
     // short name and without the day of the week or the year: "Mar 21",
     // "21. März", "21 de mar". With the day of the week where it is asked
     // for, "Saturday, Mar 21", and with the year where that is: "Mar 21,
-    // 2025". The long date's format is a run of parts: a letter repeated, a
-    // word in quotes, or what stands between those.
-    function dateOf(iso, weekday, year) {
+    // 2025". The day is noon of it where the window is, as the stats hand
+    // every day over. The long date's format is a run of parts: a letter
+    // repeated, a word in quotes, or what stands between those.
+    function dateOf(day, weekday, year) {
         translator.language
         const parts = Qt.locale().dateFormat(Locale.LongFormat).match(/'[^']*'|([A-Za-z])\1*|[^A-Za-z']+/g) || []
         const kept = []
@@ -218,7 +213,6 @@ Item {
             if (/^d{1,2}$|^M{3,4}$/.test(part) || (weekday && /^d{4}$/.test(part)) || (year && /^y+$/.test(part)))
                 kept.push(i)
         })
-        const day = noonOf(iso)
         if (kept.length < 2)
             return day.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
         const format = parts.slice(Math.min(...kept), Math.max(...kept) + 1).join("")
@@ -430,7 +424,11 @@ Item {
                             }
                         }
                         // Where neither period has a session there is
-                        // nothing to compare, and the line is left out.
+                        // nothing to compare, and the line is left out. All
+                        // time says the day its history begins with, with
+                        // the year where that isn't today's; a history with
+                        // no session begins on no day, a date that is not a
+                        // number, and has no line either.
                         Label {
                             id: comparison
                             objectName: "comparison"
@@ -440,10 +438,10 @@ Item {
                             text: {
                                 translator.language
                                 if (view.days === 0) {
-                                    if (stats.first === "" || stats.bars.length === 0)
+                                    if (isNaN(stats.first) || stats.bars.length === 0)
                                         return ""
                                     const today = stats.bars[stats.bars.length - 1].ends
-                                    return qsTr("Since %1").arg(view.dateOf(stats.first, true, stats.first.slice(0, 4) !== today.slice(0, 4)))
+                                    return qsTr("Since %1").arg(view.dateOf(stats.first, true, stats.first.getFullYear() !== today.getFullYear()))
                                 }
                                 if (stats.minutes === 0 && stats.before === 0)
                                     return ""
@@ -536,7 +534,10 @@ Item {
                         // sevens than can be told apart, at four pixels each:
                         // then it has the latest of them, as many as there is
                         // room for, and its first date says where they begin.
+                        // The stats are given that room, as a number of bars:
+                        // a spark has no more than the chart.
                         readonly property int fit: Math.max(1, Math.floor(plot.width / 4))
+                        Binding { target: stats; property: "room"; value: chart.fit }
                         readonly property var bars: stats.bars.length > fit ? stats.bars.slice(stats.bars.length - fit) : stats.bars
                         // Whether each bar has a day of the week under it:
                         // those of the last seven days do.
@@ -564,7 +565,7 @@ Item {
                         }
                         // Whether the first day and today are of different
                         // years, which their dates then say.
-                        readonly property bool yearsDiffer: bars.length > 0 && bars[0].begins.slice(0, 4) !== bars[bars.length - 1].ends.slice(0, 4)
+                        readonly property bool yearsDiffer: bars.length > 0 && bars[0].begins.getFullYear() !== bars[bars.length - 1].ends.getFullYear()
                         // The format the days of the week are named in under
                         // the bars: as the language shortens them, or by
                         // their narrowest name where one of those is too wide
@@ -651,8 +652,7 @@ Item {
                                             textFormat: Text.PlainText
                                             text: {
                                                 translator.language
-                                                return chart.daily ? Qt.locale().dayName(view.noonOf(day.modelData.begins).getDay(),
-                                                                                         chart.dayFormat) : ""
+                                                return chart.daily ? Qt.locale().dayName(day.modelData.begins.getDay(), chart.dayFormat) : ""
                                             }
                                             font.pixelSize: 11
                                             font.weight: day.today ? Font.DemiBold : Font.Normal
@@ -1008,15 +1008,13 @@ Item {
                         readonly property real times: Math.max(76, Math.ceil(widestTime.advanceWidth))
                         readonly property real shares: Math.max(30, Math.ceil(widestShare.advanceWidth))
                         // A spark is as wide as a part of the row, within
-                        // bounds, and has a bar for each bar of the chart,
-                        // the latest of them where it has no room for all:
-                        // each at least a pixel wide. Every spark is measured
-                        // against the most minutes a group has in one of
-                        // those bars. Where it would leave a name too little
-                        // room, the row has none.
+                        // bounds, and has room for a bar in each of its
+                        // pixels: the stats are given that room, as a
+                        // number of bars, and cut each row's spark to it.
+                        // Where it would leave a name too little room, the
+                        // row has none.
                         readonly property real sparkWidth: Math.round(Math.max(64, Math.min(140, width * 0.18)))
-                        readonly property int sparkFrom: Math.max(0, stats.bars.length - Math.min(chart.fit, Math.floor(sparkWidth)))
-                        readonly property int sparkMost: Math.max(1, ...stats.bars.slice(sparkFrom).map(bar => bar.mostOfAGroup))
+                        Binding { target: stats; property: "sparkRoom"; value: Math.floor(rowsColumn.sparkWidth) }
                         readonly property bool sparks: width - 24 - 12 - sparkWidth - times - shares - 4 * 6 >= 100
 
                         Repeater {
@@ -1114,25 +1112,26 @@ Item {
                                     }
 
                                     // What the group or the task had in each
-                                    // of the chart's bars, in their order.
+                                    // of the latest of the chart's bars, in
+                                    // their order, as long as the stats
+                                    // measure it.
                                     Row {
                                         id: sparkBars
                                         objectName: "spark"
-                                        readonly property var minutes: row.spark.slice(rowsColumn.sparkFrom)
                                         visible: rowsColumn.sparks
                                         Layout.preferredWidth: rowsColumn.sparkWidth
                                         Layout.preferredHeight: 14
-                                        spacing: minutes.length > 20 ? 0 : 1
+                                        spacing: row.spark.length > 20 ? 0 : 1
 
                                         Repeater {
-                                            model: sparkBars.minutes
+                                            model: row.spark
                                             delegate: Rectangle {
                                                 objectName: "sparkBar"
                                                 required property int index
-                                                required property int modelData
+                                                required property real modelData
                                                 y: 14 - height
-                                                width: (rowsColumn.sparkWidth - sparkBars.spacing * (sparkBars.minutes.length - 1)) / sparkBars.minutes.length
-                                                height: modelData > 0 ? Math.max(2, Math.round(14 * modelData / rowsColumn.sparkMost)) : 1
+                                                width: (rowsColumn.sparkWidth - sparkBars.spacing * (row.spark.length - 1)) / row.spark.length
+                                                height: modelData > 0 ? Math.max(2, Math.round(14 * modelData)) : 1
                                                 radius: 1
                                                 color: modelData > 0 ? theme.accent : view.window.ink(0.1)
                                             }

@@ -2942,6 +2942,87 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theDatesHaveTheYearOnlyWhereThePeriodRunsIntoAnotherYear()
+    {
+        // A focus session on Tuesday the 10th of March 2026, which is today.
+        Window w([](Rig &rig) { finish(rig, "Lecture 3"); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        scrollTo(w, part(w, "days"));
+        // The middle of a bar's room, where the pointer is put on it.
+        const auto on = [&](int bar) {
+            QQuickItem *day = days(w).value(bar);
+            return day ? day->mapToScene(QPointF(day->width() / 2, day->height() / 2)).toPoint() : QPoint();
+        };
+
+        // All time runs since today, a day of this year: the line that says
+        // so has no year, in Persian as in English.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(says(w, "comparison"), QString("Since Tuesday, Mar 10"));
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_COMPARE(says(w, "comparison"), QString("Since سه‌شنبه ۱۰ مارس"));
+        write(w.rig.dir.filePath("language"), "en\n");
+        QTRY_COMPARE(says(w, "comparison"), QString("Since Tuesday, Mar 10"));
+
+        // Three hundred days go by, and another session is finished on
+        // Monday the 4th of January 2027. All time now runs since a day of
+        // last year: the line has that day's year, and the dates at the ends
+        // of the bars, from the seven that begins on the 10th of March to
+        // today, have theirs, and so does the line of the pointer on a bar.
+        daysLater(w.rig, 300);
+        finish(w.rig, "Lecture 3");
+        QTRY_COMPARE(says(w, "comparison"), QString("Since Tuesday, Mar 10, 2026"));
+        QTRY_COMPARE(days(w).size(), 43);
+        QCOMPARE(says(w, "since"), QString("Mar 10, 2026"));
+        QCOMPARE(says(w, "until"), QString("Jan 4, 2027"));
+        QTest::mouseMove(w.window, on(0));
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("The 7 days from Mar 10, 2026 · 25 min · 1 session"));
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(says(w, "comparison"), QString("Seit Dienstag, 10. März 2026"));
+        QCOMPARE(says(w, "since"), QString("10. März 2026"));
+        QCOMPARE(says(w, "until"), QString("4. Jan. 2027"));
+        QCOMPARE(takeaway(w, "dayByDay"), QString("Die 7 Tage ab 10. März 2026 · 25 Min. · 1 Einheit"));
+        // Persian is read from the right, where the first bar is the
+        // rightmost: the pointer is put on it there.
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_COMPARE(says(w, "comparison"), QString("Since سه‌شنبه ۱۰ مارس ۲۰۲۶"));
+        QCOMPARE(says(w, "since"), QString("۱۰ مارس ۲۰۲۶"));
+        QCOMPARE(says(w, "until"), QString("۴ ژانویه ۲۰۲۷"));
+        QTRY_VERIFY(on(0).x() > on(42).x());
+        QTest::mouseMove(w.window, on(0));
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("The ۷ days from ۱۰ مارس ۲۰۲۶ · ۲۵ min · ۱ session"));
+        QTest::mouseMove(w.window, QPoint(2, 2));
+
+        // The last thirty days run from the 6th of December, and have the
+        // years at their ends too.
+        write(w.rig.dir.filePath("language"), "en\n");
+        QTRY_COMPARE(says(w, "comparison"), QString("Since Tuesday, Mar 10, 2026"));
+        QTest::keyClick(w.window, Qt::Key_H);
+        QTRY_COMPARE(days(w).size(), 30);
+        QCOMPARE(says(w, "since"), QString("Dec 6, 2026"));
+        QCOMPARE(says(w, "until"), QString("Jan 4, 2027"));
+
+        // The last seven days run from Tuesday the 29th of December: each
+        // bar has its day under it, with no year, and the line of the
+        // pointer on a bar has the year.
+        QTest::keyClick(w.window, Qt::Key_H);
+        QTRY_COMPARE(days(w).size(), 7);
+        QTRY_COMPARE(written(w, "under"), (QStringList{"Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon"}));
+        QTest::mouseMove(w.window, on(0));
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("Tuesday, Dec 29, 2026 · no focus"));
+        QTest::mouseMove(w.window, on(6));
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("Monday, Jan 4, 2027 · 25 min · 1 session"));
+        write(w.rig.dir.filePath("language"), "de\n");
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("Montag, 4. Jan. 2027 · 25 Min. · 1 Einheit"));
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_VERIFY(on(6).x() < on(0).x());
+        QTest::mouseMove(w.window, on(6));
+        QTRY_COMPARE(takeaway(w, "dayByDay"), QString("دوشنبه ۴ ژانویه ۲۰۲۷ · ۲۵ min · ۱ session"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theHoursOfEachDayOfTheWeekShowWhenTheFocusWas()
     {
         // Four focus sessions from noon on Tuesday the 10th of March; one
@@ -3532,6 +3613,67 @@ private slots:
             return a->property("index").toInt() < b->property("index").toInt();
         });
         QVERIFY(left(bars.first()) > left(bars.last()));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void resizingTheWindowRecutsTheSparksWithoutTouchingTheRows()
+    {
+        // A focus session for a local task every seven days for a hundred
+        // and twenty sevens, up to today, the 10th of March 2026, and one of
+        // no task today.
+        Window w([](Rig &rig) {
+            QFile history(rig.backend->historyFile());
+            QVERIFY(history.open(QIODevice::Append));
+            for (int seven = 119; seven >= 0; --seven)
+                history.write(QString("%1T12:00:00\t25\tLecture 3\n")
+                                  .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
+                                  .toUtf8());
+            history.write("2026-03-10T11:00:00\t25\n");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(rows(w).size(), 2);
+        // How many bars a row's spark has; none where it is out of sight.
+        const auto sparkBars = [](QQuickItem *row) {
+            QQuickItem *spark = row ? item(row, "spark") : nullptr;
+            return spark && spark->isVisible() ? items(spark, "sparkBar").size() : 0;
+        };
+
+        // The sparks have room for seventy-three bars at this width, a
+        // pixel each: they have the latest seventy-three sevens.
+        QTRY_COMPARE(sparkBars(groups(w).value(0)), 73);
+        QCOMPARE(sparkBars(groups(w).value(1)), 73);
+        // The cursor goes to the second row. And a focus session finishes
+        // behind Pomo's back, which its stats would have if they were added
+        // up anew.
+        QTest::keyClick(w.window, Qt::Key_J);
+        const QStringList said = rows(w);
+        QCOMPARE(rows(w, "cursor"), QStringList{said.value(1)});
+        const QPointer<QQuickItem> first = groups(w).value(0), second = groups(w).value(1);
+        QFile history(w.rig.backend->historyFile());
+        QVERIFY(history.open(QIODevice::Append));
+        history.write("2026-03-10T11:30:00\t25\n");
+        history.close();
+
+        // A wider window has room for ninety-eight. The sparks are cut anew
+        // in the rows that were there: they say what they said, the cursor
+        // is where it was, and the history was not read again.
+        w.window->resize(600, 600);
+        QTRY_COMPARE(sparkBars(groups(w).value(0)), 98);
+        QCOMPARE(sparkBars(groups(w).value(1)), 98);
+        QVERIFY(first && second);
+        QCOMPARE(groups(w), (QList<QQuickItem *>{first.data(), second.data()}));
+        QCOMPARE(rows(w), said);
+        QCOMPARE(rows(w, "cursor"), QStringList{said.value(1)});
+
+        // The stats are added up anew when they come up again, and have
+        // that session then.
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(rows(w), (QStringList{"No task · 50 min · 67%", "Local tasks · 25 min · 33%"}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

@@ -1,7 +1,5 @@
 #include "statsmodel.h"
 
-#include <algorithm>
-
 namespace {
 
 // A group's kind as its row says it, and what the group is known by.
@@ -22,6 +20,25 @@ QString keyOf(const Stats::Group &group, const Stats::TaskTotal &task) {
 
 // The periods a model has, in the order they are chosen in.
 const QList<Stats::Period> Periods{Stats::LastSevenDays, Stats::LastThirtyDays, Stats::AllTime};
+
+// A day as the window is handed it: noon of that day where the window is,
+// which is that day in every zone, also on one whose midnight daylight
+// saving skips. A day that isn't valid is a time that isn't either.
+QDateTime noonOf(const QDate &day) {
+    return QDateTime(day, QTime(12, 0));
+}
+
+// The bars of those stats as the window is handed them: each with its days,
+// its sessions and its minutes.
+QVariantList barsOf(const Stats::Summary &stats) {
+    QVariantList bars;
+    for (const Stats::Bar &bar : stats.bars)
+        bars << QVariantMap{{"begins", noonOf(bar.begins)},
+                            {"ends", noonOf(bar.ends)},
+                            {"sessions", bar.sessions},
+                            {"minutes", bar.minutes}};
+    return bars;
+}
 
 }  // namespace
 
@@ -51,8 +68,8 @@ QVariant StatsModel::data(const QModelIndex &index, int role) const {
     case OpenRole: return !task && m_open.contains(keyOf(group));
     case SparkRole: {
         QVariantList spark;
-        for (const int bar : task ? task->bars : group.bars)
-            spark << bar;
+        for (const double length : m_inSight.spark(task ? task->bars : group.bars))
+            spark << length;
         return spark;
     }
     default: return {};
@@ -69,26 +86,6 @@ QVariantList StatsModel::periods() const {
     for (const Stats::Period period : Periods)
         days << Stats::daysOf(period);
     return days;
-}
-
-QVariantList StatsModel::bars() const {
-    QVariantList bars;
-    for (int place = 0; place < m_stats.bars.size(); ++place) {
-        const Stats::Bar &bar = m_stats.bars.at(place);
-        int mostOfAGroup = 0;
-        for (const Stats::Group &group : m_stats.groups)
-            mostOfAGroup = std::max(mostOfAGroup, group.bars.value(place));
-        bars << QVariantMap{{"begins", bar.begins.toString(Qt::ISODate)},
-                            {"ends", bar.ends.toString(Qt::ISODate)},
-                            {"sessions", bar.sessions},
-                            {"minutes", bar.minutes},
-                            {"mostOfAGroup", mostOfAGroup}};
-    }
-    return bars;
-}
-
-QString StatsModel::first() const {
-    return m_stats.first.isValid() ? m_stats.first.toString(Qt::ISODate) : QString();
 }
 
 QVariantList StatsModel::hours() const {
@@ -116,6 +113,29 @@ void StatsModel::setPeriod(int period) {
         return;
     m_period = period;
     refresh();
+}
+
+void StatsModel::setRoom(int room) {
+    if (room == m_room || room < 0)
+        return;
+    m_room = room;
+    cut();
+    emit roomChanged();
+}
+
+void StatsModel::setSparkRoom(int room) {
+    if (room == m_sparkRoom || room < 0)
+        return;
+    m_sparkRoom = room;
+    cut();
+    emit sparkRoomChanged();
+}
+
+void StatsModel::cut() {
+    // The rows are the same rows, and only their sparks change.
+    m_inSight = m_stats.inSight(m_room, m_sparkRoom);
+    if (!m_rows.isEmpty())
+        emit dataChanged(index(0), index(m_rows.size() - 1), {SparkRole});
 }
 
 QString StatsModel::keyAt(int row) const {
@@ -180,6 +200,9 @@ QVector<StatsModel::Row> StatsModel::rows() const {
 void StatsModel::refresh() {
     beginResetModel();
     m_stats = m_backend->stats(Periods.at(m_period));
+    m_inSight = m_stats.inSight(m_room, m_sparkRoom);
+    m_bars = barsOf(m_stats);
+    m_first = noonOf(m_stats.first);
     m_rows = rows();
     endResetModel();
     emit changed();
