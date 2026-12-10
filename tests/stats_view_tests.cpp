@@ -1917,6 +1917,80 @@ private slots:
         QCOMPARE(w.view(), QString("stats"));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void theTasksStandApartUnderTheirGroupWithBarsOnTheGroupsScale()
+    {
+        Window w(assignThreeIssues);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks().size(), 3);
+        finishTenSessions(w.rig);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(listed(w).size(), 4);
+
+        // The two repositories are opened, and the local tasks, in a window
+        // tall enough for every row.
+        w.window->resize(460, 900);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        for (int press = 0; press < 3; ++press)
+            QTest::keyClick(w.window, Qt::Key_J);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        // Each share is of the total of the period, the tasks' as well.
+        QTRY_COMPARE(listed(w), (QStringList{"home/notes · 1 h 40 min · 40%", "  Write up the meeting · 1 h 40 min · 40%",
+                                             "acme/app · 1 h 15 min · 30%", "  Fix the crash on resume · 50 min · 20%",
+                                             "  Draw the icon · 25 min · 10%", "Local tasks · 50 min · 20%",
+                                             "  Lecture 3 · 25 min · 10%", "  Problem set 1 · 25 min · 10%",
+                                             "No task · 25 min · 10%"}));
+        const auto left = [](QQuickItem *of) { return of->mapToScene(QPointF()).x(); };
+        const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
+        // A part of a row, by the row's place from the top, as it is now:
+        // a list that turns around makes its rows anew.
+        const auto of = [&](int place, const char *name) { return item(everyRow(w).value(place), name); };
+
+        // The bars of the tasks are measured as the groups' are, against
+        // the longest group: a task that took as long as a group has a bar
+        // as long as that group's, whichever group it is in.
+        const auto bars = [&] {
+            QList<int> bars;
+            for (QQuickItem *row : everyRow(w))
+                bars << qRound(filled(row) * 100);
+            return bars;
+        };
+        QTRY_COMPARE(bars(), (QList<int>{100, 100, 75, 50, 25, 50, 25, 25, 25}));
+        QCOMPARE(of(1, "bar")->width(), of(0, "bar")->width());
+        QCOMPARE(of(3, "bar")->width(), of(5, "bar")->width());
+        QCOMPARE(of(4, "bar")->width(), of(8, "bar")->width());
+
+        // The tasks are set apart from the groups by their place: a task's
+        // name starts further in than its group's, and the tasks' names in
+        // one line. Their tracks are the groups' tracks, and their times and
+        // shares stand in the groups' columns.
+        const auto apart = [&](qreal (*start)(QQuickItem *), qreal (*end)(QQuickItem *), int inwards) {
+            for (int place : {1, 3, 4, 6, 7}) {
+                if ((start(of(place, "name")) - start(of(0, "name"))) * inwards < 8)
+                    return false;
+                if (start(of(place, "name")) != start(of(1, "name")) || start(of(place, "track")) != start(of(0, "track"))
+                    || end(of(place, "track")) != end(of(0, "track")) || end(of(place, "time")) != end(of(0, "time"))
+                    || end(of(place, "share")) != end(of(0, "share")))
+                    return false;
+            }
+            return true;
+        };
+        QTRY_VERIFY(apart(left, right, 1));
+        QCOMPARE(left(of(1, "bar")), left(of(1, "track")));
+
+        // Read from the right, they are further in from the right, and the
+        // bars start at the right end of their tracks.
+        write(w.rig.dir.filePath("language"), "fa\n");
+        QTRY_COMPARE(listed(w).value(1), QString("  Write up the meeting · ۱ h ۴۰ min · ۴۰%"));
+        QTRY_VERIFY(apart(right, left, -1));
+        QTRY_COMPARE(right(of(3, "bar")), right(of(3, "track")));
+        QCOMPARE(of(3, "bar")->width(), of(5, "bar")->width());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)

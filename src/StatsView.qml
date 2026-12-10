@@ -274,7 +274,9 @@ ColumnLayout {
                 required property bool open
                 readonly property bool task: kind === "task"
                 width: ListView.view.width
-                height: 48
+                // A task's row is lower than a group's, with a slimmer bar:
+                // the tasks of a group stand close under it.
+                height: task ? 38 : 48
 
                 Rectangle {
                     objectName: "cursor"
@@ -293,13 +295,22 @@ ColumnLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 12
                     anchors.rightMargin: 12
-                    anchors.topMargin: 9
-                    anchors.bottomMargin: 9
-                    spacing: 6
+                    anchors.topMargin: row.task ? 7 : 9
+                    anchors.bottomMargin: row.task ? 7 : 9
+                    spacing: row.task ? 5 : 6
 
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 10
+
+                        // What sets a task apart from the groups is its
+                        // place: its name starts further in than its
+                        // group's. Its time, its share and its bar stand
+                        // where the groups' do, so they read as one column.
+                        Item {
+                            visible: row.task
+                            implicitWidth: 6
+                        }
 
                         // A repository goes by its owner and name, and a
                         // task by its own; the other two groups have the
@@ -314,8 +325,8 @@ ColumnLayout {
                                 : row.kind === "localTasks" ? qsTr("Local tasks") : qsTr("No task")
                             horizontalAlignment: Text.AlignLeft
                             elide: Text.ElideRight
-                            font.pixelSize: 15
-                            color: view.window.ink(0.85)
+                            font.pixelSize: row.task ? 14 : 15
+                            color: row.task ? view.window.soft(0.75) : view.window.ink(0.85)
                         }
                         Label {
                             objectName: "time"
@@ -342,7 +353,7 @@ ColumnLayout {
                     Rectangle {
                         objectName: "track"
                         Layout.fillWidth: true
-                        implicitHeight: 6
+                        implicitHeight: row.task ? 4 : 6
                         radius: Math.min(height / 2, theme.radius)
                         color: view.window.ink(0.1)
 
