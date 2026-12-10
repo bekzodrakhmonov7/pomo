@@ -390,15 +390,16 @@ Stats::InSight Stats::Summary::inSight(int room, int sparkRoom) const {
     const int chart = latest(int(bars.size()), room);
     InSight sight;
     // The chart's bars are measured against the most minutes one of them
-    // has, and so is what they have on average.
-    const QVector<Bar> shown = bars.mid(bars.size() - chart);
+    // has, and so is what they have on average. Each says which of the
+    // period's bars it is.
+    const int first = int(bars.size()) - chart;
     int most = 0, sum = 0;
-    for (const Bar &bar : shown) {
-        most = std::max(most, bar.minutes);
-        sum += bar.minutes;
+    for (int place = first; place < bars.size(); ++place) {
+        most = std::max(most, bars.at(place).minutes);
+        sum += bars.at(place).minutes;
     }
-    for (const Bar &bar : shown)
-        sight.bars.append(InSight::Bar{bar, lengthOf(bar.minutes, most), false});
+    for (int place = first; place < bars.size(); ++place)
+        sight.bars.append(InSight::Bar{bars.at(place), lengthOf(bars.at(place).minutes, most), false, place});
     // The tallest is the latest of those with the most, and none is where
     // no bar has any minutes.
     const auto tallest = std::find_if(sight.bars.rbegin(), sight.bars.rend(),

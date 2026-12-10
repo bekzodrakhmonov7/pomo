@@ -186,6 +186,25 @@ static QStringList chartOf(Stats::Period period, const QTemporaryDir &dir, qint6
             QString("average %1").arg(qRound(100 * sight.averageLength))};
 }
 
+// Which of the period's bars a chart has in sight where it has room for
+// `room` bars, of what a Pomo saved in that directory, asked at that moment:
+// a line for each bar in sight, the earliest first, with the place it says
+// it has among the period's bars, the first of those being 0, and the days
+// and the minutes of the period's bar at that place, as in "119: 2026-03-04
+// to 2026-03-10: 25". A bar in sight that isn't that bar has its own days
+// and minutes after "but".
+static QStringList placesOf(Stats::Period period, const QTemporaryDir &dir, qint64 now, int room)
+{
+    const Stats::Summary stats = Stats::summary(dir.path(), period, now);
+    const auto said = [](const Stats::Bar &bar) { return QString("%1: %2").arg(daysIn(bar)).arg(bar.minutes); };
+    QStringList lines;
+    for (const Stats::InSight::Bar &bar : stats.inSight(room, 0).bars) {
+        const QString there = said(stats.bars.value(bar.place));
+        lines << QString("%1: %2").arg(bar.place).arg(there) + (said(bar) == there ? QString() : " but " + said(bar));
+    }
+    return lines;
+}
+
 // The sparks of a period, of what a Pomo saved in that directory, asked at
 // that moment, where a chart has room for `room` bars and a spark for
 // `sparkRoom`: a line for each group and each of its tasks in the order the
@@ -1144,6 +1163,24 @@ private slots:
                  (QStringList{"68 bars, 2024-11-20 to 2026-03-10", "0×8 100×60", "tallest 2026-03-04 to 2026-03-10: 25",
                               "average 88"}));
         QCOMPARE(barsWithFocusOf(Stats::AllTime, rig.dir, rig.now), QString("100 of 120"));
+    }
+
+    void eachBarInSightSaysWhichOfThePeriodsBarsItIs()
+    {
+        Rig rig;
+        aHundredAndTwentySevens(rig);
+
+        // A chart with room for three sevens has the latest three of the
+        // hundred and twenty that all time has, and each says which of them
+        // it is: its place among them, the earliest's being 0.
+        QCOMPARE(placesOf(Stats::AllTime, rig.dir, rig.now, 3),
+                 (QStringList{"117: 2026-02-18 to 2026-02-24: 25", "118: 2026-02-25 to 2026-03-03: 25",
+                              "119: 2026-03-04 to 2026-03-10: 25"}));
+        // With room for every bar of the period, each is at its own place:
+        // the last seven days, which had focus today alone.
+        QCOMPARE(placesOf(Stats::LastSevenDays, rig.dir, rig.now, 93),
+                 (QStringList{"0: 2026-03-04: 0", "1: 2026-03-05: 0", "2: 2026-03-06: 0", "3: 2026-03-07: 0",
+                              "4: 2026-03-08: 0", "5: 2026-03-09: 0", "6: 2026-03-10: 25"}));
     }
 
     void onlyTheLastSevenDaysNameTheirBars()

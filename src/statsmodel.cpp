@@ -40,16 +40,15 @@ QVariantList barsOf(const Stats::Summary &stats) {
     return bars;
 }
 
-// The bars in sight as the window is handed them: of every bar of the
-// period, as barsOf() made them with the stats, the latest, as many as the
-// stats have in sight, each with its length and whether it is the tallest.
+// The bars in sight as the window is handed them: each the bar of the
+// period at the place the stats give it, as barsOf() made them with the
+// same stats, with its length and whether it is the tallest.
 QVariantList barsInSight(const QVariantList &everyBar, const Stats::InSight &sight) {
-    const qsizetype first = everyBar.size() - sight.bars.size();
     QVariantList bars;
-    for (qsizetype bar = 0; bar < sight.bars.size(); ++bar) {
-        QVariantMap shown = everyBar.at(first + bar).toMap();
-        shown.insert("length", sight.bars.at(bar).length);
-        shown.insert("tallest", sight.bars.at(bar).tallest);
+    for (const Stats::InSight::Bar &bar : sight.bars) {
+        QVariantMap shown = everyBar.at(bar.place).toMap();
+        shown.insert("length", bar.length);
+        shown.insert("tallest", bar.tallest);
         bars << shown;
     }
     return bars;

@@ -190,8 +190,8 @@ private:
     // Every bar of the period and the day the history begins with, as QML
     // is handed them, made once with each new stats: noon of a day takes a
     // fifth of a millisecond to make in a zone with no daylight saving to
-    // come, such as Phoenix or Tokyo. A new room cuts the bars in sight
-    // from these, and makes no day anew.
+    // come, such as Phoenix or Tokyo. The bars in sight are taken from these,
+    // each by the place the stats give it, so a new room makes no day anew.
     QVariantList m_everyBar;
     QDateTime m_first;
     // The bars in sight as QML is handed them, made with each cut: the view

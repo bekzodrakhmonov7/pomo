@@ -150,10 +150,13 @@ struct InSight {
     // A bar of the chart, one of the period's: how long it is, its minutes
     // against the most minutes one of the chart's bars has, and whether it
     // is the tallest of them, the latest of those with that most. None is
-    // the tallest where no bar has any minutes.
+    // the tallest where no bar has any minutes. And which of the period's
+    // bars it is: its place among them as Summary::bars has them, the
+    // earliest's being 0.
     struct Bar : Stats::Bar {
         double length = 0;
         bool tallest = false;
+        int place = 0;
     };
     // The chart's bars: the latest of the period's, as many as it has room
     // for, the earliest first.
