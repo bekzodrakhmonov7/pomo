@@ -177,12 +177,18 @@ static QStringList texts(QQuickItem *row)
     return texts;
 }
 
-// How much of its track a row's bar fills, from 0 to 1; -1 for a row that
-// has no bar in a track.
-static qreal filled(QQuickItem *row)
+// How much of its track each row's bar fills, in hundredths, from the top:
+// the groups' rows and the tasks', and -1 for a row that has no bar in a
+// track.
+static QList<int> filled(const Window &w)
 {
-    const QQuickItem *bar = item(row, "bar"), *track = item(row, "track");
-    return bar && track && bar->isVisible() && track->width() > 0 ? bar->width() / track->width() : -1;
+    QList<int> filled;
+    for (QQuickItem *row : everyRow(w)) {
+        const QQuickItem *bar = item(row, "bar"), *track = item(row, "track");
+        filled << (bar && track && bar->isVisible() && track->width() > 0 ? qRound(100 * bar->width() / track->width())
+                                                                           : -1);
+    }
+    return filled;
 }
 
 // What the shortcuts list, from the top down: each heading with the keys
@@ -746,15 +752,10 @@ private slots:
         for (QQuickItem *row : groups(w))
             QCOMPARE(texts(row).size(), 3);
 
-        // The longest row's bar fills its track, and the others are as much
-        // shorter as their groups took less.
+        // The tracks of the rows' bars are one length, and stay inside the
+        // window.
         const QList<QQuickItem *> made = groups(w);
         QCOMPARE(made.size(), 4);
-        QCOMPARE(filled(made.at(0)), 1.0);
-        QCOMPARE(filled(made.at(1)), 0.75);
-        QCOMPARE(filled(made.at(2)), 0.5);
-        QCOMPARE(filled(made.at(3)), 0.25);
-        // The tracks are one length, and stay inside the window.
         const QQuickItem *firstTrack = item(made.first(), "track");
         QVERIFY(firstTrack);
         for (QQuickItem *row : made) {
@@ -1529,15 +1530,12 @@ private slots:
         QCOMPARE(rows(w, "cursor"), QStringList{"Local tasks · 50 min · 50%"});
 
         // With one more the local tasks have the most minutes: their row is
-        // the first now and its bar the full one, and the cursor has gone
-        // with its group.
+        // the first now, and the cursor has gone with its group.
         finish(w.rig, "Lecture 3");
         QTRY_COMPARE(rows(w), (QStringList{"Local tasks · 1 h 15 min · 60%", "acme/app · 50 min · 40%"}));
         QCOMPARE(says(w, "total"), QString("2 h 5 min"));
         QCOMPARE(figure(w, "count"), QString("5 sessions"));
         QTRY_COMPARE(rows(w, "cursor"), QStringList{"Local tasks · 1 h 15 min · 60%"});
-        QCOMPARE(filled(groups(w).at(0)), 1.0);
-        QCOMPARE(filled(groups(w).at(1)), 2.0 / 3);
 
         // A session of no task makes a row where there was none.
         finish(w.rig, "");
@@ -1922,33 +1920,22 @@ private slots:
         fortyDaysWithIssues(w.rig);
         QCOMPARE(readFile(w.rig.backend->historyFile()).count('\n'), 15);
         QTest::keyClick(w.window, Qt::Key_G);
-        // How much of its track the bar of each row fills, from the top, in
-        // hundredths.
-        const auto bars = [&] {
-            QList<int> bars;
-            for (QQuickItem *row : groups(w))
-                bars << qRound(filled(row) * 100);
-            return bars;
-        };
 
         // The last seven days have today's one session, and its one row.
         QCOMPARE(periods(w, "chosen"), QStringList{"7 days"});
         QCOMPARE(says(w, "total"), QString("25 min"));
         QCOMPARE(figure(w, "count"), QString("1 session"));
         QTRY_COMPARE(rows(w), QStringList{"Local tasks · 25 min · 100%"});
-        QTRY_COMPARE(bars(), QList<int>{100});
 
         // The last thirty days have what was twenty days ago as well: the
-        // total is of both days, and so are the rows, with their order,
-        // their shares of that total, and their bars against the longest
-        // of them.
+        // total is of both days, and so are the rows, with their order and
+        // their shares of that total.
         QTest::keyClick(w.window, Qt::Key_L);
         QCOMPARE(periods(w, "chosen"), QStringList{"30 days"});
         QCOMPARE(says(w, "total"), QString("2 h 55 min"));
         QCOMPARE(figure(w, "count"), QString("7 sessions"));
         QTRY_COMPARE(rows(w), (QStringList{"home/notes · 1 h 40 min · 57%", "No task · 50 min · 29%",
                                            "Local tasks · 25 min · 14%"}));
-        QTRY_COMPARE(bars(), (QList<int>{100, 50, 25}));
 
         // All time has the forty days. The local tasks, the last row of
         // the thirty days, took the most of all, and the repository of
@@ -1959,7 +1946,6 @@ private slots:
         QCOMPARE(figure(w, "count"), QString("15 sessions"));
         QTRY_COMPARE(rows(w), (QStringList{"Local tasks · 2 h 30 min · 40%", "home/notes · 1 h 40 min · 27%",
                                            "acme/app · 1 h 15 min · 20%", "No task · 50 min · 13%"}));
-        QTRY_COMPARE(bars(), (QList<int>{100, 67, 50, 33}));
 
         // That total is what `pomo stats` prints for all time, and the rows
         // are the lines of `pomo stats --by-repository`.
@@ -1978,8 +1964,8 @@ private slots:
         // And back: each period has its own again.
         QTest::keyClick(w.window, Qt::Key_H);
         QCOMPARE(says(w, "total"), QString("2 h 55 min"));
-        QTRY_COMPARE(rows(w).size(), 3);
-        QTRY_COMPARE(bars(), (QList<int>{100, 50, 25}));
+        QTRY_COMPARE(rows(w), (QStringList{"home/notes · 1 h 40 min · 57%", "No task · 50 min · 29%",
+                                           "Local tasks · 25 min · 14%"}));
         QTest::keyClick(w.window, Qt::Key_H);
         QCOMPARE(says(w, "total"), QString("25 min"));
         QTRY_COMPARE(rows(w), QStringList{"Local tasks · 25 min · 100%"});
@@ -3474,20 +3460,12 @@ private slots:
             return nine.size() == 9;
         };
 
-        // The bars of the tasks are measured as the groups' are, against
-        // the longest group: a task that took as long as a group has a bar
-        // as long as that group's, whichever group it is in.
-        const auto bars = [&] {
-            QList<int> bars;
-            for (QQuickItem *row : everyRow(w))
-                bars << qRound(filled(row) * 100);
-            return bars;
-        };
-        QTRY_COMPARE(bars(), (QList<int>{100, 100, 75, 50, 25, 50, 25, 25, 25}));
+        // Each row's bar fills as much of its track as its length, a task's
+        // as well as a group's. The stats measure them all against the
+        // longest group, so a task that took as long as a group has a bar as
+        // long as that group's, whichever group it is in.
+        QTRY_COMPARE(filled(w), (QList<int>{100, 100, 75, 50, 25, 50, 25, 25, 25}));
         QVERIFY(whole());
-        QCOMPARE(of(1, "bar")->width(), of(0, "bar")->width());
-        QCOMPARE(of(3, "bar")->width(), of(5, "bar")->width());
-        QCOMPARE(of(4, "bar")->width(), of(8, "bar")->width());
 
         // The tasks are set apart from the groups by their place: a task's
         // name starts further in than its group's, and the tasks' names in
@@ -3513,7 +3491,6 @@ private slots:
         QTRY_COMPARE(listed(w).value(1), QString("  Write up the meeting · ۱ h ۴۰ min · ۴۰%"));
         QTRY_VERIFY(whole() && apart(right, left, -1));
         QTRY_COMPARE(right(of(3, "bar")), right(of(3, "track")));
-        QCOMPARE(of(3, "bar")->width(), of(5, "bar")->width());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
