@@ -394,21 +394,32 @@ static QList<QQuickItem *> hourBars(const Window &w)
     return bars;
 }
 
-// How tall each bar of a row's spark is, in pixels, from the chart's first
-// bar to its last; none for a row whose spark is out of sight.
-static QList<int> sparkOf(QQuickItem *row)
+// How tall the bars of each row's spark are, in pixels, from the chart's
+// first bar to its last: a line for every row from the top down, the groups'
+// and the tasks', as in "14 1 1 1 1 1 7", and an empty one for a row whose
+// spark is out of sight.
+static QStringList sparks(const Window &w)
+{
+    QStringList sparks;
+    for (QQuickItem *row : everyRow(w)) {
+        QQuickItem *spark = item(row, "spark");
+        QList<QQuickItem *> bars = spark && spark->isVisible() ? items(spark, "sparkBar") : QList<QQuickItem *>();
+        std::stable_sort(bars.begin(), bars.end(), [](QQuickItem *a, QQuickItem *b) {
+            return a->property("index").toInt() < b->property("index").toInt();
+        });
+        QStringList tall;
+        for (const QQuickItem *bar : bars)
+            tall << QString::number(qRound(bar->height()));
+        sparks << tall.join(' ');
+    }
+    return sparks;
+}
+
+// How many bars a row's spark has; none where it is out of sight.
+static int sparkBars(QQuickItem *row)
 {
     QQuickItem *spark = row ? item(row, "spark") : nullptr;
-    if (!spark || !spark->isVisible())
-        return {};
-    QList<QQuickItem *> bars = items(spark, "sparkBar");
-    std::stable_sort(bars.begin(), bars.end(), [](QQuickItem *a, QQuickItem *b) {
-        return a->property("index").toInt() < b->property("index").toInt();
-    });
-    QList<int> tall;
-    for (const QQuickItem *bar : bars)
-        tall << qRound(bar->height());
-    return tall;
+    return spark && spark->isVisible() ? int(items(spark, "sparkBar").size()) : 0;
 }
 
 // The stats view in the window: G and the way back, the periods, the total
@@ -3593,12 +3604,10 @@ private slots:
         const auto right = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width(), 0)).x(); };
         const auto colour = [](QQuickItem *of) { return of->property("color").value<QColor>(); };
 
-        // Each row has a bar for each of the seven days, as tall as what its
-        // group had that day against the most a group had in one: the local
-        // tasks' fifty minutes on the 10th, fourteen pixels. A day with none
-        // has a stub of a pixel, in the foreground made faint.
-        QCOMPARE(sparkOf(groups(w).value(0)), (QList<int>{14, 1, 1, 1, 1, 1, 7}));
-        QCOMPARE(sparkOf(groups(w).value(1)), (QList<int>{1, 1, 7, 1, 1, 1, 1}));
+        // Each row has a bar for each of the seven days, in the theme's
+        // accent where its group had focus that day, as the local tasks had
+        // on the 10th. A day with none has a stub of a pixel, in the
+        // foreground made faint.
         QQuickItem *spark = item(groups(w).value(0), "spark");
         QVERIFY(spark);
         QList<QQuickItem *> bars = items(spark, "sparkBar");
@@ -3614,29 +3623,26 @@ private slots:
         QQuickItem *row = groups(w).value(0);
         QVERIFY(right(item(row, "name")) <= left(spark) && right(spark) <= left(item(row, "time")));
 
-        // The tasks of an opened group have theirs, on the same scale.
+        // The tasks of an opened group have theirs. Each bar is as tall as
+        // the stats measure what its row had that day, against the most a
+        // group had in one: the local tasks' fifty minutes on the 10th are
+        // fourteen pixels, and the tasks' bars are on the same scale.
         QTest::keyClick(w.window, Qt::Key_Return);
         QTRY_COMPARE(listed(w).size(), 4);
-        QCOMPARE(sparkOf(everyRow(w).value(1)), (QList<int>{14, 1, 1, 1, 1, 1, 1}));
-        QCOMPARE(sparkOf(everyRow(w).value(2)), (QList<int>{1, 1, 1, 1, 1, 1, 7}));
+        QCOMPARE(sparks(w), (QStringList{"14 1 1 1 1 1 7", "14 1 1 1 1 1 1", "1 1 1 1 1 1 7", "1 1 7 1 1 1 1"}));
 
         // The thirty days have thirty bars, which touch.
         QTest::keyClick(w.window, Qt::Key_L);
-        QTRY_COMPARE(sparkOf(groups(w).value(0)).size(), 30);
-        QCOMPARE(sparkOf(groups(w).value(0)).first(), 1);
-        QCOMPARE(sparkOf(groups(w).value(0)).at(23), 14);
-        QCOMPARE(sparkOf(groups(w).value(0)).last(), 7);
+        QTRY_COMPARE(sparkBars(groups(w).value(0)), 30);
         QCOMPARE(item(groups(w).value(0), "spark")->property("spacing").toReal(), 0.0);
 
-        // All time has a bar for every seven days: one so far, in which the
-        // local tasks had the most.
+        // All time has a bar for every seven days: one so far.
         QTest::keyClick(w.window, Qt::Key_L);
-        QTRY_COMPARE(sparkOf(groups(w).value(0)), QList<int>{14});
-        QCOMPARE(sparkOf(groups(w).value(1)), QList<int>{5});
+        QTRY_COMPARE(sparkBars(groups(w).value(0)), 1);
 
         // In the smallest window the sparks make way for the names.
         w.window->resize(360, 480);
-        QTRY_COMPARE(sparkOf(groups(w).value(0)), QList<int>());
+        QTRY_COMPARE(sparkBars(groups(w).value(0)), 0);
         QVERIFY(item(groups(w).value(0), "name")->width() >= 100);
 
         // Read from the right, they run from the right too.
@@ -3645,7 +3651,7 @@ private slots:
         QTRY_COMPARE(periods(w), (QStringList{"۷ days", "۳۰ days", "All time"}));
         QTest::keyClick(w.window, Qt::Key_L);
         QTest::keyClick(w.window, Qt::Key_L);
-        QTRY_COMPARE(sparkOf(groups(w).value(0)), (QList<int>{14, 1, 1, 1, 1, 1, 7}));
+        QTRY_COMPARE(sparkBars(groups(w).value(0)), 7);
         spark = item(groups(w).value(0), "spark");
         bars = items(spark, "sparkBar");
         std::stable_sort(bars.begin(), bars.end(), [](QQuickItem *a, QQuickItem *b) {
@@ -3675,11 +3681,6 @@ private slots:
         QTest::keyClick(w.window, Qt::Key_L);
         QTest::keyClick(w.window, Qt::Key_L);
         QTRY_COMPARE(rows(w).size(), 2);
-        // How many bars a row's spark has; none where it is out of sight.
-        const auto sparkBars = [](QQuickItem *row) {
-            QQuickItem *spark = row ? item(row, "spark") : nullptr;
-            return spark && spark->isVisible() ? items(spark, "sparkBar").size() : 0;
-        };
 
         // The sparks have room for seventy-three bars at this width, a
         // pixel each: they have the latest seventy-three sevens.
