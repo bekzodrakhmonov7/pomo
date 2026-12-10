@@ -758,21 +758,11 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
-    void aLengthIsTheMinutesAsAShareOfTheMostAndNothingAgainstNothing()
-    {
-        // The most is as long as anything gets, 1, a quarter of it a
-        // quarter as long, and no minutes no length.
-        QCOMPARE(Stats::lengthOf(100, 100), 1.0);
-        QCOMPARE(Stats::lengthOf(25, 100), 0.25);
-        QCOMPARE(Stats::lengthOf(0, 100), 0.0);
-        // Where the most is 0, as where nothing has any minutes, there is
-        // nothing to measure against, and the length is 0.
-        QCOMPARE(Stats::lengthOf(0, 0), 0.0);
-    }
-
     void theGroupsAndTheirTasksAreMeasuredAgainstTheLongestGroup()
     {
-        // A new Pomo has no group to measure against: a length is 0.
+        // A new Pomo has no group to measure against. Where the most is 0,
+        // as where nothing has any minutes, there is nothing to measure
+        // against, and a length is 0.
         Rig rig;
         QCOMPARE(Stats::summary(rig.dir.path(), Stats::LastSevenDays, rig.now).length(0), 0.0);
 

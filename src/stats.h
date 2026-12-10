@@ -149,12 +149,6 @@ struct Hour {
     QVector<double> strengths = QVector<double>(7);
 };
 
-// The length of something beside the one with the most minutes: its
-// minutes as a share of the most, 1 for the most itself, and 0 where the
-// most is 0, as where nothing has any minutes. Every length the stats give
-// is measured with this.
-double lengthOf(double minutes, double most);
-
 // What a chart of a period and the sparks of its rows show, for the room
 // they have, as Summary::inSight() works it out: whoever draws them is left
 // with the pixels.

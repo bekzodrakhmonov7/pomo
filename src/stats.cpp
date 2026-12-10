@@ -15,6 +15,14 @@ namespace {
 // The hour of the clock a day begins at, in the morning.
 const int DayTurns = 4;
 
+// The length of something beside the one with the most minutes: its
+// minutes as a share of the most, 1 for the most itself, and 0 where the
+// most is 0, as where nothing has any minutes. Every length the stats give
+// is measured with this.
+double lengthOf(double minutes, double most) {
+    return most > 0 ? minutes / most : 0;
+}
+
 // A finished focus session, as its line of the history has it: when it
 // ended, how many minutes it was, and the name and the id of its task. A
 // session of no task has neither, and one written before Pomo kept a task
@@ -305,9 +313,9 @@ void addHoursTo(Stats::Summary &summary, const QVector<Session> &sessions) {
         mostInADay = std::max(mostInADay, *std::max_element(hour.minutes.begin(), hour.minutes.end()));
     }
     for (Stats::Hour &hour : hours) {
-        hour.length = Stats::lengthOf(minutesOf(hour), mostInAnHour);
+        hour.length = lengthOf(minutesOf(hour), mostInAnHour);
         for (int weekday = 0; weekday < 7; ++weekday)
-            hour.strengths[weekday] = Stats::lengthOf(hour.minutes.at(weekday), mostInADay);
+            hour.strengths[weekday] = lengthOf(hour.minutes.at(weekday), mostInADay);
     }
 
     // Seven to eleven, and back to the earliest hour and on to the latest
@@ -365,10 +373,6 @@ QVector<Stats::TaskTotal> Stats::byTask(const QString &stateDirectory, const Tas
 
 QVector<Stats::Group> Stats::byRepository(const QString &stateDirectory) {
     return byRepositoryOf(sessionsIn(stateDirectory), TaskList(stateDirectory));
-}
-
-double Stats::lengthOf(double minutes, double most) {
-    return most > 0 ? minutes / most : 0;
 }
 
 int Stats::Summary::share(int of) const {
