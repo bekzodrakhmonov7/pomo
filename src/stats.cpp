@@ -57,6 +57,21 @@ bool inPeriod(Stats::Period period, const Session &session, const QDate &today) 
     return period == Stats::AllTime || inTheLast(Stats::daysOf(period), session, today);
 }
 
+// The entry of a list that `same` picks out, added at the end as `fresh`
+// where there is none yet.
+template <typename T, typename Same>
+T &entryOf(QVector<T> &list, Same same, const T &fresh) {
+    const auto it = std::find_if(list.begin(), list.end(), same);
+    return it != list.end() ? *it : *list.insert(list.end(), fresh);
+}
+
+// Puts totals in order, the most minutes first. Those of as many minutes
+// stay in the order they had.
+template <typename T>
+void mostMinutesFirst(QVector<T> &totals) {
+    std::stable_sort(totals.begin(), totals.end(), [](const T &a, const T &b) { return a.minutes > b.minutes; });
+}
+
 // Those sessions added up by task, as Stats::byTask() describes it. `latest`
 // counts the sessions it is given.
 QVector<Stats::TaskTotal> byTaskOf(const QVector<Session> &sessions, const TaskList &tasks) {
@@ -69,15 +84,13 @@ QVector<Stats::TaskTotal> byTaskOf(const QVector<Session> &sessions, const TaskL
         // the name alone where there never was one.
         const bool nameAlone = session.id.isEmpty() && !session.name.isEmpty();
         const QString id = nameAlone ? tasks.addedUnder(session.name).id : session.id;
-        auto it = std::find_if(totals.begin(), totals.end(), [&](const Stats::TaskTotal &t) {
+        Stats::TaskTotal &total = entryOf(totals, [&](const Stats::TaskTotal &t) {
             return t.id == id && (!id.isEmpty() || t.task == session.name);
-        });
-        if (it == totals.end())
-            it = totals.insert(totals.end(), Stats::TaskTotal{id, session.name, 0, 0});
-        it->task = session.name;
-        ++it->sessions;
-        it->minutes += session.minutes;
-        it->latest = ++line;
+        }, Stats::TaskTotal{id, session.name, 0, 0});
+        total.task = session.name;
+        ++total.sessions;
+        total.minutes += session.minutes;
+        total.latest = ++line;
     }
     // A task goes by the name it has now. One the list doesn't know keeps
     // the name its last session was written with.
@@ -86,8 +99,7 @@ QVector<Stats::TaskTotal> byTaskOf(const QVector<Session> &sessions, const TaskL
         if (!task.id.isEmpty())
             total.task = task.name;
     }
-    std::stable_sort(totals.begin(), totals.end(),
-                     [](const Stats::TaskTotal &a, const Stats::TaskTotal &b) { return a.minutes > b.minutes; });
+    mostMinutesFirst(totals);
     return totals;
 }
 
@@ -110,20 +122,17 @@ QVector<Stats::Group> byRepositoryOf(const QVector<Session> &sessions, const Tas
         } else if (!total.id.isEmpty() || !total.task.isEmpty()) {
             group.kind = Stats::Group::LocalTasks;
         }
-        auto it = std::find_if(groups.begin(), groups.end(), [&](const Stats::Group &known) {
+        Stats::Group &entry = entryOf(groups, [&](const Stats::Group &known) {
             return known.kind == group.kind && known.name == group.name;
-        });
-        if (it == groups.end())
-            it = groups.insert(groups.end(), group);
-        it->sessions += total.sessions;
-        it->minutes += total.minutes;
+        }, group);
+        entry.sessions += total.sessions;
+        entry.minutes += total.minutes;
         // The stats by task come with the most minutes first, and so do the
         // tasks of a group.
         if (group.kind != Stats::Group::NoTask)
-            it->tasks.append(total);
+            entry.tasks.append(total);
     }
-    std::stable_sort(groups.begin(), groups.end(),
-                     [](const Stats::Group &a, const Stats::Group &b) { return a.minutes > b.minutes; });
+    mostMinutesFirst(groups);
     return groups;
 }
 
