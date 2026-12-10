@@ -73,8 +73,8 @@ public:
     Q_INVOKABLE void closeAll();
 
     // Adds the stats up anew, for the moment it is now. The view asks for
-    // this as it comes up: the timer tells of a new day only once it has
-    // noticed one, which after a night with the lid closed can be a while.
+    // this as it comes up, so they are of that moment at once: the timer
+    // tells of a new day only at its next look at the clock.
     Q_INVOKABLE void refresh();
 
 signals:

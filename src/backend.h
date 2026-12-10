@@ -273,6 +273,7 @@ signals:
     void tasksChanged();
     // A new day has begun by the clock, as one does at four in the morning:
     // what is counted up to today, as the stats are, is to be counted again.
+    // Said within a second of the turn, or of waking from a sleep across it.
     void dayTurned();
     // What was just done to a task, in words for the user: added, renamed,
     // removed, marked done, or any of the last three taken back. The window
@@ -403,6 +404,7 @@ private:
     bool m_advancing = false;
     QTimer m_ticker;
     QTimer m_newDay;
+    QTimer m_dayLook;
 
     Phase m_phase = Focus;
     bool m_running = false;

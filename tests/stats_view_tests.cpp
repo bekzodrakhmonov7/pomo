@@ -1215,6 +1215,33 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theStatsMoveOnByThemselvesAfterANightWithTheLidClosed()
+    {
+        // Two focus sessions at noon on the 10th of March, the stats left
+        // up, and the timer standing still: the break waits to be started.
+        Window w([](Rig &rig) { finish(rig, "Lecture 3", 2); });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(rows(w), QStringList{"Local tasks · 50 min · 100%"});
+        QVERIFY(!w.rig.backend->running());
+
+        // The lid is closed until the morning of the 17th. While the
+        // computer sleeps nothing of Pomo's runs, and its own timers count
+        // none of that time; a timer that stands still has no tick to come
+        // after it either. So the clock moves on and nothing is told, where
+        // rig.sleep() would tick the timer.
+        w.rig.now = march(17, 9);
+
+        // The lid is opened, and nothing is pressed. The view moves on by
+        // itself to the 17th, whose seven days have no session.
+        QTRY_COMPARE(rows(w), QStringList());
+        QCOMPARE(says(w, "total"), QString("0 min"));
+        QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 7 days."));
+        QCOMPARE(w.view(), QString("stats"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void thePeriodsAreNamedAtTheTopWithTheChosenOneMarked()
     {
         Window w([](Rig &rig) { finish(rig, "Lecture 3"); });

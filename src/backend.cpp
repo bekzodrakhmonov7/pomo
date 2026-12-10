@@ -97,13 +97,10 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
     loadState();
     noteIdle();
 
-    // A Pomo left open overnight starts its day over when the day turns,
-    // and says that it has turned.
-    m_day = Stats::dayOf(m_clock());
+    // A Pomo left open overnight starts its day over when the day turns.
     m_newDay.setSingleShot(true);
     connect(&m_newDay, &QTimer::timeout, this, [this] {
         startOverIfANewDayBegan();
-        noteTheDay();
         const QDateTime now = QDateTime::currentDateTime();
         QDateTime turn(now.date(), QTime(4, 0, 5));
         if (turn <= now)
@@ -111,6 +108,15 @@ Backend::Backend(const QString &settingsFile, Clock clock, Notifier notifier, Cl
         m_newDay.start(int(std::min<qint64>(now.msecsTo(turn), 24 * 3600000)));
     });
     m_newDay.start(0);
+
+    // And it says that the day has turned, within a second, the timer
+    // running or not: its ticks look at the clock only while it runs. Qt's
+    // timers count none of the time the computer sleeps, so the wait above
+    // for the turn of the day ends hours late after a night with the lid
+    // closed, and a look every second is what notices the day then.
+    m_day = Stats::dayOf(m_clock());
+    connect(&m_dayLook, &QTimer::timeout, this, &Backend::noteTheDay);
+    m_dayLook.start(1000);
 }
 
 Backend::~Backend() {

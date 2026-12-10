@@ -210,8 +210,11 @@ measure or to click by their place. A task's row has the objectName
 - The model of a `Window` is made before `before` runs. It follows the
   timer from then on, a session that finishes and a day that turns, and
   the view asks for it anew each time it comes up. Days that go by with
-  `rig.sleep()` reach it, since that ticks the timer; a clock set by hand
-  (`w.rig.now = ...`) reaches it with the next `G`.
+  `rig.sleep()` reach it at once, since that ticks the timer. A clock set
+  by hand (`w.rig.now = ...`) is a night with the lid closed over a timer
+  that stands still, which no tick follows: it reaches the view with the
+  next `G`, or by itself within a real second, when `Backend` next looks
+  at the clock (`theStatsMoveOnByThemselvesAfterANightWithTheLidClosed`).
 - One `Window` at a time. Two that are alive tie every key, as in
   [traps.md](traps.md): a second one goes in a block of its own, or the
   first is closed before it gets a key.
