@@ -70,6 +70,10 @@ struct Group {
     // task have no name here: whoever shows them has words of its own.
     QString name;
     int sessions = 0, minutes = 0;
+    // The tasks of the group, each as the stats by task have it, under the
+    // name it has now: what the group's sessions and minutes are made of,
+    // the most minutes first. No task is no task, and has none.
+    QVector<TaskTotal> tasks;
 };
 QVector<Group> byRepository(const QString &stateDirectory);
 

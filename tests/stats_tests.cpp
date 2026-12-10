@@ -26,6 +26,23 @@ static QStringList byRepository(const QTemporaryDir &dir)
     return lines;
 }
 
+// The groups of a period with the tasks in each, of what a Pomo saved in that
+// directory, asked at that moment: a line for each group as statsOf() has it,
+// and under it a line for each of its tasks in the order the stats give them,
+// indented, with its name, what it took and its share of the period's total,
+// as in "  Fix the crash on resume: 2 sessions, 50 min, 40%".
+static QStringList tasksOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    const Stats::Summary stats = Stats::summary(dir.path(), period, now);
+    QStringList lines;
+    for (const Stats::Group &group : stats.groups) {
+        lines << QString("%1, %2%").arg(tally(group)).arg(stats.share(group.minutes));
+        for (const Stats::TaskTotal &task : group.tasks)
+            lines << QString("  %1: %2, %3%").arg(task.task, tally(task.sessions, task.minutes)).arg(stats.share(task.minutes));
+    }
+    return lines;
+}
+
 // The stats of a period of what a Pomo saved in that directory, asked at
 // that moment: the total first, and then a line for each group in the order
 // the stats give them, which ends with the group's share of the total.
@@ -491,6 +508,138 @@ private slots:
         QCOMPARE(lastSevenDays(w.rig.dir, w.rig.now),
                  (QStringList{"4 sessions, 105 min", "(local tasks): 2 sessions, 55 min, 52%",
                               "acme/app: 1 session, 25 min, 24%", "(no task): 1 session, 25 min, 24%"}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aGroupHasTheTasksOfThePeriodInItTheMostMinutesFirst()
+    {
+        // Three issues assigned to me, in two repositories.
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
+                                Gh::issue("acme/app", 15, "Draw the icon"),
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), (QStringList{"acme/app#12", "acme/app#15", "home/notes#3"}));
+
+        // On the 10th of March three focus sessions for an issue. Ten days
+        // later two for another issue of its repository, four for the issue
+        // of the other, two for a local task and one for another, and one of
+        // no task.
+        finish(w.rig, "Draw the icon", 3);
+        daysLater(w.rig, 10);
+        finish(w.rig, "Fix the crash on resume", 2);
+        finish(w.rig, "Lecture 3");
+        finish(w.rig, "Write up the meeting", 4);
+        finish(w.rig, "Problem set 1", 2);
+        finish(w.rig, "");
+
+        // Each group has its tasks, the most minutes first, with what each
+        // took and its share of the whole period. No task has none.
+        QCOMPARE(tasksOf(Stats::LastSevenDays, w.rig.dir, w.rig.now),
+                 (QStringList{"home/notes: 4 sessions, 100 min, 40%", "  Write up the meeting: 4 sessions, 100 min, 40%",
+                              "(local tasks): 3 sessions, 75 min, 30%", "  Problem set 1: 2 sessions, 50 min, 20%",
+                              "  Lecture 3: 1 session, 25 min, 10%",
+                              "acme/app: 2 sessions, 50 min, 20%", "  Fix the crash on resume: 2 sessions, 50 min, 20%",
+                              "(no task): 1 session, 25 min, 10%"}));
+        // A task with no session in the period is not among them: all time
+        // has the issue of ten days ago, and first in its repository.
+        QCOMPARE(tasksOf(Stats::AllTime, w.rig.dir, w.rig.now),
+                 (QStringList{"acme/app: 5 sessions, 125 min, 38%", "  Draw the icon: 3 sessions, 75 min, 23%",
+                              "  Fix the crash on resume: 2 sessions, 50 min, 15%",
+                              "home/notes: 4 sessions, 100 min, 31%", "  Write up the meeting: 4 sessions, 100 min, 31%",
+                              "(local tasks): 3 sessions, 75 min, 23%", "  Problem set 1: 2 sessions, 50 min, 15%",
+                              "  Lecture 3: 1 session, 25 min, 8%",
+                              "(no task): 1 session, 25 min, 8%"}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aTaskInItsGroupGoesByTheNameItHasNow()
+    {
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), QStringList{"acme/app#12"});
+        QVERIFY(w.answered());
+
+        // Two focus sessions for an issue and two for a local task. The
+        // local task is renamed in Pomo, and has one more session under its
+        // new name; the issue is given another title on GitHub, which the
+        // next refresh brings.
+        finish(w.rig, "Fix the crash on resume", 2);
+        finish(w.rig, "Lecture 3", 2);
+        QCOMPARE(w.rig.backend->renameTask(w.rig.backend->taskId(), "Lecture 3: inverses"), w.rig.backend->taskId());
+        finish(w.rig, "Lecture 3: inverses");
+        w.gh.assign({Gh::issue("acme/app", 12, "Fix the crash when the lid opens")});
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(w.answered());
+        QCOMPARE(openTasks(w.rig.dir), (QStringList{"Lecture 3: inverses", "Fix the crash when the lid opens"}));
+
+        // Each is one task in its group, under the name it has now.
+        QCOMPARE(tasksOf(Stats::LastSevenDays, w.rig.dir, w.rig.now),
+                 (QStringList{"(local tasks): 3 sessions, 75 min, 60%", "  Lecture 3: inverses: 3 sessions, 75 min, 60%",
+                              "acme/app: 2 sessions, 50 min, 40%",
+                              "  Fix the crash when the lid opens: 2 sessions, 50 min, 40%"}));
+
+        // The history on its own, as it is where the task list was lost: a
+        // task is one still, by its id, and keeps the name its last session
+        // was written with. The issue's were written under its old title.
+        QTemporaryDir alone;
+        QVERIFY(QFile::copy(w.rig.backend->historyFile(), alone.filePath("history.log")));
+        QCOMPARE(tasksOf(Stats::LastSevenDays, alone, w.rig.now),
+                 (QStringList{"(local tasks): 3 sessions, 75 min, 60%", "  Lecture 3: inverses: 3 sessions, 75 min, 60%",
+                              "acme/app: 2 sessions, 50 min, 40%", "  Fix the crash on resume: 2 sessions, 50 min, 40%"}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theTasksThatAreDoneRemovedOrGoneStayInTheirGroupsWithTheirSessions()
+    {
+        // Focus sessions for three issues, in two repositories, and for two
+        // local tasks.
+        Window w([](Rig &rig) {
+            switchGitHubOn(rig);
+            Gh(rig.dir).assign({Gh::issue("acme/app", 12, "Fix the crash on resume"),
+                                Gh::issue("acme/app", 15, "Draw the icon"),
+                                Gh::issue("home/notes", 3, "Write up the meeting")});
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTRY_COMPARE(w.marks(), (QStringList{"acme/app#12", "acme/app#15", "home/notes#3"}));
+        QVERIFY(w.answered());
+        finish(w.rig, "Lecture 3", 3);
+        const QString lecture = w.rig.backend->taskId();
+        finish(w.rig, "Problem set 1");
+        const QString problems = w.rig.backend->taskId();
+        finish(w.rig, "Write up the meeting");
+        finish(w.rig, "Draw the icon", 2);
+        finish(w.rig, "Fix the crash on resume", 3);
+        const QStringList counted{"acme/app: 5 sessions, 125 min, 50%", "  Fix the crash on resume: 3 sessions, 75 min, 30%",
+                                  "  Draw the icon: 2 sessions, 50 min, 20%",
+                                  "(local tasks): 4 sessions, 100 min, 40%", "  Lecture 3: 3 sessions, 75 min, 30%",
+                                  "  Problem set 1: 1 session, 25 min, 10%",
+                                  "home/notes: 1 session, 25 min, 10%", "  Write up the meeting: 1 session, 25 min, 10%"};
+        QCOMPARE(tasksOf(Stats::LastSevenDays, w.rig.dir, w.rig.now), counted);
+
+        // One local task is marked done and the other removed. The current
+        // task, an issue, is marked done, which closes it on GitHub, and
+        // another is assigned to someone else, and gone with the next
+        // answer. Only the third is left in the task list.
+        w.rig.backend->markDone(lecture);
+        w.rig.backend->removeTask(problems);
+        QVERIFY(w.control.handle("task --done"));
+        QTRY_COMPARE(w.gh.told(), QStringList{"issue close https://github.com/acme/app/issues/12"});
+        w.gh.assign({Gh::issue("home/notes", 3, "Write up the meeting")});
+        QTest::keyClick(w.window, Qt::Key_F5);
+        QVERIFY(w.answered());
+        QCOMPARE(openTasks(w.rig.dir), QStringList{"Write up the meeting"});
+
+        // Each of them is in its group still, with its sessions.
+        QCOMPARE(tasksOf(Stats::LastSevenDays, w.rig.dir, w.rig.now), counted);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 };

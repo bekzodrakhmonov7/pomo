@@ -117,6 +117,10 @@ QVector<Stats::Group> byRepositoryOf(const QVector<Session> &sessions, const Tas
             it = groups.insert(groups.end(), group);
         it->sessions += total.sessions;
         it->minutes += total.minutes;
+        // The stats by task come with the most minutes first, and so do the
+        // tasks of a group.
+        if (group.kind != Stats::Group::NoTask)
+            it->tasks.append(total);
     }
     std::stable_sort(groups.begin(), groups.end(),
                      [](const Stats::Group &a, const Stats::Group &b) { return a.minutes > b.minutes; });
