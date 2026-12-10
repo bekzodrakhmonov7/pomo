@@ -1,7 +1,5 @@
 #include "statsmodel.h"
 
-#include <algorithm>
-
 namespace {
 
 // A group's kind as its row says it, and what the group is known by.
@@ -51,8 +49,8 @@ QVariant StatsModel::data(const QModelIndex &index, int role) const {
     case OpenRole: return !task && m_open.contains(keyOf(group));
     case SparkRole: {
         QVariantList spark;
-        for (const int bar : task ? task->bars : group.bars)
-            spark << bar;
+        for (const double length : m_inSight.spark(task ? task->bars : group.bars))
+            spark << length;
         return spark;
     }
     default: return {};
@@ -73,17 +71,11 @@ QVariantList StatsModel::periods() const {
 
 QVariantList StatsModel::bars() const {
     QVariantList bars;
-    for (int place = 0; place < m_stats.bars.size(); ++place) {
-        const Stats::Bar &bar = m_stats.bars.at(place);
-        int mostOfAGroup = 0;
-        for (const Stats::Group &group : m_stats.groups)
-            mostOfAGroup = std::max(mostOfAGroup, group.bars.value(place));
+    for (const Stats::Bar &bar : m_stats.bars)
         bars << QVariantMap{{"begins", bar.begins.toString(Qt::ISODate)},
                             {"ends", bar.ends.toString(Qt::ISODate)},
                             {"sessions", bar.sessions},
-                            {"minutes", bar.minutes},
-                            {"mostOfAGroup", mostOfAGroup}};
-    }
+                            {"minutes", bar.minutes}};
     return bars;
 }
 
@@ -113,6 +105,29 @@ void StatsModel::setPeriod(int period) {
         return;
     m_period = period;
     refresh();
+}
+
+void StatsModel::setRoom(int room) {
+    if (room == m_room || room < 0)
+        return;
+    m_room = room;
+    cut();
+    emit roomChanged();
+}
+
+void StatsModel::setSparkRoom(int room) {
+    if (room == m_sparkRoom || room < 0)
+        return;
+    m_sparkRoom = room;
+    cut();
+    emit sparkRoomChanged();
+}
+
+void StatsModel::cut() {
+    // The rows are the same rows, and only their sparks change.
+    m_inSight = m_stats.inSight(m_room, m_sparkRoom);
+    if (!m_rows.isEmpty())
+        emit dataChanged(index(0), index(m_rows.size() - 1), {SparkRole});
 }
 
 QString StatsModel::keyAt(int row) const {
@@ -177,6 +192,7 @@ QVector<StatsModel::Row> StatsModel::rows() const {
 void StatsModel::refresh() {
     beginResetModel();
     m_stats = m_backend->stats(Periods.at(m_period));
+    m_inSight = m_stats.inSight(m_room, m_sparkRoom);
     m_rows = rows();
     endResetModel();
     emit changed();

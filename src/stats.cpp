@@ -320,6 +320,30 @@ double Stats::Summary::length(int of) const {
     return lengthOf(of, groups.isEmpty() ? 0 : groups.first().minutes);
 }
 
+Stats::InSight Stats::Summary::inSight(int room, int sparkRoom) const {
+    // How many of the latest of some bars there is room for. A room of 0
+    // was never given, and keeps them all.
+    const auto latest = [](int bars, int room) { return room > 0 ? std::min(bars, room) : bars; };
+    // The chart has the latest of the period's bars, and a spark the latest
+    // of the chart's.
+    const int chart = latest(int(bars.size()), room);
+    InSight sight;
+    sight.sparkBars = latest(chart, sparkRoom);
+    // The most a group has in one of the spark's bars, which no task of it
+    // has more than.
+    for (const Group &group : groups)
+        for (qsizetype bar = bars.size() - sight.sparkBars; bar < bars.size(); ++bar)
+            sight.sparkMost = std::max(sight.sparkMost, group.bars.value(bar));
+    return sight;
+}
+
+QVector<double> Stats::InSight::spark(const QVector<int> &minutesInEachBar) const {
+    QVector<double> lengths;
+    for (const int minutes : minutesInEachBar.mid(std::max<qsizetype>(0, minutesInEachBar.size() - sparkBars)))
+        lengths << lengthOf(minutes, sparkMost);
+    return lengths;
+}
+
 Stats::Summary Stats::summary(const QString &stateDirectory, Period period, qint64 now) {
     // The sessions of the period first: the total, the bars, the hours and
     // the groups are all added up from those, so they are of the same days.

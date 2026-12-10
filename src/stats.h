@@ -136,6 +136,22 @@ struct Hour {
 // is measured with this.
 double lengthOf(double minutes, double most);
 
+// What a chart of a period and the sparks of its rows show, for the room
+// they have, as Summary::inSight() works it out: whoever draws them is left
+// with the pixels.
+struct InSight {
+    // How many bars a spark has, the latest of the period's: as many as it
+    // has room for, and never more than the chart. And the most minutes a
+    // group has in one of those bars.
+    int sparkBars = 0, sparkMost = 0;
+    // A spark, of a group's or a task's minutes in each bar of the period
+    // as Group::bars and TaskTotal::bars have them: the lengths of those in
+    // its bars, the earliest first. Every spark is measured against that
+    // one most, a task's as well, so the sparks of all the rows can be held
+    // against each other.
+    QVector<double> spark(const QVector<int> &minutesInEachBar) const;
+};
+
 struct Summary {
     int sessions = 0, minutes = 0;
     QVector<Bar> bars;
@@ -180,6 +196,12 @@ struct Summary {
     // longest group as well, as the groups' are, so a task of one group can
     // be held against a task of another.
     double length(int minutes) const;
+    // What a chart with room for `room` bars shows of the period, and a
+    // spark of a row with room for `sparkRoom`: the latest bars, as many as
+    // there is room for. A room is a number of bars, never pixels; one of 0
+    // was never given, and keeps every bar, for the chart and for the
+    // sparks alike.
+    InSight inSight(int room, int sparkRoom) const;
 };
 Summary summary(const QString &stateDirectory, Period period, qint64 now);
 

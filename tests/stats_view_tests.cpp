@@ -3535,6 +3535,67 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void resizingTheWindowRecutsTheSparksWithoutTouchingTheRows()
+    {
+        // A focus session for a local task every seven days for a hundred
+        // and twenty sevens, up to today, the 10th of March 2026, and one of
+        // no task today.
+        Window w([](Rig &rig) {
+            QFile history(rig.backend->historyFile());
+            QVERIFY(history.open(QIODevice::Append));
+            for (int seven = 119; seven >= 0; --seven)
+                history.write(QString("%1T12:00:00\t25\tLecture 3\n")
+                                  .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
+                                  .toUtf8());
+            history.write("2026-03-10T11:00:00\t25\n");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(rows(w).size(), 2);
+        // How many bars a row's spark has; none where it is out of sight.
+        const auto sparkBars = [](QQuickItem *row) {
+            QQuickItem *spark = row ? item(row, "spark") : nullptr;
+            return spark && spark->isVisible() ? items(spark, "sparkBar").size() : 0;
+        };
+
+        // The sparks have room for seventy-three bars at this width, a
+        // pixel each: they have the latest seventy-three sevens.
+        QTRY_COMPARE(sparkBars(groups(w).value(0)), 73);
+        QCOMPARE(sparkBars(groups(w).value(1)), 73);
+        // The cursor goes to the second row. And a focus session finishes
+        // behind Pomo's back, which its stats would have if they were added
+        // up anew.
+        QTest::keyClick(w.window, Qt::Key_J);
+        const QStringList said = rows(w);
+        QCOMPARE(rows(w, "cursor"), QStringList{said.value(1)});
+        const QPointer<QQuickItem> first = groups(w).value(0), second = groups(w).value(1);
+        QFile history(w.rig.backend->historyFile());
+        QVERIFY(history.open(QIODevice::Append));
+        history.write("2026-03-10T11:30:00\t25\n");
+        history.close();
+
+        // A wider window has room for ninety-eight. The sparks are cut anew
+        // in the rows that were there: they say what they said, the cursor
+        // is where it was, and the history was not read again.
+        w.window->resize(600, 600);
+        QTRY_COMPARE(sparkBars(groups(w).value(0)), 98);
+        QCOMPARE(sparkBars(groups(w).value(1)), 98);
+        QVERIFY(first && second);
+        QCOMPARE(groups(w), (QList<QQuickItem *>{first.data(), second.data()}));
+        QCOMPARE(rows(w), said);
+        QCOMPARE(rows(w, "cursor"), QStringList{said.value(1)});
+
+        // The stats are added up anew when they come up again, and have
+        // that session then.
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(rows(w), (QStringList{"No task · 50 min · 67%", "Local tasks · 25 min · 33%"}));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void aRowThatOpensHasAChevronThatTurnsWhenItDoes()
     {
         Window w(assignThreeIssues);
