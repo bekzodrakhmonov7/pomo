@@ -101,6 +101,7 @@ ok "a second launch hands over"           'timeout 10 "$P"'
 ok "status says focus runs"               '"$P" status | grep -q "^focus running 2[45]:[0-9][0-9] session 1/4$"'
 ok "status --json counts the time left"   '"$P" status --json | grep -q "\"remaining\":1[45][0-9][0-9]"'
 ok "focus turned Do Not Disturb on"       'until_true "grep -q \"setDnd on\" \"$log\""'
+ok "the bar is told to refresh"           'until_true "grep -qx \"omarchy-shell -q pomo.timer refresh\" \"$log\""'
 ok "start leaves a running timer running" '"$P" start && "$P" status >/dev/null'
 "$P" task; rc=$?
 ok "no current task says nothing, exits 1" '[ $rc -eq 1 ] && [ -z "$("$P" task)" ]'

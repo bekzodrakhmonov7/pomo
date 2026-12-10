@@ -43,10 +43,9 @@ the shell's plugins and enables one. Run neither unless asked.
 
 ## An empty program path means the real program
 
-`GitHub` and `Quiet` each take the path of the program they run, and an
-empty path means the one on the `PATH`. On the desktop that is the real
-one: `gh` signed in as its user, `omarchy-shell` switching the real Do Not
-Disturb. A `Backend` made without a notifier sends real notifications.
+`GitHub` takes the path of the program it runs, and an empty path means
+the one on the `PATH`. On the desktop that is the real one: `gh` signed in
+as its user. A `Backend` made without a notifier sends real notifications.
 
 In a test program it is the guard's stand-in. Before `main()`, the static
 `Guard` of `tests/rig.cpp` puts a stand-in for each of `Desktop::programs`
@@ -69,9 +68,9 @@ class that runs a program takes its path the same way, from a field of
 `Desktop` in `src/desktop.h` that `Pomo` hands it, the program's name goes
 in `Desktop::programs`, which gives it a stand-in of the guard's, and the
 class gets a stand-in in the rigs: in the `Window` rig's `Desktop` too, as
-`gh` gets its `Gh` there. For a look `Desktop::forALook()` fills the field
-with `true`, or keeps the class offline, as `githubOffline` keeps the
-GitHub source.
+`gh` gets its `Gh` there and the shell its `Shell`. For a look
+`Desktop::forALook()` leaves the field out, or keeps the class offline, as
+`githubOffline` keeps the GitHub source.
 
 `PomoTest::initTestCase()` and `cleanup()` are private slots. A test class
 that declares either one replaces it and cannot call it. The guard stays,

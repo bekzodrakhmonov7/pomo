@@ -14,12 +14,12 @@ Pomo::Pomo(Backend *backend, std::unique_ptr<QLockFile> lock, const Desktop &des
       theme(desktop.themeDirectory, desktop.hyprctl, desktop.hyprlandEvents),
       control(backend, std::move(lock), desktop.runtimeDirectory),
       alarm(backend, desktop.alarmPlayer, desktop.alarmDisplay),
-      quiet(backend, desktop.quietShell),
+      quiet(backend, desktop.shell),
       hooks(backend, desktop.hookRunner, desktop.hooksDirectory),
       tasks(backend),
       stats(backend),
       github(backend, desktop.gh) {
-    control.setShell(desktop.controlShell);
+    control.setShell(desktop.shell);
     control.attach(&alarm, &quiet);
     if (desktop.githubOffline)
         github.stayOffline();

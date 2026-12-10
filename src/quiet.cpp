@@ -4,14 +4,13 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
-#include <QStandardPaths>
 
 Quiet::Quiet(Backend *backend, const QString &shell, QObject *parent)
     : QObject(parent),
       m_backend(backend),
       m_settingsFile(backend->settingsFile()),
       m_noteFile(QFileInfo(backend->stateFile()).absolutePath() + "/silenced"),
-      m_shell(shell.isEmpty() ? QStandardPaths::findExecutable("omarchy-shell") : shell) {
+      m_shell(shell) {
     m_enabled = QSettings(m_settingsFile, QSettings::IniFormat).value("quiet/enabled", true).toBool();
     m_holding = m_applied = QFile::exists(m_noteFile);
 
@@ -91,12 +90,13 @@ void Quiet::afterwards(std::function<void()> then) {
 }
 
 // Brings Do Not Disturb in line with the timer, one question to the shell at
-// a time, then lets through whatever waited for that.
+// a time, then lets through whatever waited for that. With no shell there is
+// nobody to ask: Do Not Disturb is held as the note said, and nothing waits.
 void Quiet::sync() {
     if (m_step != Idle)
         return;
     const bool want = wanted();
-    if (want != m_applied && !m_releasing) {
+    if (want != m_applied && !m_releasing && !m_shell.isEmpty()) {
         m_applied = want;
         if (want && !m_holding) {
             ask(Asking, {"notifications", "isDnd"});
@@ -117,10 +117,6 @@ void Quiet::sync() {
 
 void Quiet::ask(Step step, const QStringList &arguments) {
     m_step = step;
-    if (m_shell.isEmpty()) {
-        answered(false);
-        return;
-    }
     m_timeout.start();
     m_process.start(m_shell, arguments);
 }

@@ -26,7 +26,9 @@ class Quiet : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
 
 public:
-    // The shell is omarchy-shell; tests pass their own.
+    // The shell is omarchy-shell on the desktop. With none, nobody is asked:
+    // every notification goes out at once, and Do Not Disturb is held only
+    // as the note beside the timer says, as in a look.
     explicit Quiet(Backend *backend, const QString &shell = {}, QObject *parent = nullptr);
     ~Quiet() override;
 

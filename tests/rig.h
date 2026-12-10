@@ -36,6 +36,28 @@
 #include "theme.h"
 #include "translator.h"
 
+// What every test program runs in. The one guard is made in rig.cpp before
+// main(), so no test class can leave it out: a stand-in for each of
+// Desktop::programs comes first on the PATH, and the program has a home, a
+// config folder, a state folder and a runtime folder of its own, all in a
+// throwaway folder under TMPDIR, the runtime folder of mode 700. A stand-in
+// notes in `reached` what it was asked, a line each, and exits with 1. Of
+// the desktop's own config folder only qtengine's folder is copied in, so
+// that the window keeps the session's font.
+//
+// A test that forgets to hand a part its program reaches a stand-in, and one
+// that forgets a file or a folder writes into the throwaway folder: neither
+// gets anywhere near the desktop's own. PomoTest's cleanup() fails the test
+// that reached a stand-in, and when the program exits, a stand-in reached
+// that no cleanup() reported fails the program.
+struct Guard {
+    QString folder, standIns, reached, home, config, state, runtime;
+    Guard();
+    ~Guard();
+    QString standIn(const char *program) const { return standIns + '/' + program; }
+};
+extern const Guard guard;
+
 // A fake clock and notifier, so a 25-minute phase passes instantly.
 struct Rig {
     QTemporaryDir dir;
@@ -186,33 +208,54 @@ struct Bell {
     }
 };
 
-// A Quiet on a Rig's timer. Its stand-in for omarchy-shell keeps Do Not
-// Disturb in the file `dnd`, notes every call in `calls`, and fails for as
-// long as the file `broken` exists.
-struct Hush {
-    Rig rig;
-    QString dnd = rig.dir.filePath("dnd");
-    QString calls = rig.dir.filePath("calls");
-    QString broken = rig.dir.filePath("broken");
-    QString note = rig.dir.filePath("silenced");
-    QString shell;
-    std::unique_ptr<Quiet> quiet;
-    explicit Hush(const QByteArray &initially = "off", bool start = true) {
+// A stand-in for omarchy-shell, which quiet focus asks for Do Not Disturb and
+// Control tells of a new state, so that the bar is refreshed. It keeps Do Not
+// Disturb in the file `dnd`, off unless it is made with "on", notes every
+// call in `calls`, a line of its second and third words each: "isDnd" and
+// "setDnd on" from quiet focus, "pomo.timer refresh" from Control. It fails
+// for as long as the file `broken` exists.
+//
+// Its files are in a folder of its own in the guard's, which goes when the
+// program exits. Control tells the bar through a shell it starts and leaves
+// to run, the last time as its Pomo closes, so the shell may still be running
+// when the test and its rig are gone.
+struct Shell {
+    QString dnd, calls, broken, program;
+    explicit Shell(const QByteArray &initially = "off") {
+        QTemporaryDir folder(guard.folder + "/shell-XXXXXX");
+        folder.setAutoRemove(false);
+        dnd = folder.filePath("dnd");
+        calls = folder.filePath("calls");
+        broken = folder.filePath("broken");
         writeFile(dnd, initially + "\n");
-        shell = script(rig.dir.filePath("shell"),
+        program = script(folder.filePath("shell"),
             "[ -e '" + broken.toUtf8() + "' ] && exit 1\n"
             "echo \"$2${3:+ $3}\" >> '" + calls.toUtf8() + "'\n"
             "case \"$2\" in\n"
             "  isDnd) cat '" + dnd.toUtf8() + "' ;;\n"
             "  setDnd) echo \"$3\" > '" + dnd.toUtf8() + "'; echo \"$3\" ;;\n"
             "esac\n");
+    }
+
+    // What it was asked, a call each, and Do Not Disturb as it keeps it.
+    QStringList said() const { return readFile(calls).split('\n', Qt::SkipEmptyParts); }
+    QString state() const { return readFile(dnd).trimmed(); }
+};
+
+// A Quiet on a Rig's timer, handed a stand-in shell, which this is as well:
+// said() and state() are the shell's. The note quiet focus keeps beside the
+// timer while it holds Do Not Disturb is `note`.
+struct Hush : Shell {
+    Rig rig;
+    QString note = rig.dir.filePath("silenced");
+    // The shell the Quiet is handed: the stand-in, unless a test hands another.
+    QString shell = program;
+    std::unique_ptr<Quiet> quiet;
+    explicit Hush(const QByteArray &initially = "off", bool start = true) : Shell(initially) {
         if (start)
             open();
     }
     void open() { quiet = std::make_unique<Quiet>(rig.backend.get(), shell); }
-
-    QStringList said() const { return readFile(calls).split('\n', Qt::SkipEmptyParts); }
-    QString state() const { return readFile(dnd).trimmed(); }
 
     // Waits until the shell has answered everything asked of it so far.
     bool settle() {
@@ -338,10 +381,14 @@ inline bool inSight(QQuickItem *row, QQuickItem *scrolled) {
 // on what that one saved, as the next Pomo on the same computer does.
 //
 // Its GitHub source is always handed the stand-in for gh, and is off like
-// anyone's until the test switches it on.
+// anyone's until the test switches it on. Its quiet focus and Control are
+// handed a stand-in shell, with Do Not Disturb off to begin with: focus
+// silences notifications through it, and the bar is told through it of
+// each change.
 struct Window {
     Rig rig;
     Gh gh{rig.dir};
+    Shell shell;
     // Before the Pomo, so that it outlives the engine, which may still warn
     // as it closes the window.
     QStringList warnings;
@@ -359,7 +406,7 @@ struct Window {
     QQmlApplicationEngine &engine;
     QQuickWindow *window = nullptr;
     explicit Window(const std::function<void(Rig &)> &before = {}, const Rig *left = nullptr)
-        : rig(left), pomo(open(rig, gh, before)), translator(pomo->translator), theme(pomo->theme),
+        : rig(left), pomo(open(rig, gh, shell, before)), translator(pomo->translator), theme(pomo->theme),
           control(pomo->control), alarm(pomo->alarm), quiet(pomo->quiet), tasks(pomo->tasks),
           github(pomo->github), engine(pomo->engine) {
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
@@ -372,19 +419,20 @@ struct Window {
     // Runs `before`, then claims the lock in the rig's runtime folder and
     // makes the Pomo on it. Its timer is the rig's, made before the lock:
     // the app claims the lock before it makes its timer, and that order is
-    // the app's to keep. Its desktop has the rig's files and folders, `true`
-    // for quiet focus's shell, and the stand-in for gh; the alarm rings and
-    // shows nothing, no shell refreshes a bar, no hook hears the timer, no
-    // Hyprland is asked, so the corners stay sharp, and the GitHub source
-    // goes online once pomo.conf switches it on.
-    static std::unique_ptr<Pomo> open(Rig &rig, const Gh &gh, const std::function<void(Rig &)> &before) {
+    // the app's to keep. Its desktop has the rig's files and folders, the
+    // stand-in shell and the stand-in for gh; the alarm rings and shows
+    // nothing, no hook hears the timer, no Hyprland is asked, so the corners
+    // stay sharp, and the GitHub source goes online once pomo.conf switches
+    // it on.
+    static std::unique_ptr<Pomo> open(Rig &rig, const Gh &gh, const Shell &shell,
+                                      const std::function<void(Rig &)> &before) {
         if (before)
             before(rig);
         Desktop desktop;
         desktop.languageFile = rig.dir.filePath("language");
         desktop.themeDirectory = rig.dir.path();
         desktop.runtimeDirectory = rig.dir.filePath("run");
-        desktop.quietShell = "true";
+        desktop.shell = shell.program;
         desktop.gh = gh.program;
         return std::make_unique<Pomo>(rig.backend.get(), Control::claim(desktop.runtimeDirectory), desktop);
     }
@@ -643,28 +691,6 @@ inline QMap<QString, bool> translatables(const QString &folder, QStringList *pro
     }
     return found;
 }
-
-// What every test program runs in. The one guard is made in rig.cpp before
-// main(), so no test class can leave it out: a stand-in for each of
-// Desktop::programs comes first on the PATH, and the program has a home, a
-// config folder, a state folder and a runtime folder of its own, all in a
-// throwaway folder under TMPDIR, the runtime folder of mode 700. A stand-in
-// notes in `reached` what it was asked, a line each, and exits with 1. Of
-// the desktop's own config folder only qtengine's folder is copied in, so
-// that the window keeps the session's font.
-//
-// A test that forgets to hand a part its program reaches a stand-in, and one
-// that forgets a file or a folder writes into the throwaway folder: neither
-// gets anywhere near the desktop's own. PomoTest's cleanup() fails the test
-// that reached a stand-in, and when the program exits, a stand-in reached
-// that no cleanup() reported fails the program.
-struct Guard {
-    QString folder, standIns, reached, home, config, state, runtime;
-    Guard();
-    ~Guard();
-    QString standIn(const char *program) const { return standIns + '/' + program; }
-};
-extern const Guard guard;
 
 // Hyprland's instance variable, which says that the session is Hyprland's,
 // as a test wants it: set to the made-up instance given, or unset when none

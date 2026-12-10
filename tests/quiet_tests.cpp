@@ -184,6 +184,45 @@ private slots:
         QTRY_COMPARE(hush.rig.notes, QStringList{"Time for a break"});
     }
 
+    void withNoShellQuietFocusAsksNothingAndLetsTheNotificationThroughAtOnce()
+    {
+        // Handed no shell, as in a look: nobody is asked, nothing is
+        // silenced, and there is nothing to report.
+        Rig rig;
+        Quiet quiet(rig.backend.get());
+        rig.backend->toggle();
+        QTest::qWait(200);
+        QVERIFY(!quiet.holding());
+        QVERIFY(quiet.error().isEmpty());
+
+        rig.pass(25 * 60000);
+        QCOMPARE(rig.notes, QStringList{"Time for a break"});
+        QVERIFY(!quiet.holding());
+        QVERIFY(quiet.error().isEmpty());
+        QVERIFY(!QFile::exists(rig.dir.filePath("silenced")));
+    }
+
+    void withNoShellQuietFocusHoldsDoNotDisturbOnlyAsItsNoteSays()
+    {
+        // Focus runs, and the note beside the timer says Do Not Disturb is
+        // held, as a look's files may.
+        Rig rig;
+        rig.backend->toggle();
+        const QString note = rig.dir.filePath("silenced");
+        writeFile(note, "");
+        Quiet quiet(rig.backend.get());
+        QVERIFY(quiet.holding());
+
+        // With nobody to lift it, the end of focus lifts nothing, and its
+        // notification doesn't wait for a shell that isn't there.
+        rig.pass(25 * 60000);
+        QCOMPARE(rig.notes, QStringList{"Time for a break"});
+        QTest::qWait(200);
+        QVERIFY(quiet.holding());
+        QVERIFY(quiet.error().isEmpty());
+        QVERIFY(QFile::exists(note));
+    }
+
     void reportsADoNotDisturbItCouldNotLift()
     {
         Hush hush;

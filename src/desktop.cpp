@@ -14,8 +14,11 @@ Desktop Desktop::ofThisComputer() {
                              && !QStandardPaths::findExecutable("paplay").isEmpty();
     desktop.alarmPlayer = paplayAlone ? "paplay" : "pw-play";
     desktop.alarmDisplay = "omarchy-osd";
-    // Left alone, it refreshes no bar.
-    desktop.controlShell = QStandardPaths::findExecutable("omarchy-shell");
+    // Left alone, quiet focus silences nothing and no bar is refreshed, so
+    // omarchy-shell is named by its bare name, looked up on the PATH as it
+    // starts. Where it is missing, quiet focus says it couldn't silence
+    // notifications.
+    desktop.shell = "omarchy-shell";
     // Left alone, no hook hears the timer, so they are named: omarchy-hook
     // by its bare name, looked up on the PATH as it starts, and the folder
     // it runs the hooks from, Omarchy's under the home folder, whatever
@@ -38,8 +41,6 @@ Desktop Desktop::ofThisComputer() {
 Desktop Desktop::forALook(const QString &files) {
     Desktop desktop;
     desktop.runtimeDirectory = files + "/run";
-    // A look leaves Do Not Disturb alone: `true` stands in for the shell.
-    desktop.quietShell = "true";
     // A look goes nowhere near GitHub, whatever its pomo.conf says: it runs
     // no gh. It shows the issues its files hold and asks for no others, and
     // with nobody to close an issue, none is marked done in it.

@@ -20,7 +20,7 @@ state it needs already is, and leaves what the next step expects.
 | `tasklist_tests` | The task list without the window: `pomo task`, saving, stats by task, done and removed | `Rig` |
 | `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, and what each period takes in: the last seven days, the last thirty and all time, with the turn of the day at four, and their bars by day and by seven; the tasks inside each group, under the names they have now | `Rig`; for issues, `Window` and its `gh` |
 | `alarm_tests` | The alarm and the notification at the end of a phase | `Bell` |
-| `quiet_tests` | Quiet focus (Do Not Disturb) | `Hush` |
+| `quiet_tests` | Quiet focus (Do Not Disturb), with a shell and with none, as in a look | `Hush`; for none, a `Quiet` made by hand on a `Rig` |
 | `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, the hooks and a `Control` made by hand |
 | `widget_tests` | The bar widget and its card: `BarModel`, plain text, the widget's catalogs, the version | `BarModel`, `widgetFiles()` |
 | `theme_tests` | The theme | a `Theme` made by hand |
@@ -248,13 +248,21 @@ measure or to click by their place. A task's row has the objectName
 ## Stand-in programs
 
 A stand-in is a shell script made with `script(path, body)` that notes its
-arguments in a file of the rig's directory, which the test reads. `Bell`
-is that for the alarm's player and its on-screen display: `bell.played` is
-what was played, and `bell.shown` what was shown while the alarm was off.
-`Hush` is that for the shell. A `Window`'s `Desktop` names no player and no
-display, so its `Alarm` rings and shows nothing; it hands `true` to its
-`Quiet`, and a `Gh` to its GitHub source, which is off until `pomo.conf`
-says otherwise and reads it as it is made:
+arguments in a file, which the test reads. `Bell` is that for the alarm's
+player and its on-screen display: `bell.played` is what was played, and
+`bell.shown` what was shown while the alarm was off. `Shell` is that for
+the shell, which quiet focus asks for Do Not Disturb and `Control` tells of
+each change, so that the bar is refreshed: `said()` is what it was asked,
+the second and third words of each call (`isDnd`, `setDnd on`,
+`pomo.timer refresh`), and `state()` the Do Not Disturb it keeps, off
+unless it is made with "on". Its files are in a folder of its own in the
+guard's, not in the rig's: `Control` refreshes the bar through a shell it
+leaves to run, the last time as the window closes, after the rig's folder
+has gone. A `Hush` is a `Quiet` on a `Rig`'s timer, handed a `Shell`,
+which the `Hush` is as well. A `Window`'s `Desktop` names no player and no
+display, so its `Alarm` rings and shows nothing; it hands a `Shell` to its
+`Quiet` and its `Control`, and a `Gh` to its GitHub source, which is off
+until `pomo.conf` says otherwise and reads it as it is made:
 
 ```cpp
 Window w([](Rig &rig) {
@@ -271,6 +279,14 @@ calls that close an issue or open it again. A `gh` that fails is the exit
 code written to `w.gh.broken`, 4 for nobody signed in; one that is not
 installed is `QFile::remove(w.gh.program)`; one that takes its time is the
 file `w.gh.held`, or `searchHeld` and `tellingHeld` for one kind of call.
+
+The shell is `w.shell`, with Do Not Disturb off to begin with. The tests
+that wait for "Notifications silenced" wait for quiet focus to hear from
+it. Among quiet focus's calls, `w.shell.said()` holds a
+`pomo.timer refresh` for each time the bar was told of a change: once as
+the window opens, then once for each burst of changes, as
+`theBarIsToldWhenTheTimerChanges` counts. A shell that fails is the file
+`w.shell.broken`.
 
 The hooks are made by hand on a `Rig`, and handed a stand-in for their
 runner and a folder of the rig's directory. They start the runner only
@@ -303,12 +319,13 @@ are the guard's.
 What it catches:
 
 - A test that runs one of the nine programs, by its name or through a part
-  made without it: quiet focus with no shell, or a `Backend` with no
-  notifier, which sends through `omarchy-notification-send` and takes the
-  notification down through `omarchy-shell`. The stand-in notes the call
-  and exits with 1, and `cleanup()` fails the test: "Reached the guard's
-  stand-in for a program of the desktop, where a test hands Pomo one of its
-  own: omarchy-shell notifications isDnd".
+  that runs it by its name: a `Backend` with no notifier, which sends
+  through `omarchy-notification-send` and takes the notification down
+  through `omarchy-shell`, or a part handed the app's `Desktop`,
+  `Desktop::ofThisComputer()`. The stand-in notes the call and exits with
+  1, and `cleanup()` fails the test: "Reached the guard's stand-in for a
+  program of the desktop, where a test hands Pomo one of its own:
+  omarchy-shell notifications isDnd".
 - A stand-in reached where no `cleanup()` of `PomoTest`'s looks after it:
   in `initTestCase()` or `cleanupTestCase()`, or in a class with a
   `cleanup()` of its own. The program fails as it exits, after QtTest's
@@ -382,8 +399,14 @@ the size, `-t nord -l de` picks one of Omarchy's themes and languages, and
   named as Qt names it: `Down`, `Return`, `?`, `Ctrl+Z`. Text typed into a
   line is out of its reach, and so is a click. A key that no enabled
   shortcut has does nothing, and the picture is saved all the same.
-- **A look runs no `gh`, no hooks and nothing of the alarm's**, and `true`
-  stands in for quiet focus, so nothing from GitHub is in the picture.
+- **A look runs no `gh`, no shell, no hooks and nothing of the alarm's**,
+  so nothing from GitHub is in the picture, and no bar is told what the
+  keys did.
+- **A look's quiet focus holds Do Not Disturb only as its note says.** It
+  has no shell to ask, so the bottom line says "Notifications silenced"
+  when `-f folder` holds the empty file `silenced` beside `timer.json`, as
+  a Pomo leaves it while its focus holds Do Not Disturb, and doesn't when
+  it doesn't, whatever the keys do.
 - **The stats view is `-k G`, and its days are the real ones.** `-k "G L"`
   is its last thirty days and `-k "G L L"` all time, and `J` after those
   moves the cursor. With `-l fa`, which is read from the right, they are
