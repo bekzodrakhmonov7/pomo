@@ -72,20 +72,6 @@ class DesktopTests : public PomoTest {
     Q_OBJECT
 
 private slots:
-    void theAppsDesktopHasOmarchyShellSilenceNotificationsAndRefreshTheBar()
-    {
-        StandIns path;
-        const Hyprland none;
-        // The alarm's player and display, the shell, gh and omarchy-hook by
-        // their bare names, Omarchy's hooks folder under the home folder,
-        // which in a test program is the guard's, and Omarchy's notification
-        // sender by its bare name.
-        QCOMPARE(fields(Desktop::ofThisComputer()),
-                 (QStringList{"alarmPlayer pw-play", "alarmDisplay omarchy-osd", "shell omarchy-shell", "gh gh",
-                              "hookRunner omarchy-hook", "hooksDirectory " + guard.home + "/.config/omarchy/hooks",
-                              "notificationSender omarchy-notification-send"}));
-    }
-
     void theAppsDesktopNamesOmarchyShellWhereItIsMissing()
     {
         // By its bare name, looked up on the PATH each time it starts: one
@@ -150,6 +136,11 @@ private slots:
 
     void theAppsDesktopAsksHyprlandOnlyInAHyprlandSession()
     {
+        // Every program there, so in any session the description names the
+        // alarm's player and display, the shell, gh, omarchy-hook and
+        // Omarchy's notification sender by their bare names, and Omarchy's
+        // hooks folder under the home folder, which in a test program is the
+        // guard's.
         StandIns path;
         const QString player = "alarmPlayer pw-play", display = "alarmDisplay omarchy-osd";
         const QString shell = "shell omarchy-shell", gh = "gh gh";
