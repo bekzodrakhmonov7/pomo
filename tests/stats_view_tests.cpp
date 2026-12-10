@@ -2942,6 +2942,73 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void resizingTheWindowRecutsTheChartWithoutReadingTheHistory()
+    {
+        // A focus session for a local task every seven days for a hundred
+        // and twenty sevens, up to today, the 10th of March 2026, and one of
+        // no task today: every seven has twenty-five minutes, and the one
+        // that ends today fifty.
+        Window w([](Rig &rig) {
+            QFile history(rig.backend->historyFile());
+            QVERIFY(history.open(QIODevice::Append));
+            for (int seven = 119; seven >= 0; --seven)
+                history.write(QString("%1T12:00:00\t25\tLecture 3\n")
+                                  .arg(QDate(2026, 3, 10).addDays(-7 * seven).toString(Qt::ISODate))
+                                  .toUtf8());
+            history.write("2026-03-10T11:00:00\t25\n");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(rows(w).size(), 2);
+
+        // At this width all time has the latest ninety-three sevens, and the
+        // tallest is the last, with its time over it.
+        QTRY_COMPARE(days(w).size(), 93);
+        QStringList above(93);
+        above[92] = "50 min";
+        QTRY_COMPARE(written(w, "above"), above);
+        // The cursor goes to the second row. And a long focus session
+        // finishes behind Pomo's back, in the seven that ended ten sevens
+        // ago, which its stats would have as the tallest if they were added
+        // up anew.
+        QTest::keyClick(w.window, Qt::Key_J);
+        const QStringList said = rows(w);
+        QCOMPARE(rows(w, "cursor"), QStringList{said.value(1)});
+        const QPointer<QQuickItem> first = groups(w).value(0), second = groups(w).value(1);
+        QFile history(w.rig.backend->historyFile());
+        QVERIFY(history.open(QIODevice::Append));
+        history.write("2025-12-30T12:00:00\t100\tLecture 3\n");
+        history.close();
+
+        // A narrower window has room for seventy-eight. The chart is cut
+        // anew from the stats Pomo has: the tallest is the last still. The
+        // rows are the rows that were there, saying what they said, with the
+        // cursor where it was.
+        w.window->resize(400, 480);
+        QTRY_COMPARE(days(w).size(), 78);
+        above = QStringList(78);
+        above[77] = "50 min";
+        QTRY_COMPARE(written(w, "above"), above);
+        QVERIFY(first && second);
+        QCOMPARE(groups(w), (QList<QQuickItem *>{first.data(), second.data()}));
+        QCOMPARE(rows(w), said);
+        QCOMPARE(rows(w, "cursor"), QStringList{said.value(1)});
+
+        // The stats are added up anew when they come up again, and have that
+        // session then: its seven is the tallest.
+        QTest::keyClick(w.window, Qt::Key_Escape);
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        above = QStringList(78);
+        above[67] = "2 h 5 min";
+        QTRY_COMPARE(written(w, "above"), above);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theDatesHaveTheYearOnlyWhereThePeriodRunsIntoAnotherYear()
     {
         // A focus session on Tuesday the 10th of March 2026, which is today.
