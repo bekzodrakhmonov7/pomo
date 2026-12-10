@@ -481,6 +481,8 @@ the top, with the chosen one marked: 7 days, 30 days and all time. `L` or
 period chooses that one. The stats are of the last 7 days each time they are
 shown: the choice is not kept.
 
+![The stats of the last 7 days, with a repository opened into its tasks](screenshots/stats.png)
+
 The last 7 days are today and the six days before it, and the last 30 days
 today and the twenty-nine before it. A day turns at 4 in the morning, as it
 does for the session count. All time is every session in the history.
