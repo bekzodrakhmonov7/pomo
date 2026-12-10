@@ -1818,6 +1818,108 @@ private slots:
         QCOMPARE(says(w, "until"), QString());
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
+
+    void withNoSessionInThePeriodTheBarsEmptyAxisIsAboveTheLineThatSaysSo()
+    {
+        // A new Pomo has no history at all, on Tuesday the 10th of March.
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        const auto top = [](QQuickItem *of) { return of->mapToScene(QPointF()).y(); };
+        const auto bottom = [](QQuickItem *of) { return of->mapToScene(QPointF(0, of->height())).y(); };
+        QQuickItem *axis = part(w, "axis"), *line = part(w, "empty");
+        QVERIFY(axis && line);
+
+        // The seven days are there, each with its day of the week, and
+        // none with a bar or a time: their axis, over the line that says
+        // there is nothing in them.
+        QTRY_COMPARE(days(w).size(), 7);
+        QCOMPARE(written(w, "under"), (QStringList{"Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue"}));
+        QCOMPARE(written(w, "above"), QStringList(7));
+        QCOMPARE(heights(w), QList<int>(7, 0));
+        for (QQuickItem *day : days(w))
+            QCOMPARE(item(day, "bar")->height(), 0.0);
+        QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 7 days."));
+        QVERIFY(axis->isVisible() && axis->width() > 0);
+        QTRY_VERIFY(bottom(part(w, "days")) <= top(line));
+        QVERIFY(top(part(w, "count")) < top(axis));
+
+        // So it is with the thirty days, with the dates of their ends.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 30);
+        QCOMPARE(heights(w), QList<int>(30, 0));
+        QCOMPARE(written(w, "above"), QStringList(30));
+        QCOMPARE(says(w, "since"), QString("Feb 9"));
+        QCOMPARE(says(w, "until"), QString("Mar 10"));
+        QCOMPARE(says(w, "empty"), QString("No focus sessions finished in the last 30 days."));
+        QVERIFY(axis->isVisible());
+        QTRY_VERIFY(bottom(part(w, "days")) <= top(line));
+
+        // And all time, which has no earliest session to begin with, has
+        // the seven days that end today.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 1);
+        QCOMPARE(heights(w), QList<int>{0});
+        QCOMPARE(written(w, "above"), QStringList(1));
+        QCOMPARE(says(w, "since"), QString("Mar 4"));
+        QCOMPARE(says(w, "until"), QString("Mar 10"));
+        QCOMPARE(says(w, "empty"), QString("No focus sessions finished yet."));
+        QVERIFY(axis->isVisible());
+        QTRY_VERIFY(bottom(part(w, "days")) <= top(line));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void aSessionThatFinishesWhileTheStatsAreUpMakesTodaysBarTaller()
+    {
+        // A focus session on Tuesday the 10th of March and one today, on
+        // Wednesday the 11th, and the bars of the last seven days up.
+        Window w([](Rig &rig) {
+            finish(rig, "Lecture 3");
+            daysLater(rig, 1);
+            finish(rig, "Problem set 1");
+        });
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QTest::keyClick(w.window, Qt::Key_G);
+        QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "25 min", "25 min"}));
+        QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 0, 100, 100}));
+        QCOMPARE(written(w, "under").last(), QString("Wed"));
+        const qreal tall = item(days(w).last(), "bar")->height();
+
+        // Nothing is pressed from here on. Two more sessions finish today,
+        // and today's bar is taller at once. It is the tallest still, and
+        // the 10th's a third as tall as it.
+        finish(w.rig, "Problem set 1", 2);
+        QTRY_COMPARE(written(w, "above"), (QStringList{"", "", "", "", "", "25 min", "1 h 15 min"}));
+        QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 0, 33, 100}));
+        QCOMPARE(item(days(w).last(), "bar")->height(), tall);
+        QCOMPARE(written(w, "under").last(), QString("Wed"));
+
+        // At four in the morning the day turns, and the bars move on by
+        // themselves: Thursday is the last, with nothing in it yet.
+        w.rig.sleep(march(12, 4, 1) - w.rig.now);
+        QTRY_COMPARE(written(w, "under").last(), QString("Thu"));
+        QCOMPARE(written(w, "above"), (QStringList{"", "", "", "", "25 min", "1 h 15 min", ""}));
+        QTRY_COMPARE(heights(w), (QList<int>{0, 0, 0, 0, 33, 100, 0}));
+
+        // So do those of all time, whose last bar is today and the six days
+        // before it, and whose first is the seven the 10th is in.
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTest::keyClick(w.window, Qt::Key_L);
+        QTRY_COMPARE(days(w).size(), 1);
+        QCOMPARE(says(w, "since"), QString("Mar 6"));
+        QCOMPARE(says(w, "until"), QString("Mar 12"));
+        QCOMPARE(written(w, "above"), QStringList{"1 h 40 min"});
+        w.rig.sleep(march(17, 4, 1) - w.rig.now);
+        QTRY_COMPARE(days(w).size(), 2);
+        QCOMPARE(says(w, "since"), QString("Mar 4"));
+        QCOMPARE(says(w, "until"), QString("Mar 17"));
+        QCOMPARE(written(w, "above"), (QStringList{"", "1 h 15 min"}));
+        QCOMPARE(heights(w), (QList<int>{33, 100}));
+        QCOMPARE(w.view(), QString("stats"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
 };
 
 QTEST_MAIN(StatsViewTests)
