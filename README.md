@@ -514,12 +514,12 @@ bar, its time and its share of the total. The longest row's bar fills its
 track, and the others are as much shorter as they took less. A share is a
 whole percent, each rounded by itself, so they need not add up to a hundred.
 A task is counted where `pomo stats --by-repository` counts it, whatever has
-become of it, and a group with no session in the period has no row. For all
-time the rows are the lines of that command.
+become of it, and a row is there only when it has a session in the period.
+For all time the rows are the lines of that command.
 
 `↑` and `↓`, or `K` and `J`, move a cursor over the rows. A list longer than
-the window scrolls with it, and every group keeps a row of its own, however
-little it took. When the period changes, the cursor stays on the row it was
+the window scrolls with it, and no row lumps together the ones that took
+little. When the period changes, the cursor stays on the row it was
 on if the new period has that row, and goes to the first row if not. With no
 session finished in the chosen period, as in a new Pomo, one line says so in
 place of the rows, and names the period.
