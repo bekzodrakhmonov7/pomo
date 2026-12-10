@@ -53,6 +53,22 @@ static QStringList allTime(const QTemporaryDir &dir, qint64 now)
     return statsOf(Stats::AllTime, dir, now);
 }
 
+// The bars of a period of what a Pomo saved in that directory, asked at that
+// moment: a line for each bar in the order the stats give them, with the day
+// the bar begins on and its minutes, as in "2026-03-10: 50". A bar of more
+// days than one says the day it ends on as well: "2026-03-04 to 2026-03-10:
+// 50".
+static QStringList barsOf(Stats::Period period, const QTemporaryDir &dir, qint64 now)
+{
+    QStringList lines;
+    for (const Stats::Bar &bar : Stats::summary(dir.path(), period, now).bars) {
+        const QString days = bar.begins.toString(Qt::ISODate)
+                             + (bar.ends == bar.begins ? QString() : " to " + bar.ends.toString(Qt::ISODate));
+        lines << QString("%1: %2").arg(days).arg(bar.minutes);
+    }
+    return lines;
+}
+
 // The stats, asked of their module the way the commands and the window ask:
 // given the files a Pomo saved, what its finished focus sessions add up to.
 class StatsTests : public PomoTest {
@@ -492,6 +508,169 @@ private slots:
                  (QStringList{"4 sessions, 105 min", "(local tasks): 2 sessions, 55 min, 52%",
                               "acme/app: 1 session, 25 min, 24%", "(no task): 1 session, 25 min, 24%"}));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void theLastSevenDaysHaveABarForEachDayWithTodayLast()
+    {
+        Rig rig;
+        // A new Pomo has no history. The last seven days have their seven
+        // bars all the same, one for each day up to today, the 10th of
+        // March, with nothing in any.
+        QCOMPARE(barsOf(Stats::LastSevenDays, rig.dir, rig.now),
+                 (QStringList{"2026-03-04: 0", "2026-03-05: 0", "2026-03-06: 0", "2026-03-07: 0", "2026-03-08: 0",
+                              "2026-03-09: 0", "2026-03-10: 0"}));
+
+        // Two focus sessions on the 10th, one on the 12th, and a long one
+        // of no task on the 16th.
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 2);
+        finish(rig, "Problem set 1");
+        daysLater(rig, 4);
+        rig.backend->setTask("");
+        rig.backend->adjust(55);
+        rig.backend->toggle();
+        rig.pass(80 * 60000);
+        QCOMPARE(readFile(rig.backend->historyFile()).count('\n'), 4);
+
+        // On the 16th each of those days has its minutes, whatever task
+        // they were for, and a day with no session is a bar all the same,
+        // with nothing in it. Today is the last bar.
+        QCOMPARE(barsOf(Stats::LastSevenDays, rig.dir, rig.now),
+                 (QStringList{"2026-03-10: 50", "2026-03-11: 0", "2026-03-12: 25", "2026-03-13: 0", "2026-03-14: 0",
+                              "2026-03-15: 0", "2026-03-16: 80"}));
+        // A day later the 10th has no bar any more, and the others have
+        // moved up a place.
+        QCOMPARE(barsOf(Stats::LastSevenDays, rig.dir, march(17, 12)),
+                 (QStringList{"2026-03-11: 0", "2026-03-12: 25", "2026-03-13: 0", "2026-03-14: 0", "2026-03-15: 0",
+                              "2026-03-16: 80", "2026-03-17: 0"}));
+        // The bars add up to the total of the period, whichever day they
+        // are asked on.
+        for (int day = 9; day <= 24; ++day) {
+            const Stats::Summary stats = Stats::summary(rig.dir.path(), Stats::LastSevenDays, march(day, 12));
+            QCOMPARE(stats.bars.size(), 7);
+            int minutes = 0;
+            for (const Stats::Bar &bar : stats.bars)
+                minutes += bar.minutes;
+            QCOMPARE(minutes, stats.minutes);
+        }
+    }
+
+    void theLastThirtyDaysHaveABarForEachDayWithTodayLast()
+    {
+        // Two focus sessions on the 10th of March, one on the 11th, and one
+        // of no task on the 9th of April.
+        Rig rig;
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 1);
+        finish(rig, "Problem set 1");
+        daysLater(rig, 29);
+        finish(rig, "");
+        QCOMPARE(readFile(rig.backend->historyFile()).count('\n'), 4);
+
+        // On the 9th of April the thirty days begin with the 11th of
+        // March: a bar each, today the last, with the minutes of the two
+        // days that have them and nothing in the twenty-eight between.
+        QStringList bars;
+        for (QDate day(2026, 3, 11); day <= QDate(2026, 4, 9); day = day.addDays(1))
+            bars << day.toString(Qt::ISODate) + ": 0";
+        bars.first() = "2026-03-11: 25";
+        bars.last() = "2026-04-09: 25";
+        QCOMPARE(bars.size(), 30);
+        QCOMPARE(barsOf(Stats::LastThirtyDays, rig.dir, rig.now), bars);
+
+        // A day before, the 10th of March was their first day, with its
+        // two sessions, and the 8th of April the last, with none.
+        bars.prepend("2026-03-10: 50");
+        bars.removeLast();
+        bars.last() = "2026-04-08: 0";
+        QCOMPARE(barsOf(Stats::LastThirtyDays, rig.dir, april(8, 23)), bars);
+    }
+
+    void aSessionsBarIsTheDayItsEndBelongsToWhichTurnsAtFour()
+    {
+        // Two focus sessions late in the night of the 10th of March: one
+        // ends five minutes before four, and belongs to the 10th; the other
+        // runs through the turn of the day, and belongs to the 11th.
+        Rig rig;
+        rig.sleep(march(11, 3, 30) - rig.now);
+        finish(rig, "Lecture 3");
+        finish(rig, "Problem set 1");
+        const QStringList history = readFile(rig.backend->historyFile()).split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(history.size(), 2);
+        QVERIFY(history[0].startsWith("2026-03-11T03:55:00"));
+        QVERIFY(history[1].startsWith("2026-03-11T04:20:00"));
+        const QStringList week{"2026-03-05: 0", "2026-03-06: 0", "2026-03-07: 0", "2026-03-08: 0",
+                               "2026-03-09: 0", "2026-03-10: 25", "2026-03-11: 25"};
+        QCOMPARE(barsOf(Stats::LastSevenDays, rig.dir, rig.now), week);
+
+        // Until four in the morning of the 12th it is the 11th, whose bar
+        // is the last.
+        QCOMPARE(barsOf(Stats::LastSevenDays, rig.dir, march(12, 3, 59)), week);
+        // At four the 12th begins, and the bars move on by a day.
+        QCOMPARE(barsOf(Stats::LastSevenDays, rig.dir, march(12, 4)),
+                 (QStringList{"2026-03-06: 0", "2026-03-07: 0", "2026-03-08: 0", "2026-03-09: 0", "2026-03-10: 25",
+                              "2026-03-11: 25", "2026-03-12: 0"}));
+        // Asked before four on the 11th, it was the 10th still: the one
+        // that ended at twenty past four was of a day to come, in no bar.
+        QCOMPARE(barsOf(Stats::LastSevenDays, rig.dir, march(11, 3, 59)),
+                 (QStringList{"2026-03-04: 0", "2026-03-05: 0", "2026-03-06: 0", "2026-03-07: 0", "2026-03-08: 0",
+                              "2026-03-09: 0", "2026-03-10: 25"}));
+        // The thirty days put each in the same day's bar.
+        const QStringList thirty = barsOf(Stats::LastThirtyDays, rig.dir, rig.now);
+        QCOMPARE(thirty.size(), 30);
+        QCOMPARE(thirty.mid(27), (QStringList{"2026-03-09: 0", "2026-03-10: 25", "2026-03-11: 25"}));
+    }
+
+    void allTimeHasABarForEverySevenDaysFromTheSevenOfTheEarliestSession()
+    {
+        Rig rig;
+        // A new Pomo has no history. All time has one bar, the seven days
+        // that end today, the 10th of March, with nothing in it.
+        QCOMPARE(barsOf(Stats::AllTime, rig.dir, rig.now), QStringList{"2026-03-04 to 2026-03-10: 0"});
+
+        // Two focus sessions on the 10th of March, one of no task on the
+        // 30th, and three on the 8th of April.
+        finish(rig, "Lecture 3", 2);
+        daysLater(rig, 20);
+        finish(rig, "");
+        daysLater(rig, 9);
+        finish(rig, "Problem set 1", 3);
+        QCOMPARE(readFile(rig.backend->historyFile()).count('\n'), 6);
+
+        // On the 8th of April the sevens are counted back from today, and
+        // begin with the one the 10th of March is in. A seven with no
+        // session is a bar all the same, with nothing in it.
+        const QStringList eighth{"2026-03-05 to 2026-03-11: 50", "2026-03-12 to 2026-03-18: 0",
+                                 "2026-03-19 to 2026-03-25: 0", "2026-03-26 to 2026-04-01: 25",
+                                 "2026-04-02 to 2026-04-08: 75"};
+        QCOMPARE(barsOf(Stats::AllTime, rig.dir, rig.now), eighth);
+        // The last bar is the last seven days, as their total has it.
+        QCOMPARE(lastSevenDays(rig.dir, rig.now).first(), QString("3 sessions, 75 min"));
+
+        // Each day the sevens move on by a day. On the 13th the earliest
+        // session is the first day of the first seven, and until four in
+        // the morning of the 14th it is the 13th still.
+        QCOMPARE(barsOf(Stats::AllTime, rig.dir, april(9, 12)),
+                 (QStringList{"2026-03-06 to 2026-03-12: 50", "2026-03-13 to 2026-03-19: 0",
+                              "2026-03-20 to 2026-03-26: 0", "2026-03-27 to 2026-04-02: 25",
+                              "2026-04-03 to 2026-04-09: 75"}));
+        const QStringList thirteenth{"2026-03-10 to 2026-03-16: 50", "2026-03-17 to 2026-03-23: 0",
+                                     "2026-03-24 to 2026-03-30: 25", "2026-03-31 to 2026-04-06: 0",
+                                     "2026-04-07 to 2026-04-13: 75"};
+        QCOMPARE(barsOf(Stats::AllTime, rig.dir, april(13, 12)), thirteenth);
+        QCOMPARE(barsOf(Stats::AllTime, rig.dir, april(14, 3, 59)), thirteenth);
+        // At four the 14th begins: a seven that begins on the 11th of March
+        // has not got the 10th, and a sixth bar begins the sevens.
+        QCOMPARE(barsOf(Stats::AllTime, rig.dir, april(14, 4)),
+                 (QStringList{"2026-03-04 to 2026-03-10: 50", "2026-03-11 to 2026-03-17: 0",
+                              "2026-03-18 to 2026-03-24: 0", "2026-03-25 to 2026-03-31: 25",
+                              "2026-04-01 to 2026-04-07: 0", "2026-04-08 to 2026-04-14: 75"}));
+
+        // Where the clock was set back since, to the 10th of March, the
+        // bars end with that day: the sessions of the days after it are in
+        // none, though all time counts them in its total.
+        QCOMPARE(barsOf(Stats::AllTime, rig.dir, march(10, 23)), QStringList{"2026-03-04 to 2026-03-10: 50"});
+        QCOMPARE(allTime(rig.dir, march(10, 23)).first(), QString("6 sessions, 150 min"));
     }
 };
 
