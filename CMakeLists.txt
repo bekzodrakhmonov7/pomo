@@ -42,6 +42,10 @@ foreach(source ${pomo_test_sources})
   add_test(NAME ${name} COMMAND ${name})
   set_tests_properties(${name} PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 endforeach()
+# The stats view's tests run seven hours behind UTC, in a zone with no
+# daylight saving, so a day that slips by one fails them on any computer:
+# east of UTC such a slip doesn't show.
+set_property(TEST stats_view_tests APPEND PROPERTY ENVIRONMENT TZ=America/Phoenix)
 # The built program itself, from its commands to quitting, in a throwaway home.
 add_test(NAME smoke COMMAND ${CMAKE_SOURCE_DIR}/tests/smoke.sh $<TARGET_FILE:pomo>)
 
