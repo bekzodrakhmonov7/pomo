@@ -338,8 +338,9 @@ ColumnLayout {
                         color: theme.accent
                     }
                     // Its time: of each day of the seven, in its own room,
-                    // and of the tallest of the others, in one line over
-                    // its neighbours and inside the line the bars stand on.
+                    // and of the tallest of the others, in one line that may
+                    // stand over its neighbours, but never past the ends of
+                    // the line the bars stand on.
                     Label {
                         objectName: "above"
                         visible: text !== ""
