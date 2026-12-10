@@ -21,6 +21,25 @@ QString keyOf(const Stats::Group &group, const Stats::TaskTotal &task) {
 // The periods a model has, in the order they are chosen in.
 const QList<Stats::Period> Periods{Stats::LastSevenDays, Stats::LastThirtyDays, Stats::AllTime};
 
+// A day as the window is handed it: noon of that day where the window is,
+// which is that day in every zone, also on one whose midnight daylight
+// saving skips. A day that isn't valid is a time that isn't either.
+QDateTime noonOf(const QDate &day) {
+    return QDateTime(day, QTime(12, 0));
+}
+
+// The bars of those stats as the window is handed them: each with its days,
+// its sessions and its minutes.
+QVariantList barsOf(const Stats::Summary &stats) {
+    QVariantList bars;
+    for (const Stats::Bar &bar : stats.bars)
+        bars << QVariantMap{{"begins", noonOf(bar.begins)},
+                            {"ends", noonOf(bar.ends)},
+                            {"sessions", bar.sessions},
+                            {"minutes", bar.minutes}};
+    return bars;
+}
+
 }  // namespace
 
 StatsModel::StatsModel(Backend *backend, QObject *parent) : QAbstractListModel(parent), m_backend(backend) {
@@ -67,20 +86,6 @@ QVariantList StatsModel::periods() const {
     for (const Stats::Period period : Periods)
         days << Stats::daysOf(period);
     return days;
-}
-
-QVariantList StatsModel::bars() const {
-    QVariantList bars;
-    for (const Stats::Bar &bar : m_stats.bars)
-        bars << QVariantMap{{"begins", bar.begins.toString(Qt::ISODate)},
-                            {"ends", bar.ends.toString(Qt::ISODate)},
-                            {"sessions", bar.sessions},
-                            {"minutes", bar.minutes}};
-    return bars;
-}
-
-QString StatsModel::first() const {
-    return m_stats.first.isValid() ? m_stats.first.toString(Qt::ISODate) : QString();
 }
 
 QVariantList StatsModel::hours() const {
@@ -193,6 +198,8 @@ void StatsModel::refresh() {
     beginResetModel();
     m_stats = m_backend->stats(Periods.at(m_period));
     m_inSight = m_stats.inSight(m_room, m_sparkRoom);
+    m_bars = barsOf(m_stats);
+    m_first = noonOf(m_stats.first);
     m_rows = rows();
     endResetModel();
     emit changed();
