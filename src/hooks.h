@@ -7,8 +7,9 @@
 class Backend;
 
 // Tells the user's own scripts what the timer does, through Omarchy's hooks:
-// ~/.config/omarchy/hooks/pomo, or the files in pomo.d beside it, are run
-// with what happened and the phase it happened to,
+// the hook named pomo in the hooks' folder, ~/.config/omarchy/hooks on the
+// desktop, or the files in pomo.d beside it, are run with what happened and
+// the phase it happened to,
 //
 //   start focus    pause focus    end focus
 //   start short_break ...         end long_break
@@ -20,9 +21,13 @@ class Hooks : public QObject {
     Q_OBJECT
 
 public:
-    // The runner is omarchy-hook, asked only when a pomo hook exists; tests
-    // pass their own, which is always asked.
-    explicit Hooks(Backend *backend, const QString &runner = {}, QObject *parent = nullptr);
+    // The runner, omarchy-hook on the desktop, runs the hooks of the folder
+    // handed over. It is started with pomo and the words above, and only
+    // while that folder has a pomo hook or a pomo.d folder in it, looked for
+    // at each event, so a hook made while Pomo is open hears the next one.
+    // With no runner or no folder, nothing is ever started.
+    explicit Hooks(Backend *backend, const QString &runner = {}, const QString &directory = {},
+                   QObject *parent = nullptr);
 
 private:
     void changed();
@@ -30,7 +35,7 @@ private:
 
     QPointer<Backend> m_backend;
     QString m_runner;
-    bool m_always = false;
+    QString m_directory;
     bool m_running = false;
     int m_phase = 0;
 };

@@ -6,6 +6,7 @@
 
 #include "alarm.h"
 #include "control.h"
+#include "desktop.h"
 #include "github.h"
 #include "hooks.h"
 #include "quiet.h"
@@ -15,37 +16,6 @@
 #include "translator.h"
 
 class QQuickWindow;
-
-// What a Pomo is told of the desktop it runs on: the files and folders it
-// follows and keeps its own in, the programs it runs, and what it stays away
-// from. The app fills one for the desktop, or for a look, which has files of
-// its own and runs nothing of the desktop's.
-//
-// A field left alone is what the desktop has: an empty path is the desktop's
-// own file or folder, or the program found on the PATH, the user's hooks
-// hear the timer, and the GitHub source goes online once pomo.conf switches
-// it on. The one exception is the shell that refreshes the bar: left alone,
-// it refreshes no bar, so the app finds omarchy-shell for the desktop itself.
-struct Desktop {
-    // The file Omarchy keeps its language in, and the folder of its current
-    // theme.
-    QString languageFile;
-    QString themeDirectory;
-    // The folder of the lock, the control socket and the state file the bar
-    // reads.
-    QString runtimeDirectory;
-    // The program the alarm rings with, the shell quiet focus asks for Do Not
-    // Disturb, the shell Control tells of a new state so that the bar is
-    // refreshed, and gh.
-    QString alarmPlayer;
-    QString quietShell;
-    QString controlShell;
-    QString gh;
-    // Whether the GitHub source stays offline, whatever pomo.conf says, and
-    // whether the user's hooks hear what the timer does.
-    bool githubOffline = false;
-    bool hooks = true;
-};
 
 // One Pomo: the parts its window reads, made on a timer in one order and
 // linked to each other, the names the window reads them by, and the window.
@@ -81,8 +51,7 @@ public:
     Control control;
     Alarm alarm;
     Quiet quiet;
-    // Only where the desktop has hooks.
-    std::unique_ptr<Hooks> hooks;
+    Hooks hooks;
     // The task list, a row for each task, for the window to show.
     TaskModel tasks;
     // And the stats, for its stats view.

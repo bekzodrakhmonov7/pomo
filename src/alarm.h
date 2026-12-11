@@ -22,8 +22,10 @@ class Alarm : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
 
 public:
-    // The player is pw-play, or paplay without it, and the display is
-    // omarchy-osd; tests pass their own, and get no display unless they do.
+    // The player, pw-play or paplay on the desktop, rings it, and the
+    // display, omarchy-osd, shows it while it is off. With no player it rings
+    // nothing and reports nothing, and with no display nothing is shown. A
+    // player handed over that is missing is reported.
     explicit Alarm(Backend *backend, const QString &player = {}, const QString &display = {},
                    QObject *parent = nullptr);
     ~Alarm() override;

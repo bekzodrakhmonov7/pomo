@@ -11,18 +11,16 @@ Pomo::InstalledTranslator::InstalledTranslator(const QString &languageFile) : Tr
 
 Pomo::Pomo(Backend *backend, std::unique_ptr<QLockFile> lock, const Desktop &desktop)
     : translator(desktop.languageFile),
-      theme(desktop.themeDirectory),
+      theme(desktop.themeDirectory, desktop.hyprctl, desktop.hyprlandEvents),
       control(backend, std::move(lock), desktop.runtimeDirectory),
-      alarm(backend, desktop.alarmPlayer),
-      quiet(backend, desktop.quietShell),
-      hooks(desktop.hooks ? std::make_unique<Hooks>(backend) : nullptr),
+      alarm(backend, desktop.alarmPlayer, desktop.alarmDisplay),
+      quiet(backend, desktop.shell),
+      hooks(backend, desktop.hookRunner, desktop.hooksDirectory),
       tasks(backend),
       stats(backend),
       github(backend, desktop.gh) {
-    control.setShell(desktop.controlShell);
+    control.setShell(desktop.shell);
     control.attach(&alarm, &quiet);
-    if (desktop.githubOffline)
-        github.stayOffline();
 
     // Every qsTr() binding is re-evaluated when the Omarchy language changes.
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

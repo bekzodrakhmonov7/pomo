@@ -116,7 +116,7 @@ private slots:
         hush.rig.backend->toggle();
         QTRY_VERIFY(hush.quiet->holding());
 
-        QFile::remove(hush.shell);
+        QFile::remove(hush.handed);
         QElapsedTimer closing;
         closing.start();
         hush.quiet.reset();
@@ -174,7 +174,7 @@ private slots:
     void reportsAMissingShell()
     {
         Hush hush("off", false);
-        hush.shell = hush.rig.dir.filePath("no-such-shell");
+        hush.handed = hush.rig.dir.filePath("no-such-shell");
         hush.open();
         hush.rig.backend->toggle();
         QTRY_VERIFY(hush.quiet->error().contains("Couldn't silence notifications"));
@@ -182,6 +182,45 @@ private slots:
 
         hush.rig.pass(25 * 60000);
         QTRY_COMPARE(hush.rig.notes, QStringList{"Time for a break"});
+    }
+
+    void withNoShellQuietFocusAsksNothingAndLetsTheNotificationThroughAtOnce()
+    {
+        // Handed no shell, as in a look: nobody is asked, nothing is
+        // silenced, and there is nothing to report.
+        Rig rig;
+        Quiet quiet(rig.backend.get());
+        rig.backend->toggle();
+        QTest::qWait(200);
+        QVERIFY(!quiet.holding());
+        QVERIFY(quiet.error().isEmpty());
+
+        rig.pass(25 * 60000);
+        QCOMPARE(rig.notes, QStringList{"Time for a break"});
+        QVERIFY(!quiet.holding());
+        QVERIFY(quiet.error().isEmpty());
+        QVERIFY(!QFile::exists(rig.dir.filePath("silenced")));
+    }
+
+    void withNoShellQuietFocusHoldsDoNotDisturbOnlyAsItsNoteSays()
+    {
+        // Focus runs, and the note beside the timer says Do Not Disturb is
+        // held, as a look's files may.
+        Rig rig;
+        rig.backend->toggle();
+        const QString note = rig.dir.filePath("silenced");
+        writeFile(note, "");
+        Quiet quiet(rig.backend.get());
+        QVERIFY(quiet.holding());
+
+        // With nobody to lift it, the end of focus lifts nothing, and its
+        // notification doesn't wait for a shell that isn't there.
+        rig.pass(25 * 60000);
+        QCOMPARE(rig.notes, QStringList{"Time for a break"});
+        QTest::qWait(200);
+        QVERIFY(quiet.holding());
+        QVERIFY(quiet.error().isEmpty());
+        QVERIFY(QFile::exists(note));
     }
 
     void reportsADoNotDisturbItCouldNotLift()
@@ -254,7 +293,7 @@ private slots:
         Hush hush("off", false);
         // It does what it is asked, then reports failure, as a shell that
         // answers too late does.
-        hush.shell = script(hush.rig.dir.filePath("late-shell"),
+        hush.handed = script(hush.rig.dir.filePath("late-shell"),
             "echo \"$2${3:+ $3}\" >> '" + hush.calls.toUtf8() + "'\n"
             "case \"$2\" in\n"
             "  isDnd) cat '" + hush.dnd.toUtf8() + "' ;;\n"

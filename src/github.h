@@ -32,8 +32,12 @@ class GitHub : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 
 public:
-    // gh is looked for on the PATH each time it is needed; tests pass their
-    // own.
+    // The gh it runs: on the desktop its bare name, looked up on the PATH
+    // each time it is run, and in a test a stand-in. Handed none, the source
+    // is offline from the start, as a look's is: switched on, it shows the
+    // issues the task list has from last time, asks GitHub for no others and
+    // has nothing to report, and the timer has nobody to close an issue, so
+    // it leaves them as they are.
     explicit GitHub(Backend *backend, const QString &gh = {}, QObject *parent = nullptr);
     ~GitHub() override;
 
@@ -47,7 +51,7 @@ public:
     // Brings the issues in the task list up to date: one search for the open
     // issues assigned to whoever is signed in to gh, whose answer goes to
     // the task list when it comes. One that is under way is not started a
-    // second time. With the source off, nothing is run.
+    // second time. With the source off, or offline, nothing is run.
     //
     // An answer says nothing of an issue that GitHub was told to close or
     // to open again while the answer was on its way: it may be from before
@@ -64,13 +68,6 @@ public:
     // has worked, and before any was tried. The task list has the issues of
     // the last answer meanwhile.
     QString error() const;
-
-    // From here on no gh is run: GitHub is asked for nothing and told
-    // nothing. The task list keeps the issues it has, there is no failure
-    // to tell of, and the timer has nobody to close an issue, so it leaves
-    // them as they are. A look at the window does this, which is to show
-    // what its files hold and go nowhere.
-    void stayOffline();
 
     // How long gh is given to answer before it is given up on, in
     // milliseconds. Whoever waits for Pomo to hear from gh, as
@@ -97,9 +94,13 @@ private:
         QByteArray printed;
     };
 
+    // Whether the source goes to GitHub at all: pomo.conf switches it on, and
+    // it has a gh to go through.
+    bool online() const { return m_enabled && !m_gh.isEmpty(); }
     // Runs gh with these arguments and hands over what came of it, once,
-    // when it has: every call to gh goes through here. Each is a process of
-    // its own, so one does not wait for another.
+    // when it has: every call to gh goes through here, and only a source
+    // that is online makes one. Each is a process of its own, so one does
+    // not wait for another.
     void run(const QStringList &arguments, std::function<void(const Answer &)> then);
     // The one place a refresh ends, whatever came of it.
     void refreshed(Answer answer);
@@ -135,7 +136,6 @@ private:
     QPointer<Backend> m_backend;
     QString m_gh;
     bool m_enabled = false;
-    bool m_offline = false;
     bool m_refreshing = false;
     // What GitHub is being told at this moment, an entry for each issue.
     QVector<Telling> m_telling;

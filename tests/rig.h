@@ -23,6 +23,7 @@
 #include "alarm.h"
 #include "backend.h"
 #include "control.h"
+#include "desktop.h"
 #include "github.h"
 #include "hooks.h"
 #include <QJsonArray>
@@ -35,14 +36,42 @@
 #include "theme.h"
 #include "translator.h"
 
-// A fake clock and notifier, so a 25-minute phase passes instantly.
+// What every test program runs in. The one guard is made in rig.cpp before
+// main(), so no test class can leave it out: a stand-in for each of
+// Desktop::programs comes first on the PATH, and the program has a home, a
+// config folder, a state folder and a runtime folder of its own, all in a
+// throwaway folder under TMPDIR, the runtime folder of mode 700. A stand-in
+// notes in `reached` what it was asked, a line each, and exits with 1. Of
+// the desktop's own config folder only qtengine's folder is copied in, so
+// that the window keeps the session's font.
+//
+// A test that forgets to hand a part its program reaches a stand-in, and one
+// that forgets a file or a folder writes into the throwaway folder: neither
+// gets anywhere near the desktop's own. PomoTest's cleanup() fails the test
+// that reached a stand-in, and when the program exits, a stand-in reached
+// that no cleanup() reported fails the program.
+struct Guard {
+    QString folder, standIns, reached, home, config, state, runtime;
+    Guard();
+    ~Guard();
+    QString standIn(const char *program) const { return standIns + '/' + program; }
+};
+extern const Guard guard;
+
+// A fake clock, so a 25-minute phase passes instantly, and a notifier and a
+// dismisser that note what the timer sends and takes down.
 struct Rig {
     QTemporaryDir dir;
     // Noon, so no test crosses into another day without meaning to.
     qint64 now = QDateTime(QDate(2026, 3, 10), QTime(12, 0)).toMSecsSinceEpoch();
     // Time the computer was awake; it stays behind when the computer sleeps.
     qint64 awake = 0;
+    // The title of each notification the timer sent, and of each it took
+    // down once its phase was answered. Both outlive the timer, which takes
+    // the last one down as it goes.
     QStringList notes;
+    QStringList dismissed;
+    // Whether a notification can be sent, and what is done as it is.
     bool notifierWorks = true;
     std::function<void()> onNote;
     std::unique_ptr<Backend> backend;
@@ -65,7 +94,8 @@ struct Rig {
                     onNote();
                 notes << title;
                 return notifierWorks;
-            }, [this] { return awake; });
+            },
+            [this](const QString &title) { dismissed << title; }, [this] { return awake; });
     }
     void pass(qint64 ms) { now += ms; awake += ms; backend->tick(); }
     // The lid closes for this long, or the system time is set forward or back.
@@ -77,6 +107,7 @@ struct Rig {
             : std::unique_ptr<Backend>(std::make_unique<Backend>(rig.dir.filePath("pomo.conf"),
                   [&rig] { return rig.now; },
                   [&rig](const QString &title, const QString &) { rig.notes << title; return true; },
+                  [&rig](const QString &title) { rig.dismissed << title; },
                   [&rig] { return rig.awake; })) {}
     };
 };
@@ -176,49 +207,74 @@ inline QString script(const QString &path, const QByteArray &body) {
 
 // An Alarm on a Rig's timer. Its stand-in for pw-play notes what it was asked
 // to play in `played`, then keeps playing for the seconds given, or leaves at
-// once with the exit code given.
+// once with the exit code given. Its stand-in for the on-screen display notes
+// in `shown` what the alarm shows while it is off.
 struct Bell {
     Rig rig;
     QString sound = rig.dir.filePath("ring.oga");
     QString played = rig.dir.filePath("played");
+    QString shown = rig.dir.filePath("shown");
     std::unique_ptr<Alarm> alarm;
     explicit Bell(int seconds = 0, int exitCode = 0) {
         writeFile(sound, "any file will do");
         QSettings(rig.dir.filePath("pomo.conf"), QSettings::IniFormat).setValue("alarm/sound", sound);
         const QByteArray ending = seconds > 0 ? "exec sleep " + QByteArray::number(seconds)
                                               : "exit " + QByteArray::number(exitCode);
-        alarm = std::make_unique<Alarm>(rig.backend.get(), script(rig.dir.filePath("player"),
-            "echo \"$@\" >> '" + played.toUtf8() + "'\n" + ending + "\n"));
+        alarm = std::make_unique<Alarm>(rig.backend.get(),
+            script(rig.dir.filePath("player"), "echo \"$@\" >> '" + played.toUtf8() + "'\n" + ending + "\n"),
+            script(rig.dir.filePath("display"), "echo \"$@\" >> '" + shown.toUtf8() + "'\n"));
     }
 };
 
-// A Quiet on a Rig's timer. Its stand-in for omarchy-shell keeps Do Not
-// Disturb in the file `dnd`, notes every call in `calls`, and fails for as
-// long as the file `broken` exists.
-struct Hush {
-    Rig rig;
-    QString dnd = rig.dir.filePath("dnd");
-    QString calls = rig.dir.filePath("calls");
-    QString broken = rig.dir.filePath("broken");
-    QString note = rig.dir.filePath("silenced");
-    QString shell;
-    std::unique_ptr<Quiet> quiet;
-    explicit Hush(const QByteArray &initially = "off", bool start = true) {
+// A stand-in for omarchy-shell, which quiet focus asks for Do Not Disturb and
+// Control tells of a new state, so that the bar is refreshed. It keeps Do Not
+// Disturb in the file `dnd`, off unless it is made with "on", notes every
+// call in `calls`, a line of its second and third words each: "isDnd" and
+// "setDnd on" from quiet focus, "pomo.timer refresh" from Control. It fails
+// for as long as the file `broken` exists.
+//
+// Its files are in a folder of its own in the guard's, which goes when the
+// program exits. Control tells the bar through a shell it starts and leaves
+// to run, the last time as its Pomo closes, so the shell may still be running
+// when the test and its rig are gone.
+struct Shell {
+    QString dnd, calls, broken, program;
+    explicit Shell(const QByteArray &initially = "off") {
+        QTemporaryDir folder(guard.folder + "/shell-XXXXXX");
+        folder.setAutoRemove(false);
+        dnd = folder.filePath("dnd");
+        calls = folder.filePath("calls");
+        broken = folder.filePath("broken");
         writeFile(dnd, initially + "\n");
-        shell = script(rig.dir.filePath("shell"),
+        program = script(folder.filePath("shell"),
             "[ -e '" + broken.toUtf8() + "' ] && exit 1\n"
             "echo \"$2${3:+ $3}\" >> '" + calls.toUtf8() + "'\n"
             "case \"$2\" in\n"
             "  isDnd) cat '" + dnd.toUtf8() + "' ;;\n"
             "  setDnd) echo \"$3\" > '" + dnd.toUtf8() + "'; echo \"$3\" ;;\n"
             "esac\n");
+    }
+
+    // What it was asked, a call each, and Do Not Disturb as it keeps it.
+    QStringList said() const { return readFile(calls).split('\n', Qt::SkipEmptyParts); }
+    QString state() const { return readFile(dnd).trimmed(); }
+};
+
+// A Quiet on a Rig's timer, handed a stand-in shell, which this is as well:
+// said() and state() are the shell's. The note quiet focus keeps beside the
+// timer while it holds Do Not Disturb is `note`.
+struct Hush : Shell {
+    Rig rig;
+    QString note = rig.dir.filePath("silenced");
+    // The path the Quiet is handed for its shell: the stand-in's, unless a
+    // test hands another.
+    QString handed = program;
+    std::unique_ptr<Quiet> quiet;
+    explicit Hush(const QByteArray &initially = "off", bool start = true) : Shell(initially) {
         if (start)
             open();
     }
-    void open() { quiet = std::make_unique<Quiet>(rig.backend.get(), shell); }
-
-    QStringList said() const { return readFile(calls).split('\n', Qt::SkipEmptyParts); }
-    QString state() const { return readFile(dnd).trimmed(); }
+    void open() { quiet = std::make_unique<Quiet>(rig.backend.get(), handed); }
 
     // Waits until the shell has answered everything asked of it so far.
     bool settle() {
@@ -344,11 +400,17 @@ inline bool visibleIn(QQuickItem *row, QQuickItem *scrolled) {
 // what its pomo.conf says. Handed the rig of another Pomo as well, it opens
 // on what that one saved, as the next Pomo on the same computer does.
 //
-// Its GitHub source is always handed the stand-in for gh, and is off like
-// anyone's until the test switches it on.
+// Its GitHub source is handed the stand-in for gh, and is off like anyone's
+// until the test switches it on. Its quiet focus and Control are handed a
+// stand-in shell, with Do Not Disturb off to begin with: focus silences
+// notifications through it, and the bar is told through it of each change.
+// A test that wants the desktop otherwise changes it with a function of its
+// own, before the Pomo is made: one that takes gh away opens a window whose
+// GitHub source is offline from the start, as a look's is.
 struct Window {
     Rig rig;
     Gh gh{rig.dir};
+    Shell shell;
     // Before the Pomo, so that it outlives the engine, which may still warn
     // as it closes the window.
     QStringList warnings;
@@ -365,9 +427,10 @@ struct Window {
     GitHub &github;
     QQmlApplicationEngine &engine;
     QQuickWindow *window = nullptr;
-    explicit Window(const std::function<void(Rig &)> &before = {}, const Rig *left = nullptr)
-        : rig(left), pomo(open(rig, gh, before)), translator(pomo->translator), theme(pomo->theme),
-          control(pomo->control), alarm(pomo->alarm), quiet(pomo->quiet), tasks(pomo->tasks),
+    explicit Window(const std::function<void(Rig &)> &before = {}, const Rig *left = nullptr,
+                    const std::function<void(Desktop &)> &changeDesktop = {})
+        : rig(left), pomo(open(rig, gh, shell, before, changeDesktop)), translator(pomo->translator),
+          theme(pomo->theme), control(pomo->control), alarm(pomo->alarm), quiet(pomo->quiet), tasks(pomo->tasks),
           github(pomo->github), engine(pomo->engine) {
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
             for (const QQmlError &error : errors)
@@ -379,21 +442,24 @@ struct Window {
     // Runs `before`, then claims the lock in the rig's runtime folder and
     // makes the Pomo on it. Its timer is the rig's, made before the lock:
     // the app claims the lock before it makes its timer, and that order is
-    // the app's to keep. Its desktop has the rig's files and folders, `true`
-    // for the alarm's player and quiet focus's shell, the stand-in for gh,
-    // and no hooks; no shell refreshes a bar, and the GitHub source goes
-    // online once pomo.conf switches it on.
-    static std::unique_ptr<Pomo> open(Rig &rig, const Gh &gh, const std::function<void(Rig &)> &before) {
+    // the app's to keep. Its desktop has the rig's files and folders, the
+    // stand-in shell and the stand-in for gh; the alarm rings and shows
+    // nothing, no hook hears the timer, no Hyprland is asked, so the corners
+    // stay sharp, and the GitHub source goes online once pomo.conf switches
+    // it on. Then the test's own change, if it has one, is made to it.
+    static std::unique_ptr<Pomo> open(Rig &rig, const Gh &gh, const Shell &shell,
+                                      const std::function<void(Rig &)> &before,
+                                      const std::function<void(Desktop &)> &changeDesktop) {
         if (before)
             before(rig);
         Desktop desktop;
         desktop.languageFile = rig.dir.filePath("language");
         desktop.themeDirectory = rig.dir.path();
         desktop.runtimeDirectory = rig.dir.filePath("run");
-        desktop.alarmPlayer = "true";
-        desktop.quietShell = "true";
+        desktop.shell = shell.program;
         desktop.gh = gh.program;
-        desktop.hooks = false;
+        if (changeDesktop)
+            changeDesktop(desktop);
         return std::make_unique<Pomo>(rig.backend.get(), Control::claim(desktop.runtimeDirectory), desktop);
     }
 
@@ -652,9 +718,37 @@ inline QMap<QString, bool> translatables(const QString &folder, QStringList *pro
     return found;
 }
 
+// A variable of the environment as a test wants it while this lasts: set to
+// the value given, or unset when it is given none. It is put back as it was,
+// set or unset, when this goes: in a test program, as the guard left it.
+struct Variable {
+    const char *const name;
+    const bool wasSet = qEnvironmentVariableIsSet(name);
+    const QByteArray before = qgetenv(name);
+    explicit Variable(const char *name) : name(name) { qunsetenv(name); }
+    Variable(const char *name, const QString &value) : name(name) { qputenv(name, value.toUtf8()); }
+    ~Variable() {
+        if (wasSet)
+            qputenv(name, before);
+        else
+            qunsetenv(name);
+    }
+};
+
+// Hyprland's instance variable, which says that the session is Hyprland's,
+// as a test wants it: set to the made-up instance given, or unset when none
+// is. The guard leaves it as the session has it, set in the maintainer's
+// and unset in CI's and the smoke script's, so a test whose outcome depends
+// on it says which it means.
+struct Hyprland : Variable {
+    Hyprland() : Variable("HYPRLAND_INSTANCE_SIGNATURE") {}
+    explicit Hyprland(const QString &instance) : Variable("HYPRLAND_INSTANCE_SIGNATURE", instance) {}
+};
+
 // What the test class of every test program is: each file of tests is a
-// program of its own, named for the part of Pomo it tests. It keeps the
-// real gh out of reach of them all.
+// program of its own, named for the part of Pomo it tests. Its set-up checks
+// that the guard is in place, and its clean-up fails the test that reached a
+// stand-in of the guard.
 class PomoTest : public QObject {
     Q_OBJECT
 
@@ -664,8 +758,4 @@ private slots:
 
 protected:
     static void write(const QString &path, const QByteArray &contents);
-
-private:
-    // Where a gh that Pomo finds by itself is found, in place of the real one.
-    QTemporaryDir m_guard;
 };

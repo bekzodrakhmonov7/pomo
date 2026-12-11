@@ -23,6 +23,27 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void theBarIsToldWhenTheTimerChanges()
+    {
+        Window w;
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        // Told through the shell as Pomo opens, once for all it set up, and
+        // not again while nothing changes.
+        const auto told = [&w] { return w.shell.said().count("pomo.timer refresh"); };
+        QTRY_COMPARE(told(), 1);
+        QTest::qWait(200);
+        QCOMPARE(told(), 1);
+
+        // Focus starts, and the bar is told: what it reads then is the timer
+        // that runs.
+        QTest::keyClick(w.window, Qt::Key_T);
+        QTest::keyClick(w.window, Qt::Key_Space);
+        QTRY_VERIFY(told() > 1);
+        QVERIFY(readFile(w.control.statePath()).contains("\"running\":true"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void theWindowDrivesTheTimerFromTheKeyboard()
     {
         Window w;

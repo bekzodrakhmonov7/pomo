@@ -9,8 +9,14 @@ private slots:
     void hooksHearWhatTheTimerDoes()
     {
         Rig rig;
-        const QString heard = rig.dir.filePath("heard");
-        Hooks hooks(rig.backend.get(), script(rig.dir.filePath("hook"), "echo \"$@\" >> '" + heard.toUtf8() + "'\n"));
+        // A pomo hook in the hooks' folder, and a runner that notes what it
+        // heard. What the hook holds doesn't matter: the runner is what is
+        // started, and it is what runs the hook.
+        const QString folder = rig.dir.filePath("hooks"), heard = rig.dir.filePath("heard");
+        QVERIFY(QDir().mkpath(folder));
+        script(folder + "/pomo", "exit 0\n");
+        const QString runner = script(rig.dir.filePath("runner"), "echo \"$@\" >> '" + heard.toUtf8() + "'\n");
+        Hooks hooks(rig.backend.get(), runner, folder);
         auto said = [&] { return readFile(heard).split('\n', Qt::SkipEmptyParts); };
 
         rig.backend->toggle();
@@ -38,6 +44,34 @@ private slots:
         rig.backend->setTask("Lecture 3");
         rig.backend->toggle();
         QTRY_COMPARE(said().last(), QString("pomo start focus Lecture 3"));
+    }
+
+    void withNoHookInTheFolderTheRunnerIsNeverStarted()
+    {
+        Rig rig;
+        // Another of Omarchy's hooks in the folder, and none of Pomo's, and a
+        // runner that notes each time it is started.
+        const QString folder = rig.dir.filePath("hooks"), started = rig.dir.filePath("started");
+        QVERIFY(QDir().mkpath(folder));
+        script(folder + "/theme-set", "exit 0\n");
+        const QString runner = script(rig.dir.filePath("runner"), "echo \"$@\" >> '" + started.toUtf8() + "'\n");
+        Hooks hooks(rig.backend.get(), runner, folder);
+        auto said = [&] { return readFile(started).split('\n', Qt::SkipEmptyParts); };
+
+        // Started, paused, started again and run out.
+        rig.backend->toggle();
+        rig.backend->toggle();
+        rig.backend->toggle();
+        rig.pass(25 * 60000);
+        QTest::qWait(200);
+        QVERIFY(!QFile::exists(started));
+
+        // The folder is looked in at each event, so hooks put in pomo.d while
+        // Pomo is open hear the next one.
+        QVERIFY(QDir().mkpath(folder + "/pomo.d"));
+        script(folder + "/pomo.d/music", "exit 0\n");
+        rig.backend->toggle();
+        QTRY_COMPARE(said(), QStringList{"pomo start short_break"});
     }
 
     void controlPublishesStateForTheBar()

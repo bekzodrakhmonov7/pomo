@@ -55,7 +55,7 @@ private slots:
         QVERIFY(events.listen(hypr.filePath("events.sock")));
 
         // Once on start, and once more when the event socket connects.
-        Theme theme(dir.path(), nullptr, command, events.fullServerName());
+        Theme theme(dir.path(), command, events.fullServerName());
         QTRY_VERIFY(events.hasPendingConnections());
         QLocalSocket *hyprland = events.nextPendingConnection();
         QTRY_COMPARE(asked(), 2);
@@ -81,7 +81,7 @@ private slots:
         const QString response = hypr.filePath("response.json");
         const QString command = script(hypr.filePath("hyprctl"), "cat '" + response.toUtf8() + "'\n");
         write(response, "{\"int\":4}");
-        Theme theme(dir.path(), nullptr, command, hypr.filePath("events.sock"));
+        Theme theme(dir.path(), command, hypr.filePath("events.sock"));
         QTRY_COMPARE(theme.radius(), 4);
 
         write(response, "{\"int\":8}");
@@ -89,6 +89,26 @@ private slots:
         QVERIFY(events.listen(hypr.filePath("events.sock")));
         QTRY_VERIFY_WITH_TIMEOUT(events.hasPendingConnections(), 5000);
         QTRY_COMPARE(theme.radius(), 8);
+    }
+
+    void themeAsksOnlyTheHyprlandItIsHanded()
+    {
+        // A Hyprland session: its instance variable set, and its event socket
+        // listening where Hyprland keeps it, in the runtime folder, which is
+        // the guard's. The hyprctl on the PATH is the guard's stand-in, which
+        // fails the test once it is asked.
+        const Hyprland hyprland("pomo-tests");
+        const QString instance = guard.runtime + "/hypr/pomo-tests";
+        QVERIFY(QDir().mkpath(instance));
+        QLocalServer events;
+        QVERIFY(events.listen(instance + "/.socket2.sock"));
+
+        // Handed neither, the theme of the desktop's own folder asks no
+        // Hyprland, and its corners stay sharp.
+        Theme theme;
+        QTest::qWait(300);
+        QVERIFY(!events.hasPendingConnections());
+        QCOMPARE(theme.radius(), 0);
     }
 };
 

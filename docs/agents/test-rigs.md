@@ -19,18 +19,19 @@ state it needs already is, and leaves what the next step expects.
 | `timer_tests` | Phases, sessions, the day's count, history, undo of the timer, restarts, sleep, the saved timer | `Rig` |
 | `tasklist_tests` | The task list without the window: `pomo task`, saving, stats by task, done and removed | `Rig` |
 | `stats_tests` | The stats as `src/stats` adds them up from what a Pomo saved: by repository, the local tasks, no task, and what each period takes in: the last seven days, the last thirty and all time, with the turn of the day at four, and their bars by day and by seven; the tasks inside each group, under the names they have now. And every rule of the stats page, through `Stats::summary` and `Summary::inSight`: the total against as many days before, the time a day on average and the days in a row; the bars in sight for a room and which of the period's bars each is, the tallest of them, each bar's length and the average's, and which bars name their days; what the line over the chart counts, over the whole period; each row's share, and its length against the longest group, a task's too; each row's spark, cut to its room and never more than the chart, against one most; the hours the grid shows, each one's length and its strength on each day, and the two busiest marked; the top task | `Rig`; for issues, `Window` and its `gh` |
-| `alarm_tests` | The alarm and the notification at the end of a phase | `Bell` |
-| `quiet_tests` | Quiet focus (Do Not Disturb) | `Hush` |
-| `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, a `Control` made by hand |
+| `alarm_tests` | The alarm, and the notification at the end of a phase and its taking down | `Bell`; for the notification, a `Rig`, and a timer made by hand with neither notifier nor dismisser |
+| `quiet_tests` | Quiet focus (Do Not Disturb), with a shell and with none, as in a look | `Hush`; for none, a `Quiet` made by hand on a `Rig` |
+| `control_tests` | Hooks, the control channel, the state file for the bar | `Rig`, the hooks and a `Control` made by hand |
 | `widget_tests` | The bar widget and its card: `BarModel`, plain text, the widget's catalogs, the version | `BarModel`, `widgetFiles()` |
 | `theme_tests` | The theme | a `Theme` made by hand |
 | `language_tests` | The translator and the window's catalogs | a `Translator` made by hand |
-| `window_tests` | The window itself: the timer's view, keys, the shortcuts overlay | `Window` |
+| `desktop_tests` | The description of the desktop a Pomo runs on: the programs `Desktop::ofThisComputer()` names for the app, the hooks' folder found from the home folder, Hyprland's in a Hyprland session alone, and what `Desktop::forALook()` keeps a look away from and what it keeps; what the timer's notifier and dismisser, `Desktop::notifier()` and `Desktop::dismisser()`, run their programs with, and a sender that is missing; the GitHub source on the app's `gh` while it is not installed, and once it is | a `PATH` of stand-ins, looked up and never run but for a `gh` put there later, which notes that it was asked, Hyprland's instance variable, set or unset by each test of a whole description, a home folder moved apart from the config folder, and stand-ins handed by their full paths that note how they were run |
+| `window_tests` | The window itself: the timer's view, keys, the shortcuts overlay; the bar told of each change | `Window`; for the bar, its stand-in shell, `w.shell` |
 | `tasklist_view_tests` | The task list in the window: opening on it, the cursor, the order, picking, how it looks | `Window` |
 | `tasklist_done_tests` | `X`, done, and the one `Ctrl+Z` order | `Window` |
 | `tasklist_edit_tests` | `A`, `E`, `Delete` and taking them back | `Window` |
 | `stats_view_tests` | The stats page in the window, for what only a window shows: `G` and the way back, the periods, the total and its figures, the chart, the grid and the rows with their sparks, each drawn at the lengths the stats give it, the cursor and the pointer, keeping up with the timer and the day, its keys in the shortcuts, the words in the language and their side, the colours, the pitches, the smallest window; a row opened into its tasks | `Window`; for repositories, its `gh` |
-| `github_issues_tests` | Issues in the task list: the search, refresh, failures, the source switched off | `Window` and its `gh` |
+| `github_issues_tests` | Issues in the task list: the search, refresh, failures, the source switched off, and one with no `gh`, as a look's | `Window` and its `gh` |
 | `github_close_tests` | Closing and reopening an issue from Pomo | `Window` and its `gh` |
 | `smoke.sh` | All of `src/main.cpp`: commands, exit codes, a second Pomo, `widget install` | the built `pomo` in a sandbox |
 
@@ -116,6 +117,13 @@ A `Window` is the real `Pomo` of `src/pomo.h`, made on a `Desktop` of the
 rig's own, so a window test runs the parts, the links and the order the
 app runs. A test reaches the parts by their names in the rig: `w.control`,
 `w.alarm`, `w.quiet`, `w.github` and the rest.
+
+A test that wants that `Desktop` otherwise hands the `Window` a third
+argument, `changeDesktop`, after `before` and the rig of a Pomo opened
+before it: a function that changes the `Desktop`, run after `before` and
+before the Pomo is made. `[](Desktop &desktop) { desktop.gh.clear(); }`
+takes the `gh` away, so the GitHub source is offline from the start, as a
+look's is (`aSourceHandedNoGhAsksNothingAndSaysNothing`).
 
 A new timer has nothing under way, so `Window w;` opens on the task list:
 press `T` for the timer, and ask `w.view()` which is up. The items of a
@@ -316,11 +324,21 @@ bin/build && TZ=America/Phoenix QT_QPA_PLATFORM=offscreen prlimit --core=1:1 bui
 ## Stand-in programs
 
 A stand-in is a shell script made with `script(path, body)` that notes its
-arguments in a file of the rig's directory, which the test reads. `Bell`
-and `Hush` are that for the alarm's player and for the shell. A `Window`'s
-`Desktop` hands `true` to its `Alarm` and its `Quiet`, and a `Gh` to its
-GitHub source, which is off until `pomo.conf` says otherwise and reads it
-as it is made:
+arguments in a file, which the test reads. `Bell` is that for the alarm's
+player and its on-screen display: `bell.played` is what was played, and
+`bell.shown` what was shown while the alarm was off. `Shell` is that for
+the shell, which quiet focus asks for Do Not Disturb and `Control` tells of
+each change, so that the bar is refreshed: `said()` is what it was asked,
+the second and third words of each call (`isDnd`, `setDnd on`,
+`pomo.timer refresh`), and `state()` the Do Not Disturb it keeps, off
+unless it is made with "on". Its files are in a folder of its own in the
+guard's, not in the rig's: `Control` refreshes the bar through a shell it
+leaves to run, the last time as the window closes, after the rig's folder
+has gone. A `Hush` is a `Quiet` on a `Rig`'s timer, handed a `Shell`,
+which the `Hush` is as well. A `Window`'s `Desktop` names no player and no
+display, so its `Alarm` rings and shows nothing; it hands a `Shell` to its
+`Quiet` and its `Control`, and a `Gh` to its GitHub source, which is off
+until `pomo.conf` says otherwise and reads it as it is made:
 
 ```cpp
 Window w([](Rig &rig) {
@@ -337,9 +355,96 @@ calls that close an issue or open it again. A `gh` that fails is the exit
 code written to `w.gh.broken`, 4 for nobody signed in; one that is not
 installed is `QFile::remove(w.gh.program)`; one that takes its time is the
 file `w.gh.held`, or `searchHeld` and `tellingHeld` for one kind of call.
+No `gh` at all is not the same as one that is not installed: a source
+handed none, by the function that changes the window's `Desktop`, asks
+nothing and says nothing, and X leaves an issue as it is.
+
+The shell is `w.shell`, with Do Not Disturb off to begin with. The tests
+that wait for "Notifications silenced" wait for quiet focus to hear from
+it. Among quiet focus's calls, `w.shell.said()` holds a
+`pomo.timer refresh` for each time the bar was told of a change: once as
+the window opens, then once for each burst of changes, as
+`theBarIsToldWhenTheTimerChanges` counts. A shell that fails is the file
+`w.shell.broken`.
+
+The hooks are made by hand on a `Rig`, and handed a stand-in for their
+runner and a folder of the rig's directory. They start the runner only
+while that folder has a `pomo` hook or a `pomo.d` folder in it, so a test
+writes one there before the timer does what the runner is to hear, as
+`hooksHearWhatTheTimerDoes` does, and leaves it out to show that the runner
+is never started, as `withNoHookInTheFolderTheRunnerIsNeverStarted` does.
+What the hook holds doesn't matter: the runner is what is started, and on
+the desktop it is what runs the hook. A `Window`'s `Desktop` names no
+runner and no folder, so its hooks start nothing.
+
+The timer's notifications go through no program in a test. A `Rig`'s
+timer, a `Window`'s too, is handed a notifier and a dismisser that run in
+the test's own process and note what they are asked: `rig.notes` is the
+title of each notification sent, and `rig.dismissed` that of each taken
+down once its phase was answered, as `aWaitingPhaseIsAnsweredByAnyTouch`
+reads them. `rig.notifierWorks = false` makes the sending fail, as a sender
+that is missing does, and the timer says that it couldn't show a
+notification. A timer made by hand with neither sends nothing and takes
+nothing down. What the app's notifier and dismisser run,
+`Desktop::notifier()` and `Desktop::dismisser()`, `desktop_tests` shows on
+stand-ins of its own, handed by their full paths.
 
 In the smoke script the stand-ins are in `$box/bin`, and each call is a
 line of `$log`.
+
+## The guard
+
+Every test program runs under the guard, the static `Guard` of
+`tests/rig.cpp`, which is set up before `main()` so that no test class can
+leave it out. It puts a stand-in for each of `Desktop::programs` first on
+the `PATH`, and gives the program a `HOME`, `XDG_CONFIG_HOME`,
+`XDG_STATE_HOME` and `XDG_RUNTIME_DIR` of its own (`guard.home`,
+`guard.config`, `guard.state` and `guard.runtime`, the last of mode 700),
+in a throwaway folder under `TMPDIR` that goes when the program exits. The
+one thing it takes from the desktop is qtengine's folder, which it copies
+from the desktop's config folder and only reads, so that the window keeps
+the session's font. `PomoTest::initTestCase()` checks that each program is
+found as its stand-in, `guard.standIn("gh")`, and that the four folders
+are the guard's.
+
+What it catches:
+
+- A test that runs one of the nine programs, by its name or through a part
+  that runs it by its name: a part handed the app's `Desktop`,
+  `Desktop::ofThisComputer()`, or a timer handed its notifier and its
+  dismisser, which send through `omarchy-notification-send` and take the
+  notification down through `omarchy-shell`. The stand-in notes the call
+  and exits with 1, and `cleanup()` fails the test: "Reached the guard's
+  stand-in for a program of the desktop, where a test hands Pomo one of its
+  own: omarchy-shell notifications isDnd".
+- A stand-in reached where no `cleanup()` of `PomoTest`'s looks after it:
+  in `initTestCase()` or `cleanupTestCase()`, or in a class with a
+  `cleanup()` of its own. The program fails as it exits, after QtTest's
+  totals, with "FAIL!  : Reached the guard's stand-in for a program of the
+  desktop, which no cleanup() reported: ..." and the exit code 1. A program
+  Pomo starts detached (a notification and its taking down, the hooks, the
+  on-screen display, the bar's refresh) may note its call after its test's
+  `cleanup()` has looked: the next test fails for it, or the program as it
+  exits.
+- A test that forgets a file or a folder: `pomo.conf`, the timer, the task
+  list, the history, the language, the theme, the lock and the socket are
+  then found in the throwaway folder, and none of the maintainer's is.
+
+It doesn't catch a program run by a path of its own, one that is not in
+`Desktop::programs`, or what a path names that the four variables don't
+make, such as `XDG_DATA_HOME`, `XDG_CACHE_HOME` or the D-Bus session bus.
+In `desktop_tests` a `StandIns` makes its folder the whole `PATH` while it
+lasts, and the guard's stand-ins are off it then.
+
+It leaves Hyprland's instance variable as the session has it: set in the
+maintainer's session, unset in CI's and the smoke script's. A test whose
+outcome depends on it says which it means with a `Hyprland` of the rig,
+`Hyprland hyprland("pomo-tests")` or `Hyprland none`, which puts the
+variable back when it goes. Every test of `desktop_tests` that compares a
+whole description does, and so does `themeAsksOnlyTheHyprlandItIsHanded`.
+`Hyprland` is a `Variable` of the rig, which sets or unsets any variable
+while it lasts and puts it back as it was, set or unset: `desktop_tests`
+moves `HOME` with one, and a `StandIns` the `PATH`.
 
 ## Waiting on real things
 
@@ -389,8 +494,15 @@ the size, `-t nord -l de` picks one of Omarchy's themes and languages, and
   named as Qt names it: `Down`, `Return`, `?`, `Ctrl+Z`. Text typed into a
   line is out of its reach, and so is a click. A key that no enabled
   shortcut has does nothing, and the picture is saved all the same.
-- **A look runs no `gh` and no hooks**, and `true` stands in for the alarm and
-  for quiet focus, so nothing from GitHub is in the picture.
+- **A look runs no `gh`, no shell, no hooks, nothing of the alarm's and no
+  notification sender**, so nothing from GitHub is in the picture, no bar
+  is told what the keys did, and a phase that runs out in a look sends no
+  notification and says nothing of one.
+- **A look's quiet focus holds Do Not Disturb only as its note says.** It
+  has no shell to ask, so the bottom line says "Notifications silenced"
+  when `-f folder` holds the empty file `silenced` beside `timer.json`, as
+  a Pomo leaves it while its focus holds Do Not Disturb, and doesn't when
+  it doesn't, whatever the keys do.
 - **The stats view is `-k G`, and its days are the real ones.** `-k "G L"`
   is its last thirty days and `-k "G L L"` all time, and `J` after those
   moves the cursor. With `-l fa`, which is read from the right, they are

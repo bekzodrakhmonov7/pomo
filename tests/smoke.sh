@@ -101,6 +101,7 @@ ok "a second launch hands over"           'timeout 10 "$P"'
 ok "status says focus runs"               '"$P" status | grep -q "^focus running 2[45]:[0-9][0-9] session 1/4$"'
 ok "status --json counts the time left"   '"$P" status --json | grep -q "\"remaining\":1[45][0-9][0-9]"'
 ok "focus turned Do Not Disturb on"       'until_true "grep -q \"setDnd on\" \"$log\""'
+ok "the bar is told to refresh"           'until_true "grep -qx \"omarchy-shell -q pomo.timer refresh\" \"$log\""'
 ok "start leaves a running timer running" '"$P" start && "$P" status >/dev/null'
 "$P" task; rc=$?
 ok "no current task says nothing, exits 1" '[ $rc -eq 1 ] && [ -z "$("$P" task)" ]'
@@ -114,8 +115,14 @@ ok "task with an unknown switch exits 1"  '! "$P" task --bogus 2>/dev/null'
 ok "tasks lists the current task first"   '[ "$("$P" tasks)" = "$(printf "Lecture 3\nLecture 3: inverses")" ]'
 ok "naming a task again makes no second"  '"$P" task Lecture   3: inverses && [ "$("$P" task)" = "Lecture 3: inverses" ] && [ "$("$P" tasks | wc -l)" -eq 2 ]'
 "$P" task Lecture 3
+# Omarchy's hooks. With no pomo hook in the hooks folder, the runner was not
+# asked when focus started, long enough ago for it to have answered. With
+# one, it hears the pause, with the task.
+ok "with no pomo hook the hooks' runner is never asked" '! grep -q "^omarchy-hook " "$log"'
+mkdir -p "$HOME/.config/omarchy/hooks"; echo '#!/bin/bash' > "$HOME/.config/omarchy/hooks/pomo"
 "$P" pause; "$P" pause; "$P" status >/dev/null; rc=$?
 ok "pause pauses, once"                   '[ $rc -eq 1 ]'
+ok "with a pomo hook the runner hears it" 'until_true "grep -qx \"omarchy-hook pomo pause focus Lecture 3\" \"$log\""'
 ok "the other commands answer"            '"$P" reset && "$P" skip && "$P" undo && "$P" redo && "$P" longer && "$P" shorter && "$P" new && "$P" alarm off && "$P" quiet off && "$P" quiet on'
 "$P" start
 ok "quit ends a Pomo with a phase running" '"$P" quit && until_true "! alive $pid"'
@@ -142,6 +149,10 @@ printf '{"phase":0,"running":true,"endsAt":%s,"remainingMs":3000,"totalMs":15000
 printf '2026-03-09T12:25:00\t40\tLecture 3\n2026-03-10T12:25:00\t50\tProblem set 1\n' >> "$XDG_STATE_HOME/pomo/history.log"
 "$P" resume &
 until_true "grep -qs '\"phase\":\"short_break\"' \"$state\""
+# The alarm has been off since `pomo alarm off` above, so the end of the
+# session is shown on the screen instead of rung.
+ok "with the alarm off, the end shows on screen" 'until_true "grep -qx \"omarchy-osd -m Time for a break -d 6000\" \"$log\""'
+ok "and is told in a notification with a Start button" 'until_true "grep -qx \"omarchy-notification-send --app-name Pomo -i pomo -u normal --sticky Time for a break Focus session done. Take 5 minutes off. --action Start pomo start\" \"$log\""'
 ok "a finished session is counted for its task" '"$P" stats --by-task | grep -Eq "^ +2 sessions +1 h +5 min  Lecture 3$"'
 ok "in one line with the older one of its name" '[ "$("$P" stats --by-task | grep -c "Lecture 3$")" -eq 1 ]'
 ok "an older one of no task is under its name" '"$P" stats --by-task | grep -Eq "^ +1 session +0 h 50 min  Problem set 1$"'
@@ -163,6 +174,24 @@ ok "and leaves its sessions in the stats" '"$P" stats --by-task | grep -Eq "^ +2
 "$P" task --done 2>/dev/null; rc=$?
 ok "task --done with no current task exits 1" '[ $rc -eq 1 ] && [ "$("$P" tasks)" = "Lecture 3: inverses" ]'
 ok "undo takes the mark back"             '"$P" undo && [ "$("$P" task)" = "Lecture 3" ] && [ "$("$P" tasks | wc -l)" -eq 2 ]'
+
+# The break is answered from its notification, whose Start button runs pomo
+# start. The notification is taken down then, and not before.
+ok "the notification stays while the break waits" '! grep -q "notifications dismiss" "$log"'
+"$P" start
+ok "and is taken down once the break is started" 'until_true "grep -qx \"omarchy-shell -q notifications dismiss Time for a break\" \"$log\""'
+
+# The break runs out as well, here three seconds after Pomo is back, with the
+# alarm on again and a sound of its own in pomo.conf: it rings, through the
+# player Pomo found as it started.
+"$P" alarm on
+"$P" quit; until_true "[ ! -e \"$state\" ]"
+echo "any file will do" > "$box/ring.oga"
+sed -i "/^\[alarm\]\$/a sound=$box/ring.oga" "$XDG_CONFIG_HOME/pomo/pomo.conf"
+printf '{"phase":1,"running":true,"endsAt":%s,"remainingMs":3000,"totalMs":300000,"completed":1,"task":"Lecture 3"}' \
+  "$(( $(date +%s%3N) + 3000 ))" > "$XDG_STATE_HOME/pomo/timer.json"
+"$P" resume &
+ok "with the alarm on, the end of the break rings through pw-play" 'until_true "grep -qx \"pw-play $box/ring.oga\" \"$log\""'
 
 # The order of the task list: the session above was for the task added second.
 "$P" task Reading
@@ -278,12 +307,18 @@ for file in tasks.json timer.json history.log; do cp "$XDG_STATE_HOME/pomo/$file
 printf '[github]\nenabled=true\n' > "$look/pomo.conf"
 looked() { XDG_STATE_HOME="$box/look" "$P" tasks; }
 ok "a look is shown an issue"             '[ "$(looked | head -n 1)" = "$issue" ]'
-asked="$(grep -c "^gh " "$log")"
+asked="$(grep -c "^gh " "$log")"; hooked="$(grep -c "^omarchy-hook " "$log")"
 OMARCHY_LOOK_SCREENSHOT="$look/o.png" POMO_LOOK_FILES="$look" OMARCHY_LOOK_KEYS="X T Space ?" \
-  OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 timeout 30 "$P"
+  OMARCHY_LOOK_SIZE=460x600 OMARCHY_LOOK_DELAY_MS=100 HYPRLAND_INSTANCE_SIGNATURE=pomo-smoke timeout 30 "$P"
 ok "a look saves a screenshot"            '[ -s "$look/o.png" ]'
 ok "X in a look leaves the issue as it is" '[ "$(looked | head -n 1)" = "$issue" ] && [ "$(looked | wc -l)" -eq 4 ]'
 ok "and a look runs no gh"                '[ "$(grep -c "^gh " "$log")" -eq "$asked" ]'
+# Space started focus, and the hooks folder has had a pomo hook since above.
+ok "nor the hooks' runner"                '[ "$(grep -c "^omarchy-hook " "$log")" -eq "$hooked" ]'
+# The look was drawn in a Hyprland session, a made-up one with no event
+# socket, the first Pomo here in one: it keeps the rounding of the Hyprland
+# it is drawn on, which it asks hyprctl for, as the app does.
+ok "but asks hyprctl for Hyprland's rounding" 'grep -qx "hyprctl -j getoption decoration:rounding" "$log"'
 
 # Switched off again, the task list holds local tasks only and GitHub is asked
 # nothing. The issues are set aside: they are back with the source, before
